@@ -1,0 +1,92 @@
+import type { RecitationAssessment, RecitationMode } from '../logic/recitationScoring';
+import { encodeRecordingAsWav } from './wavEncoder';
+
+export type RecitationTargetType = 'card' | 'chainLink';
+
+export type RecitationApiErrorKind = 'unavailable' | 'rate_limited' | 'timeout' | 'network' | 'rejected';
+
+export class RecitationApiError extends Error {
+  readonly kind: RecitationApiErrorKind;
+  constructor(kind: RecitationApiErrorKind, message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+/** Client-side ceiling: server transcription timeout (25 s) + upload headroom. */
+export const RECITATION_CLIENT_TIMEOUT_MS = 35_000;
+
+let availabilityPromise: Promise<boolean> | null = null;
+
+/** Whether the server can assess recitations (has a transcription provider). Cached per page load. */
+export function fetchRecitationAvailability(): Promise<boolean> {
+  if (!availabilityPromise) {
+    availabilityPromise = fetch('/api/health')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { recitationAvailable?: unknown } | null) => body?.recitationAvailable === true)
+      .catch(() => {
+        availabilityPromise = null; // retry on the next mount after a network blip
+        return false;
+      });
+  }
+  return availabilityPromise;
+}
+
+export async function assessRecitationAudio(params: {
+  blob: Blob;
+  mimeType: string;
+  durationMs: number;
+  targetType: RecitationTargetType;
+  targetId: string;
+  mode: RecitationMode;
+  signal?: AbortSignal;
+}): Promise<RecitationAssessment> {
+  const { blob, mimeType, durationMs, targetType, targetId, mode, signal } = params;
+
+  // 16 kHz mono WAV: universally accepted by transcription APIs and lets the server
+  // verify the duration from the header. Falls back to the recorder's own format.
+  const wav = await encodeRecordingAsWav(blob).catch(() => null);
+  const body = wav ?? blob;
+  const contentType = wav ? 'audio/wav' : mimeType || blob.type || 'audio/webm';
+
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, RECITATION_CLIENT_TIMEOUT_MS);
+
+  const query = new URLSearchParams({ targetType, targetId, mode });
+  try {
+    const res = await fetch(`/api/recitation/assess?${query.toString()}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': contentType,
+        'X-Recording-Duration-Ms': String(Math.round(durationMs)),
+      },
+      body,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+      const message = payload?.error ?? 'تعذر تحليل التسميع حالياً.';
+      if (res.status === 503) throw new RecitationApiError('unavailable', message);
+      if (res.status === 429) throw new RecitationApiError('rate_limited', message);
+      if (res.status === 504) throw new RecitationApiError('timeout', message);
+      throw new RecitationApiError('rejected', message);
+    }
+    return (await res.json()) as RecitationAssessment;
+  } catch (err) {
+    if (err instanceof RecitationApiError) throw err;
+    if (timedOut) {
+      throw new RecitationApiError('timeout', 'استغرق تحليل التسميع وقتاً أطول من المتوقع.');
+    }
+    if (signal?.aborted) throw err;
+    throw new RecitationApiError('network', 'تعذر الاتصال بالخادم لتحليل التسميع.');
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}

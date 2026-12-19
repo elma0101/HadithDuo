@@ -52,6 +52,16 @@ import {
   VoicePlaybackState,
 } from '../utils/voicePlayer';
 import { LearningCloudBackdrop } from './LearningCloudBackdrop';
+import { RecitationFeedback } from './RecitationFeedback';
+import { RecitationRecorder, type RecitationFlowStatus } from './RecitationRecorder';
+import {
+  getWeakWordIndices,
+  isFlashcardRatingAllowed,
+  lowerRecitationGrade,
+  recitationGradeToFlashcardRating,
+  type RecitationAssessment,
+} from '../logic/recitationScoring';
+import type { FlashcardRecitationSummary } from '../logic/flashcardEngine';
 
 interface FlashcardSessionPlayerProps {
   progress: UserProgress;
@@ -60,9 +70,12 @@ interface FlashcardSessionPlayerProps {
   onRateCard: (
     cardId: string,
     rating: FlashcardRating,
-    telemetry?: SilentConfidenceTelemetry
+    telemetry?: SilentConfidenceTelemetry,
+    recitation?: FlashcardRecitationSummary
   ) => void;
   onVoiceActivityChange?: (active: boolean) => void;
+  /** True while the microphone is recording (used to mute the Fajr ambience). */
+  onRecitationRecordingChange?: (recording: boolean) => void;
   onSwitchToFreeVoice: () => void;
   onOpenTypingChallenge?: () => void;
   onExit: () => void;
@@ -116,6 +129,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   isExtraPractice = false,
   onRateCard,
   onVoiceActivityChange,
+  onRecitationRecordingChange,
   onSwitchToFreeVoice,
   onOpenTypingChallenge,
   onExit,
@@ -171,6 +185,13 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const hintsUsedRef = useRef<number>(0);
   const mistakesCountRef = useRef<number>(0);
   const recallElapsedMsRef = useRef<number>(0);
+
+  // Voice recitation (optional): latest result shown with the text, plus the strictest
+  // assessment of this card step, which caps the self-rating ("honest mastery").
+  const [recitation, setRecitation] = useState<RecitationAssessment | null>(null);
+  const [recitationCap, setRecitationCap] = useState<RecitationAssessment | null>(null);
+  const [recitationStatus, setRecitationStatus] = useState<RecitationFlowStatus>('idle');
+  const [recitationAttempt, setRecitationAttempt] = useState(0);
 
   const formatCardText = useCallback(
     (raw: string) => formatHadithText(raw, progress.tashkeelEnabled),
@@ -307,6 +328,9 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     mistakesCountRef.current = 0;
     recallElapsedMsRef.current = 0;
     resetSilentStepTimer();
+    setRecitation(null);
+    setRecitationCap(null);
+    setRecitationStatus('idle');
 
     if (!currentItem || phase !== 'active') {
       clearWarmupInteractions(0);
@@ -597,6 +621,40 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     }
   }, [cardStep, playCardVoice, progress.soundEnabled]);
 
+  const handleRecitationStatus = useCallback(
+    (status: RecitationFlowStatus) => {
+      setRecitationStatus(status);
+      onRecitationRecordingChange?.(status === 'recording');
+      if (status === 'recording') {
+        stopCardAudio();
+        // Silent confidence: hesitation = time until the learner starts reciting aloud.
+        if (recallElapsedMsRef.current === 0) {
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          recallElapsedMsRef.current = Math.max(1, Math.round(now - stepStartMsRef.current));
+        }
+      }
+    },
+    [onRecitationRecordingChange, stopCardAudio]
+  );
+
+  const handleRecitationAssessed = useCallback((assessment: RecitationAssessment) => {
+    setRecitation(assessment);
+    setRecitationCap((prev) =>
+      prev && lowerRecitationGrade(prev.grade, assessment.grade) === prev.grade ? prev : assessment
+    );
+    setRevealed(true);
+  }, []);
+
+  const handleRecitationRetry = useCallback(() => {
+    setRecitation(null);
+    setRevealed(false);
+    setRecitationAttempt((n) => n + 1);
+  }, []);
+
+  const ratingCap = recitationCap?.grade
+    ? recitationGradeToFlashcardRating(recitationCap.grade)
+    : null;
+
   const currentTelemetry = useMemo<SilentConfidenceTelemetry | undefined>(() => {
     if (!revealed) return undefined;
     return {
@@ -609,6 +667,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const handleRate = useCallback(
     (rating: FlashcardRating) => {
       if (!currentItem || !revealed) return;
+      if (!isFlashcardRatingAllowed(rating, ratingCap)) return;
       stopCardAudio();
 
       const telemetrySnapshot: SilentConfidenceTelemetry = {
@@ -624,7 +683,15 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         easy: 18,
       };
       setEarnedXp((prev) => prev + xpMap[rating]);
-      onRateCard(currentItem.card.id, rating, telemetrySnapshot);
+      const recitationSummary: FlashcardRecitationSummary | undefined =
+        recitationCap?.grade
+          ? {
+              score: recitationCap.score,
+              grade: recitationCap.grade,
+              weakWordIndices: getWeakWordIndices(recitationCap.words),
+            }
+          : undefined;
+      onRateCard(currentItem.card.id, rating, telemetrySnapshot, recitationSummary);
 
       if (rating === 'again') {
         setLapsesCount((prev) => prev + 1);
@@ -662,6 +729,8 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     [
       currentItem,
       revealed,
+      ratingCap,
+      recitationCap,
       stopCardAudio,
       onRateCard,
       progress.soundEnabled,
@@ -674,6 +743,8 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (phase !== 'active' || !currentItem) return;
+      // While recording / analysing a recitation, Space must not reveal the card.
+      if (recitationStatus !== 'idle') return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
@@ -751,6 +822,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   }, [
     phase,
     currentItem,
+    recitationStatus,
     cardStep,
     warmupFeedback,
     ex1Options,
@@ -1721,13 +1793,25 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                       <button
                         type="button"
                         data-testid="flashcard-reveal-btn"
+                        disabled={recitationStatus !== 'idle'}
                         onClick={handleRevealCard}
-                        className="tactile-gold w-full px-6 py-3.5 rounded-xl font-bold text-sm sm:text-base cursor-pointer inline-flex items-center justify-center gap-2"
+                        className="tactile-gold w-full px-6 py-3.5 rounded-xl font-bold text-sm sm:text-base cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Eye className="w-4 h-4 shrink-0" />
                         <span>أظهر النص للتحقق</span>
                       </button>
                     )}
+
+                    <RecitationRecorder
+                      key={`${currentIndex}-${currentItem.card.id}-${cardStep}-${recitationAttempt}`}
+                      targetType="card"
+                      targetId={currentItem.card.id}
+                      mode={cardStep === 'tier2_anchor' ? 'after_anchor' : 'full'}
+                      soundEnabled={progress.soundEnabled}
+                      onStatusChange={handleRecitationStatus}
+                      onAssessed={handleRecitationAssessed}
+                      onFallbackReveal={handleRevealCard}
+                    />
 
                     {cardStep === 'tier3_blind' &&
                       progress.typingChallengeEnabled &&
@@ -1749,6 +1833,18 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
             {/* ==================== FLASHCARD BACK (REVEALED + FSRS RATING) ==================== */}
             {revealed && (
               <div className="space-y-5">
+                {recitation && (
+                  <RecitationFeedback
+                    assessment={recitation}
+                    formatText={formatCardText}
+                    soundEnabled={progress.soundEnabled}
+                    voiceName={progress.voiceName}
+                    voiceSource={progress.voiceSource}
+                    onRetry={handleRecitationRetry}
+                    onVoiceActivityChange={onVoiceActivityChange}
+                  />
+                )}
+                {!recitation && (
                 <div
                   data-testid="flashcard-revealed-panel"
                   className="rounded-xl border border-[#ffe496]/42 bg-[#161b34]/95 p-5 sm:p-6 space-y-4 shadow-[inset_0_0_30px_rgba(242,184,87,0.08)]"
@@ -1808,10 +1904,13 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                       : formattedCurrentText}
                   </p>
                 </div>
+                )}
 
                 <div className="space-y-3">
                   <div className="text-xs text-center text-[#b4bad6]">
-                    كيف كان استحضارك للمقطع؟ (يمكنك استخدام المفاتيح ١–٤)
+                    {ratingCap
+                      ? 'التقييم المقترح من تسميعك محدَّد، ويمكنك اختيار تقييم أدنى فقط.'
+                      : 'كيف كان استحضارك للمقطع؟ (يمكنك استخدام المفاتيح ١–٤)'}
                   </div>
 
                   <div
@@ -1846,14 +1945,24 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                         },
                       };
                       const cfg = meta[rating];
+                      const allowed = isFlashcardRatingAllowed(rating, ratingCap);
+                      const suggested = ratingCap === rating;
                       return (
                         <button
                           key={rating}
                           type="button"
                           data-testid={`rate-${rating}`}
+                          data-suggested={suggested ? 'true' : undefined}
+                          disabled={!allowed}
+                          aria-label={suggested ? `${cfg.label} (مقترح من تسميعك)` : undefined}
                           onClick={() => handleRate(rating)}
-                          className={`rounded-xl border px-3 py-3 text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${cfg.style}`}
+                          className={`rounded-xl border px-3 py-3 text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${cfg.style} ${
+                            suggested ? 'ring-2 ring-[#ffe496] ring-offset-2 ring-offset-[#14172b]' : ''
+                          } ${!allowed ? 'opacity-35 cursor-not-allowed grayscale' : ''}`}
                         >
+                          {suggested && (
+                            <span className="text-[10px] font-bold leading-none">★ مقترح</span>
+                          )}
                           <div className="flex items-center gap-1.5 text-sm font-bold">
                             {rating === 'again' && <RotateCcw className="w-3.5 h-3.5" />}
                             <span>{cfg.label}</span>

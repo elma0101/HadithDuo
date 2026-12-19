@@ -22,11 +22,21 @@ import {
   VoicePlaybackState,
 } from '../utils/voicePlayer';
 import { LearningCloudBackdrop } from './LearningCloudBackdrop';
+import { RecitationFeedback } from './RecitationFeedback';
+import { RecitationRecorder, type RecitationFlowStatus } from './RecitationRecorder';
+import {
+  isChainRatingAllowed,
+  lowerRecitationGrade,
+  recitationGradeToChainRating,
+  type RecitationAssessment,
+} from '../logic/recitationScoring';
 
 interface ChainBossPlayerProps {
   progress: UserProgress;
   onComplete: (fluencyPct: number) => void;
   onVoiceActivityChange?: (active: boolean) => void;
+  /** True while the microphone is recording (used to mute the Fajr ambience). */
+  onRecitationRecordingChange?: (recording: boolean) => void;
   onSwitchToFreeVoice: () => void;
   onExit: () => void;
 }
@@ -37,10 +47,16 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   progress,
   onComplete,
   onVoiceActivityChange,
+  onRecitationRecordingChange,
   onSwitchToFreeVoice,
   onExit,
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
+  // Optional voice recitation for the current link (strictest attempt caps the rating).
+  const [recitation, setRecitation] = useState<RecitationAssessment | null>(null);
+  const [recitationCap, setRecitationCap] = useState<RecitationAssessment | null>(null);
+  const [recitationStatus, setRecitationStatus] = useState<RecitationFlowStatus>('idle');
+  const [recitationAttempt, setRecitationAttempt] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [ratingsByIndex, setRatingsByIndex] = useState<Record<number, LinkFluencyRating>>({});
   const [phase, setPhase] = useState<'reciting' | 'celebrate'>('reciting');
@@ -99,13 +115,44 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
     setRevealed(true);
   };
 
+  const resetRecitation = () => {
+    setRecitation(null);
+    setRecitationCap(null);
+    setRecitationAttempt((n) => n + 1);
+  };
+
+  const handleRecitationStatus = useCallback(
+    (status: RecitationFlowStatus) => {
+      setRecitationStatus(status);
+      onRecitationRecordingChange?.(status === 'recording');
+      if (status === 'recording') {
+        stopVoicePlayback();
+        setVoiceState({ status: 'idle', activeKey: null, errorMessage: null });
+        onVoiceActivityChange?.(false);
+      }
+    },
+    [onRecitationRecordingChange, onVoiceActivityChange]
+  );
+
+  const handleRecitationAssessed = useCallback((assessment: RecitationAssessment) => {
+    setRecitation(assessment);
+    setRecitationCap((prev) =>
+      prev && lowerRecitationGrade(prev.grade, assessment.grade) === prev.grade ? prev : assessment
+    );
+    setRevealed(true);
+  }, []);
+
+  const ratingCap = recitationCap?.grade ? recitationGradeToChainRating(recitationCap.grade) : null;
+
   const handleRateLink = (rating: LinkFluencyRating) => {
+    if (!isChainRatingAllowed(rating, ratingCap)) return;
     stopAudio();
 
     if (rating === 'forgot') {
       playSoundEffect('wrong', progress.soundEnabled);
       setRatingsByIndex((prev) => ({ ...prev, [activeIndex]: 'forgot' }));
       setRevealed(false);
+      resetRecitation(); // a fresh attempt at the same link
       return;
     }
 
@@ -140,6 +187,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
     }
 
     setRevealed(false);
+    resetRecitation();
     setActiveIndex((prev) => prev + 1);
   };
 
@@ -336,15 +384,43 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
                 <button
                   type="button"
                   data-testid="chain-boss-reveal-btn"
+                  disabled={recitationStatus !== 'idle'}
                   onClick={handleRevealLink}
-                  className="tactile-gold w-full px-6 py-3.5 rounded-xl font-bold text-sm sm:text-base cursor-pointer inline-flex items-center justify-center gap-2"
+                  className="tactile-gold w-full px-6 py-3.5 rounded-xl font-bold text-sm sm:text-base cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Eye className="w-4 h-4 shrink-0" />
                   <span>أظهر وتحقق من المقطع</span>
                 </button>
+
+                <RecitationRecorder
+                  key={`${currentLink.passageOrder}-${recitationAttempt}`}
+                  targetType="chainLink"
+                  targetId={String(currentLink.passageOrder)}
+                  mode="after_anchor"
+                  soundEnabled={progress.soundEnabled}
+                  onStatusChange={handleRecitationStatus}
+                  onAssessed={handleRecitationAssessed}
+                  onFallbackReveal={handleRevealLink}
+                />
               </div>
             ) : (
               <div className="space-y-5">
+                {recitation && (
+                  <RecitationFeedback
+                    assessment={recitation}
+                    formatText={formatText}
+                    soundEnabled={progress.soundEnabled}
+                    voiceName={progress.voiceName}
+                    voiceSource={progress.voiceSource}
+                    onRetry={() => {
+                      setRecitation(null);
+                      setRevealed(false);
+                      setRecitationAttempt((n) => n + 1);
+                    }}
+                    onVoiceActivityChange={onVoiceActivityChange}
+                  />
+                )}
+                {!recitation && (
                 <div
                   data-testid="chain-boss-revealed-panel"
                   className="rounded-xl border border-[#ffe496]/42 bg-[#161b34]/95 p-5 sm:p-6 space-y-4 shadow-[inset_0_0_30px_rgba(242,184,87,0.08)]"
@@ -396,17 +472,22 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
                     {formatText(currentLink.text)}
                   </p>
                 </div>
+                )}
 
                 <div className="space-y-2.5">
                   <div className="text-xs text-center text-[#b4bad6]">
-                    قيّم طلاقتك في وصل هذا المقطع بالحديث:
+                    {ratingCap
+                      ? 'التقييم المقترح من تسميعك محدَّد، ويمكنك اختيار تقييم أدنى فقط.'
+                      : 'قيّم طلاقتك في وصل هذا المقطع بالحديث:'}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <button
                       type="button"
                       data-testid="chain-rate-forgot"
+                      data-suggested={ratingCap === 'forgot' ? 'true' : undefined}
+                      disabled={!isChainRatingAllowed('forgot', ratingCap)}
                       onClick={() => handleRateLink('forgot')}
-                      className="rounded-xl border border-[#c96a63]/55 bg-[#2d1a22]/90 hover:bg-[#3a212b] text-[#f6d6cf] px-4 py-3 text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                      className={`${ratingCap === 'forgot' ? 'ring-2 ring-[#ffe496] ring-offset-2 ring-offset-[#14172b] ' : ''}disabled:opacity-35 disabled:cursor-not-allowed disabled:grayscale rounded-xl border border-[#c96a63]/55 bg-[#2d1a22]/90 hover:bg-[#3a212b] text-[#f6d6cf] px-4 py-3 text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer`}
                     >
                       <RotateCcw className="w-4 h-4" />
                       <span>نسيته · أعد المقطع</span>
@@ -415,8 +496,10 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
                     <button
                       type="button"
                       data-testid="chain-rate-hard"
+                      data-suggested={ratingCap === 'hard' ? 'true' : undefined}
+                      disabled={!isChainRatingAllowed('hard', ratingCap)}
                       onClick={() => handleRateLink('hard')}
-                      className="rounded-xl border border-[#989ec2]/35 bg-[#1e223d] hover:border-[#f2b857]/60 text-[#e4e7f5] px-4 py-3 text-sm font-bold cursor-pointer"
+                      className={`${ratingCap === 'hard' ? 'ring-2 ring-[#ffe496] ring-offset-2 ring-offset-[#14172b] ' : ''}disabled:opacity-35 disabled:cursor-not-allowed disabled:grayscale rounded-xl border border-[#989ec2]/35 bg-[#1e223d] hover:border-[#f2b857]/60 text-[#e4e7f5] px-4 py-3 text-sm font-bold cursor-pointer`}
                     >
                       بصعوبة · واصل
                     </button>
@@ -424,8 +507,10 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
                     <button
                       type="button"
                       data-testid="chain-rate-fluent"
+                      data-suggested={ratingCap === 'fluent' ? 'true' : undefined}
+                      disabled={!isChainRatingAllowed('fluent', ratingCap)}
                       onClick={() => handleRateLink('fluent')}
-                      className="tactile-gold rounded-xl px-4 py-3 text-sm font-bold cursor-pointer"
+                      className={`${ratingCap === 'fluent' ? 'ring-2 ring-[#ffe496] ring-offset-2 ring-offset-[#14172b] ' : ''}disabled:opacity-35 disabled:cursor-not-allowed disabled:grayscale tactile-gold rounded-xl px-4 py-3 text-sm font-bold cursor-pointer`}
                     >
                       {activeIndex + 1 >= CHAIN_BOSS_LINKS.length
                         ? 'متقن · أتمم الحديث!'

@@ -1,0 +1,407 @@
+/**
+ * Voice recitation assessment route.
+ *
+ * Privacy: recordings are processed in memory only and discarded after the
+ * response (no disk cache, unlike TTS). Transcripts are never logged.
+ *
+ * Integrity: the reference text is resolved on the server from `src/data`;
+ * the transcription step is BLIND (it never receives the reference text) and
+ * all grading is done by the deterministic engine in `recitationScoring.ts`.
+ */
+import express from 'express';
+import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
+import { CHAIN_BOSS_LINKS, HADITH_JIBRIL_FLASHCARDS } from '../src/data/hadithFlashcards.ts';
+import { splitDisplayWords } from '../src/logic/arabicText.ts';
+import {
+  assessRecitation,
+  type RecitationAssessment,
+  type RecitationMode,
+} from '../src/logic/recitationScoring.ts';
+
+// ---------------------------------------------------------------------------
+// Limits
+// ---------------------------------------------------------------------------
+
+export const MAX_RECITATION_AUDIO_BYTES = 8 * 1024 * 1024;
+export const MAX_RECITATION_DURATION_MS = 120_000;
+export const RECITATION_RATE_LIMIT = { windowMs: 60_000, max: 20 };
+export const DEFAULT_TRANSCRIPTION_TIMEOUT_MS = 25_000;
+
+const ALLOWED_AUDIO_TYPES = new Set([
+  'audio/wav',
+  'audio/x-wav',
+  'audio/wave',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/aac',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/flac',
+]);
+
+// ---------------------------------------------------------------------------
+// Transcription provider (Gemini today; Whisper or others can implement the same interface)
+// ---------------------------------------------------------------------------
+
+export interface TranscriptionProvider {
+  readonly name: string;
+  /** Blind, verbatim transcription. Must NOT be given the reference text. */
+  transcribe(audio: Buffer, mimeType: string): Promise<string>;
+}
+
+/**
+ * Blind, verbatim transcription prompt. It never contains the reference text, and it
+ * warns the model that mistakes are expected: live evaluation showed that a neutral
+ * "verbatim" prompt still let models restore the canonical word order of famous phrases.
+ */
+export const BLIND_TRANSCRIPTION_PROMPT = [
+  'This audio is a memorization test: the speaker recites Arabic from memory and often makes mistakes such as skipping words, swapping the order of words, or saying wrong words.',
+  'Your transcript is used to detect those mistakes, so transcribe strictly verbatim: write exactly the words that are spoken, in exactly the order they are spoken, in Arabic script.',
+  'Even if the result is ungrammatical or differs from a well-known phrase, Quran verse or hadith, do NOT fix the word order, do NOT add missing words and do NOT replace wrong words.',
+  'Keep hesitations, repetitions and false starts. Do not add punctuation, diacritics, comments or translations.',
+  'If there is no intelligible speech, return an empty string.',
+].join(' ');
+
+/**
+ * Default transcription model. Chosen by live evaluation (scripts/eval-recitation.ts):
+ * `gemini-3.5-transcribe` silently restored the canonical order of swapped words,
+ * `gemini-transcribe-1` kept the learner's order. Override with GEMINI_TRANSCRIBE_MODEL.
+ */
+export const DEFAULT_TRANSCRIPTION_MODEL = 'gemini-transcribe-1';
+
+/**
+ * Normalizes a plain-text model answer into a bare transcript: drops code fences,
+ * surrounding quotes and a leading "Transcript:" label, and tolerates a JSON object
+ * answer `{ "transcript": "…" }`.
+ */
+export function cleanTranscriptText(raw: string): string {
+  let text = raw.trim();
+  text = text.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, '').trim();
+  if (text.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(text) as { transcript?: unknown };
+      return typeof parsed.transcript === 'string' ? parsed.transcript.trim() : '';
+    } catch {
+      // not JSON after all: keep the text
+    }
+  }
+  text = text.replace(/^(transcript|transcription|النص)\s*[:：]\s*/i, '');
+  text = text.replace(/^["'“”«»]+|["'“”«»]+$/g, '').trim();
+  return text;
+}
+
+/** Minimal slice of the @google/genai client used here (keeps the provider testable). */
+interface GeminiLikeClient {
+  models: {
+    generateContent(request: unknown): Promise<{ text?: string | null }>;
+  };
+}
+
+export function createGeminiTranscriptionProvider(params: {
+  ai: GeminiLikeClient;
+  enqueue: <T>(task: () => Promise<T>) => Promise<T>;
+  model?: string;
+}): TranscriptionProvider {
+  const { ai, enqueue, model = DEFAULT_TRANSCRIPTION_MODEL } = params;
+  return {
+    name: 'gemini',
+    transcribe: (audio, mimeType) =>
+      enqueue(async () => {
+        let lastError: unknown;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const response = await ai.models.generateContent({
+              model,
+              contents: {
+                parts: [
+                  { inlineData: { mimeType, data: audio.toString('base64') } },
+                  { text: BLIND_TRANSCRIPTION_PROMPT },
+                ],
+              },
+              // No generation config: the transcription model rejects JSON mode
+              // ("JSON mode is not enabled for this model") and answers in plain text.
+            });
+            return cleanTranscriptText(response.text ?? '');
+          } catch (err) {
+            lastError = err;
+            const status = (err as { status?: number })?.status;
+            if ((status === 500 || status === 503) && attempt < 2) {
+              await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+              continue;
+            }
+            throw err;
+          }
+        }
+        throw lastError instanceof Error ? lastError : new Error('Transcription failed');
+      }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Pure helpers (exported for tests)
+// ---------------------------------------------------------------------------
+
+export type RecitationTargetType = 'card' | 'chainLink';
+
+export interface ResolvedRecitationTarget {
+  referenceText: string;
+  /** Number of leading words shown on screen as an anchor. */
+  anchorWordCount: number;
+}
+
+function countAnchorWords(anchorOpening: string): number {
+  return splitDisplayWords(anchorOpening.replace(/\.{2,}|…/g, ' ')).length;
+}
+
+/** Resolves the reference passage on the server. Client-sent text is never trusted. */
+export function resolveRecitationTarget(
+  targetType: string,
+  targetId: string
+): ResolvedRecitationTarget | null {
+  if (targetType === 'card') {
+    const card = HADITH_JIBRIL_FLASHCARDS.find((c) => c.id === targetId);
+    if (!card) return null;
+    const wordCount = splitDisplayWords(card.text).length;
+    return {
+      referenceText: card.text,
+      anchorWordCount: Math.max(1, Math.min(card.anchorWordCount || 2, wordCount - 1)),
+    };
+  }
+  if (targetType === 'chainLink') {
+    if (!/^\d{1,2}$/.test(targetId)) return null;
+    const link = CHAIN_BOSS_LINKS.find((l) => String(l.passageOrder) === targetId);
+    if (!link) return null;
+    return { referenceText: link.text, anchorWordCount: countAnchorWords(link.anchorOpening) };
+  }
+  return null;
+}
+
+/** Duration of a PCM WAV file from its header, or null when the buffer is not a parsable WAV. */
+export function parseWavDurationMs(buffer: Buffer): number | null {
+  if (buffer.length < 44) return null;
+  if (buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE') {
+    return null;
+  }
+  let offset = 12;
+  let byteRate = 0;
+  while (offset + 8 <= buffer.length) {
+    const chunkId = buffer.toString('ascii', offset, offset + 4);
+    const chunkSize = buffer.readUInt32LE(offset + 4);
+    if (chunkId === 'fmt ' && offset + 16 <= buffer.length) {
+      byteRate = buffer.readUInt32LE(offset + 16);
+    } else if (chunkId === 'data') {
+      if (!byteRate) return null;
+      const dataBytes = Math.min(chunkSize, buffer.length - offset - 8);
+      return Math.round((dataBytes / byteRate) * 1000);
+    }
+    offset += 8 + chunkSize + (chunkSize % 2);
+  }
+  return null;
+}
+
+export function baseMimeType(contentType: string | undefined): string {
+  return (contentType ?? '').split(';')[0].trim().toLowerCase();
+}
+
+/** Simple fixed-window-per-IP limiter (in memory; enough for a single instance). */
+export function createRateLimiter(options: { windowMs: number; max: number; now?: () => number }) {
+  const hits = new Map<string, number[]>();
+  const now = options.now ?? (() => Date.now());
+  const middleware: RequestHandler = (req, res, next) => {
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const t = now();
+    const recent = (hits.get(key) ?? []).filter((ts) => t - ts < options.windowMs);
+    if (recent.length >= options.max) {
+      hits.set(key, recent);
+      res.setHeader('Retry-After', String(Math.ceil(options.windowMs / 1000)));
+      res.status(429).json({ error: 'طلبات كثيرة، يرجى الانتظار قليلاً ثم المحاولة.', fallback: true });
+      return;
+    }
+    recent.push(t);
+    hits.set(key, recent);
+    if (hits.size > 5000) {
+      for (const [k, list] of hits) {
+        if (list.every((ts) => t - ts >= options.windowMs)) hits.delete(k);
+      }
+    }
+    next();
+  };
+  return middleware;
+}
+
+function readParam(req: Request, queryKey: string, headerKey: string): string {
+  const fromQuery = req.query[queryKey];
+  if (typeof fromQuery === 'string') return fromQuery.trim();
+  const fromHeader = req.headers[headerKey];
+  return typeof fromHeader === 'string' ? fromHeader.trim() : '';
+}
+
+class TimeoutError extends Error {}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new TimeoutError('Transcription timed out')), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+// ---------------------------------------------------------------------------
+// Route
+// ---------------------------------------------------------------------------
+
+interface ValidatedRecitationRequest {
+  target: ResolvedRecitationTarget;
+  mode: RecitationMode;
+  declaredDurationMs: number | null;
+}
+
+export interface RecitationApiResponse {
+  status: RecitationAssessment['status'];
+  grade: RecitationAssessment['grade'];
+  score: number;
+  transcript: string;
+  words: RecitationAssessment['words'];
+  inserted: RecitationAssessment['inserted'];
+  weakPoints: RecitationAssessment['weakPoints'];
+}
+
+export function registerRecitationRoutes(
+  app: Express,
+  options: {
+    provider: TranscriptionProvider | null;
+    rateLimiter?: RequestHandler;
+    timeoutMs?: number;
+  }
+): void {
+  const { provider, timeoutMs = DEFAULT_TRANSCRIPTION_TIMEOUT_MS } = options;
+  const rateLimiter = options.rateLimiter ?? createRateLimiter(RECITATION_RATE_LIMIT);
+
+  // Validate everything that does not need the body BEFORE reading up to 8 MB of audio.
+  const validateRequest: RequestHandler = (req, res, next) => {
+    if (!provider) {
+      res.status(503).json({ error: 'تقييم التسميع الصوتي غير متاح حالياً.', fallback: true });
+      return;
+    }
+    const targetType = readParam(req, 'targetType', 'x-target-type');
+    const targetId = readParam(req, 'targetId', 'x-target-id');
+    const modeRaw = readParam(req, 'mode', 'x-mode') || 'full';
+    if (targetType !== 'card' && targetType !== 'chainLink') {
+      res.status(400).json({ error: 'نوع المقطع غير صالح.' });
+      return;
+    }
+    if (!/^[a-z0-9-]{1,32}$/i.test(targetId)) {
+      res.status(400).json({ error: 'معرّف المقطع غير صالح.' });
+      return;
+    }
+    if (modeRaw !== 'full' && modeRaw !== 'after_anchor') {
+      res.status(400).json({ error: 'نمط التقييم غير صالح.' });
+      return;
+    }
+    const target = resolveRecitationTarget(targetType, targetId);
+    if (!target) {
+      res.status(404).json({ error: 'المقطع المطلوب غير موجود.' });
+      return;
+    }
+    if (!ALLOWED_AUDIO_TYPES.has(baseMimeType(req.headers['content-type']))) {
+      res.status(415).json({ error: 'صيغة التسجيل الصوتي غير مدعومة.', fallback: true });
+      return;
+    }
+    const declaredRaw = readParam(req, 'durationMs', 'x-recording-duration-ms');
+    const declaredDurationMs = declaredRaw ? Number(declaredRaw) : null;
+    if (declaredDurationMs !== null && (!Number.isFinite(declaredDurationMs) || declaredDurationMs < 0)) {
+      res.status(400).json({ error: 'مدة التسجيل غير صالحة.' });
+      return;
+    }
+    if (declaredDurationMs !== null && declaredDurationMs > MAX_RECITATION_DURATION_MS) {
+      res.status(413).json({ error: 'التسجيل أطول من دقيقتين.' });
+      return;
+    }
+    const validated: ValidatedRecitationRequest = {
+      target,
+      mode: modeRaw,
+      declaredDurationMs,
+    };
+    res.locals.recitation = validated;
+    next();
+  };
+
+  const rawAudioParser = express.raw({ type: 'audio/*', limit: MAX_RECITATION_AUDIO_BYTES });
+  const parseAudio: RequestHandler = (req, res, next) => {
+    rawAudioParser(req, res, (err?: unknown) => {
+      if (err) {
+        const status = (err as { status?: number })?.status;
+        res
+          .status(status === 413 ? 413 : 400)
+          .json({ error: status === 413 ? 'حجم التسجيل يتجاوز ٨ ميغابايت.' : 'تعذر قراءة التسجيل.' });
+        return;
+      }
+      next();
+    });
+  };
+
+  const handleAssess = async (req: Request, res: Response, _next: NextFunction) => {
+    const { target, mode, declaredDurationMs } = res.locals.recitation as ValidatedRecitationRequest;
+    let audio: Buffer | null = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!audio || audio.length === 0) {
+      res.status(400).json({ error: 'لم يصل أي تسجيل صوتي.' });
+      return;
+    }
+    const mimeType = baseMimeType(req.headers['content-type']);
+    const isWav = mimeType === 'audio/wav' || mimeType === 'audio/x-wav' || mimeType === 'audio/wave';
+    const measuredDurationMs = isWav ? parseWavDurationMs(audio) : null;
+    if (isWav && measuredDurationMs === null) {
+      res.status(400).json({ error: 'ملف WAV غير صالح.' });
+      return;
+    }
+    if (!isWav && declaredDurationMs === null) {
+      res.status(400).json({ error: 'مدة التسجيل مطلوبة.' });
+      return;
+    }
+    const durationMs = measuredDurationMs ?? declaredDurationMs ?? 0;
+    if (durationMs > MAX_RECITATION_DURATION_MS) {
+      res.status(413).json({ error: 'التسجيل أطول من دقيقتين.' });
+      return;
+    }
+
+    try {
+      const transcript = await withTimeout(provider!.transcribe(audio, mimeType), timeoutMs);
+      audio = null; // discard the recording as soon as it is transcribed
+      const assessment = assessRecitation({
+        referenceText: target.referenceText,
+        transcript,
+        anchorWordCount: mode === 'after_anchor' ? target.anchorWordCount : 0,
+      });
+      const body: RecitationApiResponse = {
+        status: assessment.status,
+        grade: assessment.grade,
+        score: assessment.score,
+        transcript: assessment.transcript,
+        words: assessment.words,
+        inserted: assessment.inserted,
+        weakPoints: assessment.weakPoints,
+      };
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(body);
+    } catch (err) {
+      const status = (err as { status?: number })?.status;
+      const isTimeout = err instanceof TimeoutError;
+      // Never log transcripts or audio; status codes only.
+      console.error('Recitation assessment error:', isTimeout ? 'timeout' : status ?? 'unknown');
+      res.status(isTimeout ? 504 : status === 429 ? 429 : 502).json({
+        error: isTimeout
+          ? 'استغرق تحليل التسميع وقتاً أطول من المتوقع.'
+          : 'تعذر تحليل التسميع حالياً.',
+        fallback: true,
+      });
+    } finally {
+      audio = null;
+    }
+  };
+
+  app.post('/api/recitation/assess', rateLimiter, validateRequest, parseAudio, handleAssess);
+}
