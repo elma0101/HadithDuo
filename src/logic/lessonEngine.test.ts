@@ -620,16 +620,18 @@ test('parseInitialAppView resolves /stages pathname and hash routes cleanly', ()
   assert.equal(parseInitialAppView('', '/'), 'hero');
 });
 
-test('manuscriptMap computes 40-Hadith thematic volumes, honest <90% caps until Tier 4 Blind Recall, and Living Scroll colors', () => {
-  assert.equal(NAWAWI_FORTY_HADITHS.length, 40);
+test('manuscriptMap computes 42-Hadith thematic volumes, honest <90% caps until Tier 4 Blind Recall, and Living Scroll colors', () => {
+  assert.equal(NAWAWI_FORTY_HADITHS.length, 42);
   assert.deepEqual(
     NAWAWI_FORTY_HADITHS.map((h) => h.order),
-    Array.from({ length: 40 }, (_, i) => i + 1)
+    Array.from({ length: 42 }, (_, i) => i + 1)
   );
   const volumes = getNawawiThematicVolumes();
   assert.equal(volumes.length, 4);
   for (const vol of volumes) {
-    assert.equal(vol.hadiths.length, 10, `Volume ${vol.volume} must contain 10 Hadiths`);
+    // Al-Arbaʿīn al-Nawawiyya has 42 hadiths: volume 4 holds #31–#42.
+    const expected = vol.volume === 4 ? 12 : 10;
+    assert.equal(vol.hadiths.length, expected, `Volume ${vol.volume} must contain ${expected} Hadiths`);
   }
   const availableHadiths = NAWAWI_FORTY_HADITHS.filter((h) => h.isAvailableNow);
   assert.equal(availableHadiths.length, 1);
@@ -989,6 +991,9 @@ test('all 9 flashcards include authentic Easy-to-Hard warm-up exercises and flow
       const wc = opt.trim().split(/\s+/).length;
       assert.ok(wc >= 2 && wc <= 5, `${card.id} ex1 option "${opt}" has ${wc} words (expected 2-5)`);
     }
+
+    // Jibril's warm-ups are all hand-written (overrides), so every step exists.
+    assert.ok(card.fillBlank && card.wordOrder && card.spotBridge, `${card.id} has all warm-ups`);
 
     // Ex 2: Exact authentic sentence fill-in-the-blank
     assert.equal(card.fillBlank.options.length, 4);

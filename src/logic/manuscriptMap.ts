@@ -1,8 +1,5 @@
 import { Exercise, HADITH_STAGES, HadithStage } from '../data/hadithJibril';
-import {
-  CHAIN_BOSS_LINKS,
-  HADITH_JIBRIL_FLASHCARDS,
-} from '../data/hadithFlashcards';
+import { getChainBossLinks, getHadithCards, JIBRIL_HADITH_ID } from '../content/registry';
 import { NAWAWI_FORTY_HADITHS, NawawiHadithEntry } from '../data/nawawiForty';
 import { formatHadithText, isStageUnlocked, UserProgress } from './lessonEngine';
 import {
@@ -180,7 +177,7 @@ export function computeChainBossEligibility(
   const fcMap = progress.flashcardStates ?? {};
   const passageMap = progress.passageProgressByStage ?? {};
 
-  const passages: ChainBossPassageStatus[] = CHAIN_BOSS_LINKS.map((link) => {
+  const passages: ChainBossPassageStatus[] = getChainBossLinks(JIBRIL_HADITH_ID).map((link) => {
     const cardMasteries = link.cardIds.map(
       (cid) => getFlashcardMasteryContribution(fcMap[cid]).masteryPct
     );
@@ -241,7 +238,7 @@ function computeFlashcardDeckMastery(
   tier3MasteredCount: number;
   totalCards: number;
 } {
-  const cards = HADITH_JIBRIL_FLASHCARDS;
+  const cards = getHadithCards(JIBRIL_HADITH_ID);
   const totalCards = cards.length;
   const stateMap = progress.flashcardStates ?? {};
   const practicedStates = cards

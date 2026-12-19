@@ -55,7 +55,7 @@ export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
               <span>مكتبة الأربعين النووية · {toArabicDigits(4)} مجلدات</span>
             </p>
             <h2 className="text-lg font-bold text-[#faeccb] mt-0.5 truncate">
-              فهرس الأحاديث الأربعين ({toArabicDigits(2)}/{toArabicDigits(40)})
+              فهرس الأحاديث الأربعين ({toArabicDigits(2)}/{toArabicDigits(volumes.reduce((n, v) => n + v.hadiths.length, 0))})
             </h2>
           </div>
 

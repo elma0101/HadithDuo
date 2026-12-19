@@ -1,7 +1,5 @@
-import {
-  HADITH_JIBRIL_FLASHCARDS,
-  HadithFlashcard,
-} from '../data/hadithFlashcards';
+import { getHadithCards, JIBRIL_HADITH_ID } from '../content/registry';
+import type { HadithFlashcard } from '../content/types';
 import { getFlowingMnemonicStub } from './mnemonicEngine';
 import type { RecitationGrade } from './recitationScoring';
 
@@ -299,7 +297,7 @@ export function buildDailyFlashcardQueue(params: {
     currentDay,
     newCardsIntroducedDay,
     newCardsIntroducedCount,
-    cards = HADITH_JIBRIL_FLASHCARDS,
+    cards = getHadithCards(JIBRIL_HADITH_ID),
     allowExtraPractice = false,
   } = params;
 
@@ -393,6 +391,37 @@ export function getCardFirstLetterCueLine(
  * - In-session re-queue after lapse at Tier 1: skips easy MCQs -> 'ex5_mnemonic'
  * - Day 2+ spaced review: skips warm-ups and jumps straight to Tier 2 Anchor or Tier 3 Blind Recall
  */
+/** Full trail of a new card, before skipping the warm-ups it does not have. */
+export const NEW_CARD_TRAIL: readonly FlashcardCardStep[] = [
+  'listen',
+  'ex1_meaning',
+  'ex2_fill_blank',
+  'ex3_word_order',
+  'ex4_spot_bridge',
+  'ex5_mnemonic',
+];
+
+/**
+ * The trail steps this card actually has: generated cards may lack a fill-blank (no
+ * blankable word), word-order (under 4 words) or spot-bridge (last card) step.
+ */
+export function getNewCardTrailSteps(card: HadithFlashcard): FlashcardCardStep[] {
+  return NEW_CARD_TRAIL.filter((step) => {
+    if (step === 'ex2_fill_blank') return Boolean(card.fillBlank);
+    if (step === 'ex3_word_order') return Boolean(card.wordOrder);
+    if (step === 'ex4_spot_bridge') return Boolean(card.spotBridge);
+    return true;
+  });
+}
+
+/** The step after `step` in this card's trail (the recitation step is the last one). */
+export function getNextTrailStep(card: HadithFlashcard, step: FlashcardCardStep): FlashcardCardStep {
+  const steps = getNewCardTrailSteps(card);
+  const index = steps.indexOf(step);
+  if (index < 0 || index + 1 >= steps.length) return 'ex5_mnemonic';
+  return steps[index + 1];
+}
+
 export function getInitialFlashcardCardStep(item: DailySessionItem): FlashcardCardStep {
   if (item.tier >= 3) return 'tier3_blind';
   if (item.tier === 2) return 'tier2_anchor';
