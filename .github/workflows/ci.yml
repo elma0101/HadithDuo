@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, test, build & smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node (version from .nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # No secrets: the server must start and answer without GEMINI_API_KEY.
+      - name: Smoke test the production server
+        run: |
+          npm start > server.log 2>&1 &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          echo "GET /api/health"
+          curl -sf http://localhost:3000/api/health
+          echo
+          echo "GET /"
+          curl -sf http://localhost:3000/ | grep -q '<div id="root"></div>'
+          echo "HTML page served"
+          kill "$SERVER_PID" || true
+          pkill -f "server.ts --production" || true
+
+      - name: Server log (on failure)
+        if: failure()
+        run: cat server.log || true

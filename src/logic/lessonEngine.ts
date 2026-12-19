@@ -7,6 +7,7 @@ import {
 } from '../data/hadithJibril';
 
 import { normalizeArabicSpacing } from './arabicText';
+import { calendarDaysBetween } from './dates';
 import type { VoiceId, VoiceSource } from './speechPrompt';
 import type {
   MnemonicTier,
@@ -91,6 +92,24 @@ export const INITIAL_USER_PROGRESS: UserProgress = {
   fajrAmbienceEnabled: true,
   tashkeelEnabled: true,
 };
+
+/**
+ * Daily streak after practising on `todayIso` (both dates are local `YYYY-MM-DD`):
+ * first practice ever → 1, same day → unchanged, next calendar day → +1,
+ * any other gap (or an unreadable date) → restart at 1.
+ * Compares calendar dates, so time zones and daylight saving cannot shift it.
+ */
+export function computeNextStreak(
+  streakDays: number,
+  lastPracticedDate: string | null,
+  todayIso: string
+): number {
+  if (!lastPracticedDate) return 1;
+  if (lastPracticedDate === todayIso) return streakDays;
+  const gap = calendarDaysBetween(lastPracticedDate, todayIso);
+  if (gap === 0) return streakDays;
+  return gap === 1 ? streakDays + 1 : 1;
+}
 
 export function stripArabicTashkeel(input: string): string {
   return input.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '');
@@ -455,17 +474,11 @@ export function recordStageCompletion(
     nextBestAccuracyByStage[stage.id] = Math.max(prevBest, accuracy);
   }
 
-  let streakDays = progress.streakDays;
-  if (progress.lastPracticedDate && progress.lastPracticedDate !== todayIso) {
-    const prevDate = new Date(progress.lastPracticedDate);
-    const currDate = new Date(todayIso);
-    const diffDays = Math.round(
-      (currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24)
-    );
-    streakDays = diffDays === 1 ? progress.streakDays + 1 : 1;
-  } else if (!progress.lastPracticedDate) {
-    streakDays = 1;
-  }
+  const streakDays = computeNextStreak(
+    progress.streakDays,
+    progress.lastPracticedDate,
+    todayIso
+  );
 
   const resolvedScheduled = new Set(
     [
@@ -574,17 +587,11 @@ export function recordPassageTierCompletion(
     [stage.id]: Math.max(prevBest, evaluation.accuracyPct),
   };
 
-  let streakDays = progress.streakDays;
-  if (progress.lastPracticedDate && progress.lastPracticedDate !== todayIso) {
-    const prevDate = new Date(progress.lastPracticedDate);
-    const currDate = new Date(todayIso);
-    const diffDays = Math.round(
-      (currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24)
-    );
-    streakDays = diffDays === 1 ? progress.streakDays + 1 : 1;
-  } else if (!progress.lastPracticedDate) {
-    streakDays = 1;
-  }
+  const streakDays = computeNextStreak(
+    progress.streakDays,
+    progress.lastPracticedDate,
+    todayIso
+  );
 
   const tierXpBonus: Record<MnemonicTier, number> = {
     1: 20,
@@ -648,17 +655,11 @@ export function recordFlashcardRating(
     easy: 18,
   };
 
-  let streakDays = progress.streakDays;
-  if (progress.lastPracticedDate && progress.lastPracticedDate !== todayIso) {
-    const prevDate = new Date(progress.lastPracticedDate);
-    const currDate = new Date(todayIso);
-    const diffDays = Math.round(
-      (currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24)
-    );
-    streakDays = diffDays === 1 ? progress.streakDays + 1 : 1;
-  } else if (!progress.lastPracticedDate) {
-    streakDays = 1;
-  }
+  const streakDays = computeNextStreak(
+    progress.streakDays,
+    progress.lastPracticedDate,
+    todayIso
+  );
 
   return {
     ...progress,
@@ -682,17 +683,11 @@ export function recordChainBossCompletion(
   const clampedScore = Math.max(0, Math.min(100, Math.round(fluencyPct)));
   const passed = clampedScore >= 70;
 
-  let streakDays = progress.streakDays;
-  if (progress.lastPracticedDate && progress.lastPracticedDate !== todayIso) {
-    const prevDate = new Date(progress.lastPracticedDate);
-    const currDate = new Date(todayIso);
-    const diffDays = Math.round(
-      (currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24)
-    );
-    streakDays = diffDays === 1 ? progress.streakDays + 1 : 1;
-  } else if (!progress.lastPracticedDate) {
-    streakDays = 1;
-  }
+  const streakDays = computeNextStreak(
+    progress.streakDays,
+    progress.lastPracticedDate,
+    todayIso
+  );
 
   return {
     ...progress,

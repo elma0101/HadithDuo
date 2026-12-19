@@ -25,6 +25,7 @@ import type {
   MnemonicTierEvaluation,
   PassageTierProgress,
 } from './logic/mnemonicEngine';
+import { getLocalDateIso } from './logic/dates';
 import { normalizeVoiceSource, VoiceId, VoiceSource } from './logic/speechPrompt';
 import { stopFajrAmbience, syncFajrAmbience } from './utils/fajrAmbience';
 import { attachGlobalButtonHoverSounds } from './utils/hoverSoundListener';
@@ -284,7 +285,7 @@ export default function App() {
     telemetry?: SilentConfidenceTelemetry,
     recitation?: FlashcardRecitationSummary
   ) => {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getLocalDateIso();
     setProgress((prev) =>
       recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation)
     );
@@ -304,7 +305,7 @@ export default function App() {
   };
 
   const handleChainBossComplete = (fluencyPct: number) => {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getLocalDateIso();
     setProgress((prev) => recordChainBossCompletion(prev, fluencyPct, todayIso));
   };
 
@@ -350,7 +351,7 @@ export default function App() {
 
   const handleLessonComplete = (session: LessonSessionState) => {
     if (!activeLesson) return;
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getLocalDateIso();
     setProgress((prev) =>
       recordStageCompletion(prev, activeLesson.stage, session, todayIso)
     );
@@ -358,7 +359,7 @@ export default function App() {
 
   const handleTierComplete = (evaluation: MnemonicTierEvaluation) => {
     if (!activeLesson) return;
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getLocalDateIso();
     setProgress((prev) =>
       recordPassageTierCompletion(prev, activeLesson.stage, evaluation, todayIso)
     );
