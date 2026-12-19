@@ -16,6 +16,7 @@ import {
   buildWindingHadithNodes,
   computeHadithMasteryMetrics,
   getDailySessionSummaryForProgress,
+  type SessionContext,
   toArabicDigits,
   WindingHadithNode,
 } from '../logic/manuscriptMap';
@@ -26,6 +27,8 @@ export { toArabicDigits };
 
 interface MemorizationPathProps {
   progress: UserProgress;
+  /** This build's content (drafts in dev only) and today's local date. */
+  sessionContext: SessionContext;
   activeStage: HadithStage;
   onStartDailySession: (allowExtraPractice?: boolean) => void;
   onStartChainBoss: () => void;
@@ -228,6 +231,7 @@ const HadithRingMedallion: React.FC<{
 
 export const MemorizationPath: React.FC<MemorizationPathProps> = ({
   progress,
+  sessionContext,
   onStartDailySession,
   onStartChainBoss,
   onStartTypingChallenge,
@@ -245,12 +249,12 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
   );
 
   const dailySummary = useMemo(
-    () => getDailySessionSummaryForProgress(progress, false),
-    [progress]
+    () => getDailySessionSummaryForProgress(progress, false, sessionContext),
+    // sessionContext is rebuilt every render; its content only changes with the day.
+    [progress, sessionContext.todayIso]
   );
 
   const activeNode = windingNodes[0];
-  const currentDay = Math.max(1, progress.currentDay ?? 1);
   const hasAnyDueOrNew = dailySummary.items.length > 0;
 
   return (
@@ -271,7 +275,7 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                 مسار الأربعين النووية
               </h1>
               <p className="text-[11px] text-[#989ec2] tabular-nums">
-                اليوم {toArabicDigits(currentDay)} · التكرار المتباعد الهادئ
+                التكرار المتباعد الهادئ
               </p>
             </div>
           </div>
@@ -307,7 +311,7 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                     <span>الحديث الثاني · متاح الآن</span>
                     <span className="inline-flex items-center gap-1 tabular-nums text-[#faeccb]/90">
                       <Flame className="w-3.5 h-3.5 text-[#f2b857]" />
-                      اليوم {toArabicDigits(currentDay)}
+                      سلسلة {toArabicDigits(progress.streakDays)}
                     </span>
                   </div>
 
@@ -527,7 +531,7 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
       <NawawiLibraryDrawer
         open={drawerOpen}
         masteryPct={mastery.masteryPct}
-        isUnlockedNextHadith={mastery.isUnlockedNextHadith}
+        isMasteryBadgeEarned={mastery.isMasteryBadgeEarned}
         onClose={() => setDrawerOpen(false)}
         onSelectActiveHadith={() => setDrawerOpen(false)}
       />

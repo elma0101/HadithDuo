@@ -7,7 +7,7 @@ import { toArabicDigits } from '../logic/manuscriptMap';
 interface NawawiLibraryDrawerProps {
   open: boolean;
   masteryPct: number;
-  isUnlockedNextHadith: boolean;
+  isMasteryBadgeEarned: boolean;
   onClose: () => void;
   onSelectActiveHadith: () => void;
 }
@@ -15,7 +15,7 @@ interface NawawiLibraryDrawerProps {
 export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
   open,
   masteryPct,
-  isUnlockedNextHadith,
+  isMasteryBadgeEarned,
   onClose,
   onSelectActiveHadith,
 }) => {
@@ -55,7 +55,7 @@ export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
               <span>مكتبة الأربعين النووية · {toArabicDigits(4)} مجلدات</span>
             </p>
             <h2 className="text-lg font-bold text-[#faeccb] mt-0.5 truncate">
-              فهرس الأحاديث الأربعين ({toArabicDigits(2)}/{toArabicDigits(40)})
+              فهرس الأحاديث الأربعين ({toArabicDigits(2)}/{toArabicDigits(volumes.reduce((n, v) => n + v.hadiths.length, 0))})
             </h2>
           </div>
 
@@ -73,7 +73,7 @@ export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
         <div className="px-5 py-2.5 bg-[#121528]/80 border-b border-[#f2b857]/12 text-xs text-[#b4bad6] flex items-center justify-between gap-2 shrink-0">
           <span>إتقان حديث جبريل الحالي: {toArabicDigits(masteryPct)}٪</span>
           <span className="text-[#f2b857] font-semibold">
-            {isUnlockedNextHadith ? 'اكتمل شرط ٩٠٪' : 'شرط الفتح: ٩٠٪ تسميع حر'}
+            {isMasteryBadgeEarned ? 'نِلتَ رُتبة الإتقان' : 'رُتبة الإتقان عند ٩٠٪'}
           </span>
         </div>
 

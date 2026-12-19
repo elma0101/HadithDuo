@@ -11,7 +11,8 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { CHAIN_BOSS_LINKS } from '../data/hadithFlashcards';
+import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
+import { getChainBossLinks, JIBRIL_HADITH_ID } from '../content/registry';
 import { HADITH_STAGES } from '../data/hadithJibril';
 import { formatHadithText, UserProgress } from '../logic/lessonEngine';
 import { computeHadithMasteryMetrics, toArabicDigits } from '../logic/manuscriptMap';
@@ -32,6 +33,8 @@ import {
 } from '../logic/recitationScoring';
 
 interface ChainBossPlayerProps {
+  /** Hadith whose Chain Boss links are recited (default: Jibril). */
+  hadithId?: string;
   progress: UserProgress;
   onComplete: (fluencyPct: number) => void;
   onVoiceActivityChange?: (active: boolean) => void;
@@ -44,6 +47,7 @@ interface ChainBossPlayerProps {
 type LinkFluencyRating = 'forgot' | 'hard' | 'fluent';
 
 export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
+  hadithId = JIBRIL_HADITH_ID,
   progress,
   onComplete,
   onVoiceActivityChange,
@@ -68,7 +72,8 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
 
   const completionDispatchedRef = useRef(false);
 
-  const currentLink = CHAIN_BOSS_LINKS[activeIndex] ?? CHAIN_BOSS_LINKS[0];
+  const links = useMemo(() => getChainBossLinks(hadithId, CLIENT_CONTENT_OPTIONS), [hadithId]);
+  const currentLink = links[activeIndex] ?? links[0];
 
   const formatText = useCallback(
     (raw: string) => formatHadithText(raw, progress.tashkeelEnabled),
@@ -166,8 +171,8 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
     };
     setRatingsByIndex(nextRatings);
 
-    if (activeIndex + 1 >= CHAIN_BOSS_LINKS.length) {
-      const scoreSum = CHAIN_BOSS_LINKS.reduce((sum, _, idx) => {
+    if (activeIndex + 1 >= links.length) {
+      const scoreSum = links.reduce((sum, _, idx) => {
         const r = nextRatings[idx];
         if (r === 'fluent') return sum + 100;
         if (r === 'hard') return sum + 78;
@@ -175,7 +180,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
       }, 0);
       const finalFluencyPct = Math.max(
         75,
-        Math.round(scoreSum / CHAIN_BOSS_LINKS.length)
+        Math.round(scoreSum / links.length)
       );
       if (!completionDispatchedRef.current) {
         completionDispatchedRef.current = true;
@@ -229,7 +234,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
               <div>
                 <div className="text-[11px] text-[#989ec2]">المقاطع الموصولة</div>
                 <div className="text-base sm:text-lg font-bold text-[#faeccb]">
-                  {toArabicDigits(7)} / {toArabicDigits(7)}
+                  {toArabicDigits(links.length)} / {toArabicDigits(links.length)}
                 </div>
               </div>
               <div className="border-x border-[#f2b857]/15">
@@ -290,11 +295,11 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
 
         <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#ffe496]">
           <Link2 className="w-4 h-4 text-[#f2b857]" />
-          <span>التسميع المتصل للحديث كاملاً · المقطع {toArabicDigits(activeIndex + 1)} من {toArabicDigits(7)}</span>
+          <span>التسميع المتصل للحديث كاملاً · المقطع {toArabicDigits(activeIndex + 1)} من {toArabicDigits(links.length)}</span>
         </div>
 
         <div className="text-xs text-[#b4bad6] tabular-nums shrink-0">
-          {toArabicDigits(Math.round((activeIndex / CHAIN_BOSS_LINKS.length) * 100))}٪
+          {toArabicDigits(Math.round((activeIndex / links.length) * 100))}٪
         </div>
       </header>
 
@@ -312,7 +317,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {CHAIN_BOSS_LINKS.map((link, idx) => {
+              {links.map((link, idx) => {
                 const isDone = idx < activeIndex;
                 const isCurrent = idx === activeIndex;
                 return (
@@ -395,7 +400,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
                 <RecitationRecorder
                   key={`${currentLink.passageOrder}-${recitationAttempt}`}
                   targetType="chainLink"
-                  targetId={String(currentLink.passageOrder)}
+                  targetId={`${hadithId}:${currentLink.passageOrder}`}
                   mode="after_anchor"
                   soundEnabled={progress.soundEnabled}
                   onStatusChange={handleRecitationStatus}
@@ -512,7 +517,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
                       onClick={() => handleRateLink('fluent')}
                       className={`${ratingCap === 'fluent' ? 'ring-2 ring-[#ffe496] ring-offset-2 ring-offset-[#14172b] ' : ''}disabled:opacity-35 disabled:cursor-not-allowed disabled:grayscale tactile-gold rounded-xl px-4 py-3 text-sm font-bold cursor-pointer`}
                     >
-                      {activeIndex + 1 >= CHAIN_BOSS_LINKS.length
+                      {activeIndex + 1 >= links.length
                         ? 'متقن · أتمم الحديث!'
                         : 'متقن · المقطع التالي ←'}
                     </button>

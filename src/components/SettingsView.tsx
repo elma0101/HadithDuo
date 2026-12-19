@@ -9,12 +9,13 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { UserProgress } from '../logic/lessonEngine';
+import { DAILY_NEW_CARD_OPTIONS, UserProgress, type DailyNewCardsLimit } from '../logic/lessonEngine';
 import {
   computeHadithMasteryMetrics,
   getDailySessionSummaryForProgress,
   toArabicDigits,
 } from '../logic/manuscriptMap';
+import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
 import {
   VOICE_OPTIONS,
   VOICE_SOURCE_OPTIONS,
@@ -31,6 +32,7 @@ interface SettingsViewProps {
   onToggleTashkeel: () => void;
   onToggleTypingChallenge: () => void;
   onAdvanceDay: () => void;
+  onSelectDailyNewCards: (count: DailyNewCardsLimit) => void;
   onSelectVoice: (voice: VoiceId) => void;
   onSelectVoiceSource: (source: VoiceSource) => void;
   onResetProgress: () => void;
@@ -45,6 +47,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleTashkeel,
   onToggleTypingChallenge,
   onAdvanceDay,
+  onSelectDailyNewCards,
   onSelectVoice,
   onSelectVoiceSource,
   onResetProgress,
@@ -52,11 +55,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [dayAdvanceNotice, setDayAdvanceNotice] = useState(false);
 
   const mastery = computeHadithMasteryMetrics(progress);
-  const dailySummary = getDailySessionSummaryForProgress(progress, false);
-  const currentDay = Math.max(1, progress.currentDay ?? 1);
+  const dailySummary = getDailySessionSummaryForProgress(progress, false, {
+    contentOptions: CLIENT_CONTENT_OPTIONS,
+  });
+  const isDevBuild = Boolean(import.meta.env?.DEV);
   const hasAnyProgress =
     progress.xp > 0 ||
-    currentDay > 1 ||
+    progress.dayOffset > 0 ||
     Object.keys(progress.flashcardStates ?? {}).length > 0 ||
     progress.completedStageIds.length > 0;
 
@@ -187,41 +192,74 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Spaced Repetition Day Simulator */}
+        {/* Daily new cards (shared across hadiths) */}
         <div className="border-t border-[#f2b857]/15 pt-6 flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0 space-y-1">
             <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
               <CalendarClock className="w-4 h-4 text-[#f2b857] shrink-0" />
-              <span>جدول التكرار المتباعد</span>
+              <span>عدد المقاطع الجديدة يوميًا</span>
             </div>
-            <p
-              data-testid="simulated-day-status"
-              className="text-xs text-[#989ec2] tabular-nums"
-            >
-              اليوم الحالي: اليوم {toArabicDigits(currentDay)} · مستحق للمراجعة الآن:{' '}
-              {toArabicDigits(dailySummary.dueCount)} · جديدة متاحة:{' '}
+            <p data-testid="daily-session-status" className="text-xs text-[#989ec2] tabular-nums">
+              مستحق للمراجعة الآن: {toArabicDigits(dailySummary.dueCount)} · جديدة متاحة اليوم:{' '}
               {toArabicDigits(dailySummary.newCount)}
             </p>
-            {dayAdvanceNotice && (
-              <p className="text-xs text-[#ffe496] font-semibold">
-                تم الانتقال إلى اليوم {toArabicDigits(currentDay)} وتحديث بطاقات المراجعة المستحقة.
-              </p>
-            )}
           </div>
-
-          <button
-            type="button"
-            data-testid="simulate-next-day-btn"
-            onClick={() => {
-              onAdvanceDay();
-              setDayAdvanceNotice(true);
-            }}
-            className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-[#f2b857]/45 bg-[#202442] hover:border-[#ffe496] hover:bg-[#262b4f] text-[#faeccb] inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-          >
-            <CalendarClock className="w-4 h-4 text-[#f2b857]" />
-            <span>محاكاة مرور يوم (+١ يوم)</span>
-          </button>
+          <div role="radiogroup" aria-label="عدد المقاطع الجديدة يوميًا" className="flex items-center gap-2 shrink-0">
+            {DAILY_NEW_CARD_OPTIONS.map((count) => {
+              const selected = progress.dailyNewCards === count;
+              return (
+                <button
+                  key={count}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  data-testid={`daily-new-cards-${count}`}
+                  onClick={() => onSelectDailyNewCards(count)}
+                  className={`w-11 h-10 rounded-xl text-sm font-bold tabular-nums transition-colors cursor-pointer ${
+                    selected
+                      ? 'tactile-gold'
+                      : 'border border-[#f2b857]/30 bg-[#202442] hover:border-[#ffe496] text-[#faeccb]'
+                  }`}
+                >
+                  {toArabicDigits(count)}
+                </button>
+              );
+            })}
+          </div>
         </div>
+
+        {/* Dev builds only: simulate the next calendar day for spaced repetition */}
+        {isDevBuild && (
+          <div className="border-t border-[#f2b857]/15 pt-6 flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-[#f2b857] shrink-0" />
+                <span>محاكاة الأيام (للتطوير فقط)</span>
+              </div>
+              <p data-testid="simulated-day-status" className="text-xs text-[#989ec2] tabular-nums">
+                إزاحة الأيام الحالية: +{toArabicDigits(progress.dayOffset)}
+              </p>
+              {dayAdvanceNotice && (
+                <p className="text-xs text-[#ffe496] font-semibold">
+                  تم تقديم الجدول يومًا وتحديث بطاقات المراجعة المستحقة.
+                </p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              data-testid="simulate-next-day-btn"
+              onClick={() => {
+                onAdvanceDay();
+                setDayAdvanceNotice(true);
+              }}
+              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-[#f2b857]/45 bg-[#202442] hover:border-[#ffe496] hover:bg-[#262b4f] text-[#faeccb] inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+            >
+              <CalendarClock className="w-4 h-4 text-[#f2b857]" />
+              <span>محاكاة مرور يوم (+١ يوم)</span>
+            </button>
+          </div>
+        )}
 
         {/* Voice Engine Source */}
         <div className="border-t border-[#f2b857]/15 pt-6 space-y-3">

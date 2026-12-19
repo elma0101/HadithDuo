@@ -100,11 +100,13 @@ test('resolveRecitationTarget resolves cards and chain links from server data on
   const resolvedCard = resolveRecitationTarget('card', 'jibril-c4');
   assert.equal(resolvedCard?.referenceText, card4.text);
   assert.equal(resolvedCard?.anchorWordCount, 2);
-  const link = resolveRecitationTarget('chainLink', '4');
+  const link = resolveRecitationTarget('chainLink', 'nawawi-2:4');
   assert.equal(link?.referenceText, CHAIN_BOSS_LINKS[3].text);
   assert.equal(link?.anchorWordCount, 6); // «قَالَ: صَدَقْتَ. قَالَ: فَأَخْبِرْنِي عَنِ الْإِحْسَانِ...»
   assert.equal(resolveRecitationTarget('card', 'nope'), null);
-  assert.equal(resolveRecitationTarget('chainLink', '99'), null);
+  assert.equal(resolveRecitationTarget('chainLink', 'nawawi-2:99'), null);
+  assert.equal(resolveRecitationTarget('chainLink', '4'), null, 'bare link orders are no longer accepted');
+  assert.equal(resolveRecitationTarget('chainLink', 'nawawi-99:1'), null);
   assert.equal(resolveRecitationTarget('stage', 'stage-1'), null);
 });
 
@@ -209,7 +211,7 @@ test('after_anchor mode uses the server-side anchor and accepts params via heade
       headers: {
         'Content-Type': 'audio/webm;codecs=opus',
         'X-Target-Type': 'chainLink',
-        'X-Target-Id': '4',
+        'X-Target-Id': 'nawawi-2:4',
         'X-Mode': 'after_anchor',
         'X-Recording-Duration-Ms': '4000',
       },

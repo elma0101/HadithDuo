@@ -1,10 +1,24 @@
 import { Exercise, HADITH_STAGES, HadithStage } from '../data/hadithJibril';
 import {
-  CHAIN_BOSS_LINKS,
-  HADITH_JIBRIL_FLASHCARDS,
-} from '../data/hadithFlashcards';
+  getChainBossLinks,
+  getHadithCards,
+  JIBRIL_HADITH_ID,
+  listHadiths,
+  type ContentOptions,
+} from '../content/registry';
+import {
+  applyHadithProgression,
+  getCurrentHadithId,
+  getHadithRequirement,
+  getHadithState,
+  getReviewHadithIds,
+  MASTERY_BADGE_THRESHOLD,
+  type HadithRequirement,
+  type ProgressionContext,
+} from './hadithProgress';
+import { getLocalDateIso } from './dates';
 import { NAWAWI_FORTY_HADITHS, NawawiHadithEntry } from '../data/nawawiForty';
-import { formatHadithText, isStageUnlocked, UserProgress } from './lessonEngine';
+import { formatHadithText, getScheduleDay, isStageUnlocked, UserProgress } from './lessonEngine';
 import {
   buildDailyFlashcardQueue,
   DailyQueueSummary,
@@ -18,7 +32,8 @@ import {
   ScrollMasteryColor,
 } from './mnemonicEngine';
 
-export const MASTERY_UNLOCK_THRESHOLD = 90;
+/** 90% mastery only earns the «رُتبة الإتقان» badge; it never gates progress. */
+export { MASTERY_BADGE_THRESHOLD };
 export const CHAIN_BOSS_UNLOCK_PASSAGE_THRESHOLD = 70;
 
 const ARABIC_NUMERALS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
@@ -134,7 +149,7 @@ export interface HadithMasteryMetrics {
   accuracyPct: number;
   retentionPct: number;
   masteryPct: number;
-  unlockThreshold: number;
+  badgeThreshold: number;
   completedCount: number;
   blindClearedCount: number;
   totalCount: number;
@@ -149,7 +164,8 @@ export interface HadithMasteryMetrics {
   isChainBossUnlocked: boolean;
   isChainBossPassed: boolean;
   chainBossReadyPassagesCount: number;
-  isUnlockedNextHadith: boolean;
+  /** Mastery reached the badge threshold (90%). A badge only, never a gate. */
+  isMasteryBadgeEarned: boolean;
   isNeedsReinforcement: boolean;
   weakestStage: HadithStage;
   ctaKind: MasteryCtaKind;
@@ -175,12 +191,16 @@ export interface ChainBossEligibility {
 
 export function computeChainBossEligibility(
   progress: UserProgress,
-  stages: HadithStage[] = HADITH_STAGES
+  stages: HadithStage[] = HADITH_STAGES,
+  hadithId: string = JIBRIL_HADITH_ID,
+  contentOptions: ContentOptions = {}
 ): ChainBossEligibility {
   const fcMap = progress.flashcardStates ?? {};
   const passageMap = progress.passageProgressByStage ?? {};
+  // Only Jibril has stage lessons; other hadiths are measured by flashcards alone.
+  const stageList = hadithId === JIBRIL_HADITH_ID ? stages : [];
 
-  const passages: ChainBossPassageStatus[] = CHAIN_BOSS_LINKS.map((link) => {
+  const passages: ChainBossPassageStatus[] = getChainBossLinks(hadithId, contentOptions).map((link) => {
     const cardMasteries = link.cardIds.map(
       (cid) => getFlashcardMasteryContribution(fcMap[cid]).masteryPct
     );
@@ -189,7 +209,7 @@ export function computeChainBossEligibility(
         ? 0
         : Math.round(cardMasteries.reduce((a, b) => a + b, 0) / cardMasteries.length);
 
-    const matchedStage = stages.find((s) => s.order === link.passageOrder);
+    const matchedStage = stageList.find((s) => s.order === link.passageOrder);
     const stageEntry = matchedStage ? passageMap[matchedStage.id] : undefined;
     const legacyDone = matchedStage
       ? progress.completedStageIds.includes(matchedStage.id)
@@ -213,8 +233,8 @@ export function computeChainBossEligibility(
 
   return {
     unlocked,
-    passed: Boolean(progress.chainBossPassed),
-    bestScore: progress.chainBossBestScore ?? 0,
+    passed: getHadithState(progress, hadithId).chainBossPassed,
+    bestScore: getHadithState(progress, hadithId).chainBossBestScore,
     readyCount,
     totalLinks: passages.length,
     passages,
@@ -231,7 +251,10 @@ const RETENTION_BY_TIER: Record<0 | 1 | 2 | 3 | 4, number> = {
 
 function computeFlashcardDeckMastery(
   progress: UserProgress,
-  chainBossUnlocked: boolean
+  chainBossUnlocked: boolean,
+  hadithId: string,
+  today: number,
+  contentOptions: ContentOptions
 ): {
   hasFlashcardActivity: boolean;
   accuracyPct: number;
@@ -241,14 +264,16 @@ function computeFlashcardDeckMastery(
   tier3MasteredCount: number;
   totalCards: number;
 } {
-  const cards = HADITH_JIBRIL_FLASHCARDS;
+  const cards = getHadithCards(hadithId, contentOptions);
+  const hadithState = getHadithState(progress, hadithId);
+  const hasChainBoss = getChainBossLinks(hadithId, contentOptions).length > 0;
   const totalCards = cards.length;
   const stateMap = progress.flashcardStates ?? {};
   const practicedStates = cards
     .map((c) => stateMap[c.id])
     .filter((s): s is NonNullable<typeof s> => Boolean(s) && (s.reps > 0 || s.lapses > 0));
 
-  if (practicedStates.length === 0) {
+  if (practicedStates.length === 0 || totalCards === 0) {
     return {
       hasFlashcardActivity: false,
       accuracyPct: 0,
@@ -269,7 +294,6 @@ function computeFlashcardDeckMastery(
   let retentionSum = 0;
   let masterySum = 0;
   let tier3MasteredCount = 0;
-  const currentDay = Math.max(1, progress.currentDay ?? 1);
   let overdueCount = 0;
 
   for (const card of cards) {
@@ -280,7 +304,7 @@ function computeFlashcardDeckMastery(
     if (contrib.isTier3Mastered) {
       tier3MasteredCount += 1;
     }
-    if (st && st.reps > 0 && st.dueDay < currentDay) {
+    if (st && st.reps > 0 && st.dueDay < today) {
       overdueCount += 1;
     }
   }
@@ -290,14 +314,18 @@ function computeFlashcardDeckMastery(
     0,
     Math.min(100, Math.round(retentionSum / totalCards) - overduePenalty)
   );
-  const retentionPct = progress.chainBossPassed
+  const retentionPct = hadithState.chainBossPassed
     ? Math.max(baseRetentionPct, Math.min(100, Math.round(baseRetentionPct * 0.7 + 30)))
     : baseRetentionPct;
 
   const rawMasteryAvg = Math.round(masterySum / totalCards);
-  let masteryPct = Math.min(MASTERY_UNLOCK_THRESHOLD - 2, Math.max(0, rawMasteryAvg));
-  if (progress.chainBossPassed && chainBossUnlocked) {
-    const bossScore = Math.max(70, progress.chainBossBestScore || 94);
+  // With a Chain Boss, flashcards alone stay below the badge until it is passed.
+  // Hadiths without a Chain Boss are measured by their cards only.
+  let masteryPct = hasChainBoss
+    ? Math.min(MASTERY_BADGE_THRESHOLD - 2, Math.max(0, rawMasteryAvg))
+    : Math.max(0, Math.min(100, rawMasteryAvg));
+  if (hadithState.chainBossPassed && chainBossUnlocked) {
+    const bossScore = Math.max(70, hadithState.chainBossBestScore || 94);
     masteryPct = Math.max(
       92,
       Math.min(100, Math.round(rawMasteryAvg * 0.65 + bossScore * 0.35))
@@ -315,10 +343,27 @@ function computeFlashcardDeckMastery(
   };
 }
 
+export interface MasteryOptions {
+  /** Hadith to measure (default: Jibril). */
+  hadithId?: string;
+  /** Schedule day number for overdue reviews (default: today + dev offset). */
+  today?: number;
+  contentOptions?: ContentOptions;
+}
+
+/**
+ * Accuracy, retention and mastery of ONE hadith. Jibril keeps its formula (the best of
+ * flashcards and stage lessons); other hadiths are measured by flashcards only.
+ */
 export function computeHadithMasteryMetrics(
   progress: UserProgress,
-  stages: HadithStage[] = HADITH_STAGES
+  allStages: HadithStage[] = HADITH_STAGES,
+  options: MasteryOptions = {}
 ): HadithMasteryMetrics {
+  const hadithId = options.hadithId ?? JIBRIL_HADITH_ID;
+  const today = options.today ?? getScheduleDay(progress);
+  const contentOptions = options.contentOptions ?? {};
+  const stages = hadithId === JIBRIL_HADITH_ID ? allStages : [];
   const totalCount = Math.max(1, stages.length);
   const passages = buildLivingScrollPassages(progress, stages);
   const passageMap = progress.passageProgressByStage ?? {};
@@ -373,11 +418,11 @@ export function computeHadithMasteryMetrics(
   );
   const legacyMasteryPct = isAllBlindRecallPassed
     ? Math.max(0, Math.min(100, rawLegacyMasteryAvg))
-    : Math.min(MASTERY_UNLOCK_THRESHOLD - 1, Math.max(0, rawLegacyMasteryAvg));
+    : Math.min(MASTERY_BADGE_THRESHOLD - 1, Math.max(0, rawLegacyMasteryAvg));
 
   // Chain Boss (7-passage >= 70% unlock) + Flashcard FSRS metrics
-  const chainEligibility = computeChainBossEligibility(progress, stages);
-  const fc = computeFlashcardDeckMastery(progress, chainEligibility.unlocked);
+  const chainEligibility = computeChainBossEligibility(progress, stages, hadithId, contentOptions);
+  const fc = computeFlashcardDeckMastery(progress, chainEligibility.unlocked, hadithId, today, contentOptions);
 
   const accuracyPct = fc.hasFlashcardActivity ? fc.accuracyPct : legacyAccuracyPct;
   const retentionPct = Math.max(fc.retentionPct, legacyRetentionPct);
@@ -389,7 +434,7 @@ export function computeHadithMasteryMetrics(
     .sort((a, b) => a.maxTierPassed - b.maxTierPassed || a.order - b.order)[0];
 
   const targetPassage = firstUnstarted ?? lowestTierIncomplete ?? passages[passages.length - 1];
-  const recommendedStage = targetPassage?.stage ?? stages[0];
+  const recommendedStage = targetPassage?.stage ?? allStages[0];
   const recommendedTier: MnemonicTier = targetPassage?.nextTier ?? 4;
   const currentPassageOrder = recommendedStage.order;
 
@@ -397,18 +442,19 @@ export function computeHadithMasteryMetrics(
     [...passages].sort(
       (a, b) => a.masteryPct - b.masteryPct || a.order - b.order
     )[0] ?? passages[0];
-  const weakestStage = weakestPassage?.stage ?? stages[0];
+  const weakestStage = weakestPassage?.stage ?? allStages[0];
 
-  const isUnlockedNextHadith = masteryPct >= MASTERY_UNLOCK_THRESHOLD;
+  const isMasteryBadgeEarned = masteryPct >= MASTERY_BADGE_THRESHOLD;
   const isNeedsReinforcement =
-    (isAllStagesCompleted || fc.practicedCount >= fc.totalCards) && !isUnlockedNextHadith;
+    (isAllStagesCompleted || (fc.totalCards > 0 && fc.practicedCount >= fc.totalCards)) &&
+    !isMasteryBadgeEarned;
 
   let ctaKind: MasteryCtaKind = 'start';
   let ctaLabel = 'ابدأ جلسة اليوم';
   if (fc.practicedCount === 0 && completedCount === 0) {
     ctaKind = 'start';
     ctaLabel = 'ابدأ جلسة اليوم';
-  } else if (!isUnlockedNextHadith) {
+  } else if (!isMasteryBadgeEarned) {
     ctaKind = isNeedsReinforcement ? 'reinforce' : 'continue';
     ctaLabel = 'ابدأ جلسة اليوم';
   } else {
@@ -420,7 +466,7 @@ export function computeHadithMasteryMetrics(
     accuracyPct,
     retentionPct,
     masteryPct,
-    unlockThreshold: MASTERY_UNLOCK_THRESHOLD,
+    badgeThreshold: MASTERY_BADGE_THRESHOLD,
     completedCount,
     blindClearedCount,
     totalCount: stages.length,
@@ -435,7 +481,7 @@ export function computeHadithMasteryMetrics(
     isChainBossUnlocked: chainEligibility.unlocked,
     isChainBossPassed: chainEligibility.passed,
     chainBossReadyPassagesCount: chainEligibility.readyCount,
-    isUnlockedNextHadith,
+    isMasteryBadgeEarned,
     isNeedsReinforcement,
     weakestStage,
     ctaKind,
@@ -466,26 +512,26 @@ export function buildWindingHadithNodes(progress: UserProgress): WindingHadithNo
     (h): h is NawawiHadithEntry => Boolean(h)
   );
 
+  const jibrilState = getHadithState(progress, JIBRIL_HADITH_ID);
+  const isJibrilMastered = Boolean(jibrilState.masteredAt);
   return selected.map((hadith, idx) => {
     if (hadith.isAvailableNow) {
-      const colorTier = getPassageScrollColorTier(
-        mastery.masteryPct,
-        mastery.isUnlockedNextHadith
-      );
+      const colorTier = getPassageScrollColorTier(mastery.masteryPct, isJibrilMastered);
       return {
         hadith,
         pathIndex: idx,
-        status: mastery.isUnlockedNextHadith ? 'mastered' : 'active',
+        status: isJibrilMastered ? 'mastered' : 'active',
         masteryPct: mastery.masteryPct,
         accuracyPct: mastery.accuracyPct,
         retentionPct: mastery.retentionPct,
         colorTier,
         glowIntensity: Math.max(0.08, Math.min(1, mastery.masteryPct / 100)),
-        isUnlockThresholdMet: mastery.isUnlockedNextHadith,
+        isUnlockThresholdMet: mastery.isMasteryBadgeEarned,
       };
     }
 
-    const isImmediateNext = idx === 1 && mastery.isUnlockedNextHadith;
+    // The next hadith opens when Jibril is learned (mastery is only a badge).
+    const isImmediateNext = idx === 1 && jibrilState.status === 'learned';
     return {
       hadith,
       pathIndex: idx,
@@ -500,17 +546,73 @@ export function buildWindingHadithNodes(progress: UserProgress): WindingHadithNo
   });
 }
 
+export interface SessionContext {
+  /** Which hadiths exist in this build (drafts only in dev). */
+  contentOptions?: ContentOptions;
+  /** Learner's local date (default: today). */
+  todayIso?: string;
+}
+
+/** Hadith ids available in this build, in path (Nawawi) order. */
+export function getPathHadithIds(contentOptions: ContentOptions = {}): string[] {
+  return listHadiths(contentOptions).map((h) => h.id);
+}
+
+/** Everything the unlock / badge rules need, bound to this build's content. */
+export function createProgressionContext(ctx: SessionContext = {}): ProgressionContext {
+  const contentOptions = ctx.contentOptions ?? {};
+  const todayIso = ctx.todayIso ?? getLocalDateIso();
+  return {
+    pathIds: getPathHadithIds(contentOptions),
+    getCardIds: (hadithId) => getHadithCards(hadithId, contentOptions).map((c) => c.id),
+    hasChainBoss: (hadithId) => getChainBossLinks(hadithId, contentOptions).length > 0,
+    masteryOf: (p, hadithId) =>
+      computeHadithMasteryMetrics(p, HADITH_STAGES, {
+        hadithId,
+        today: getScheduleDay(p, todayIso),
+        contentOptions,
+      }).masteryPct,
+    todayIso,
+  };
+}
+
+/** Applies the unlock and badge rules for this build's content. */
+export function applyProgressionRules(progress: UserProgress, ctx: SessionContext = {}): UserProgress {
+  return applyHadithProgression(progress, createProgressionContext(ctx));
+}
+
+/** Today's session: due reviews of every learning/learned hadith + new cards of the current one. */
 export function getDailySessionSummaryForProgress(
   progress: UserProgress,
-  allowExtraPractice = false
+  allowExtraPractice = false,
+  ctx: SessionContext = {}
 ): DailyQueueSummary {
+  const contentOptions = ctx.contentOptions ?? {};
+  const pathIds = getPathHadithIds(contentOptions);
   return buildDailyFlashcardQueue({
     flashcardStates: progress.flashcardStates ?? {},
-    currentDay: Math.max(1, progress.currentDay ?? 1),
-    newCardsIntroducedDay: progress.newCardsIntroducedDay ?? 1,
+    today: getScheduleDay(progress, ctx.todayIso),
+    newCardsIntroducedDay: progress.newCardsIntroducedDay ?? 0,
     newCardsIntroducedCount: progress.newCardsIntroducedCount ?? 0,
+    dailyNewCards: progress.dailyNewCards,
+    reviewHadithIds: getReviewHadithIds(progress, pathIds),
+    currentHadithId: getCurrentHadithId(progress, pathIds),
+    getCards: (hadithId) => getHadithCards(hadithId, contentOptions),
     allowExtraPractice,
   });
+}
+
+/**
+ * What the current hadith still needs before the next one unlocks (shown in the session
+ * summary when no new card is left). Null when there is no current hadith.
+ */
+export function getCurrentHadithRequirement(
+  progress: UserProgress,
+  ctx: SessionContext = {}
+): HadithRequirement | null {
+  const progression = createProgressionContext(ctx);
+  const current = getCurrentHadithId(progress, progression.pathIds);
+  return current ? getHadithRequirement(progress, current, progression) : null;
 }
 
 export function buildReinforcementDrillStage(

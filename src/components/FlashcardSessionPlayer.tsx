@@ -26,12 +26,15 @@ import {
   getCardFirstLetterCueLine,
   getFlashcardTierTitle,
   getInitialFlashcardCardStep,
+  getNewCardTrailSteps,
+  getNextTrailStep,
   type SilentConfidenceTelemetry,
 } from '../logic/flashcardEngine';
 import {
   deterministicShuffle,
   evaluateWordOrderPartialCredit,
   formatHadithText,
+  getScheduleDay,
   UserProgress,
 } from '../logic/lessonEngine';
 import { computeHadithMasteryMetrics, toArabicDigits } from '../logic/manuscriptMap';
@@ -52,6 +55,9 @@ import {
   VoicePlaybackState,
 } from '../utils/voicePlayer';
 import { LearningCloudBackdrop } from './LearningCloudBackdrop';
+import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
+import { getHadith, JIBRIL_HADITH_ID } from '../content/registry';
+import type { HadithRequirement } from '../logic/hadithProgress';
 import { RecitationFeedback } from './RecitationFeedback';
 import { RecitationRecorder, type RecitationFlowStatus } from './RecitationRecorder';
 import {
@@ -78,6 +84,8 @@ interface FlashcardSessionPlayerProps {
   onRecitationRecordingChange?: (recording: boolean) => void;
   onSwitchToFreeVoice: () => void;
   onOpenTypingChallenge?: () => void;
+  /** What the current hadith still needs before the next one unlocks (summary hint). */
+  currentHadithRequirement?: HadithRequirement | null;
   onExit: () => void;
 }
 
@@ -132,6 +140,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   onRecitationRecordingChange,
   onSwitchToFreeVoice,
   onOpenTypingChallenge,
+  currentHadithRequirement = null,
   onExit,
 }) => {
   const [queue, setQueue] = useState<DailySessionItem[]>(() => initialItems);
@@ -144,7 +153,8 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   );
 
   const currentItem = queue[currentIndex] ?? null;
-  const currentDay = Math.max(1, progress.currentDay ?? 1);
+  // Spaced-repetition "today": local calendar day (+ dev offset).
+  const today = getScheduleDay(progress);
 
   // Per-card progression step (Screen 1 Listen -> Ex1 -> Ex2 -> Ex3 -> Ex4; or Tier 2/3 on Day 2+)
   const [cardStep, setCardStep] = useState<FlashcardCardStep>(() =>
@@ -341,7 +351,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     const initialStep = getInitialFlashcardCardStep(currentItem);
     setCardStep(initialStep);
     setOralBridgeEnabled(initialStep === 'tier2_anchor' && progress.soundEnabled);
-    clearWarmupInteractions(currentItem.card.wordOrder.correctTokens.length);
+    clearWarmupInteractions(currentItem.card.wordOrder?.correctTokens.length ?? 0);
 
     if (initialStep === 'listen') {
       const autoKey = `${currentIndex}-${currentItem.card.id}`;
@@ -388,7 +398,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const ex2Options = useMemo(() => {
     if (!currentItem) return [];
     return deterministicShuffle(
-      currentItem.card.fillBlank.options,
+      currentItem.card.fillBlank?.options ?? [],
       `${currentItem.card.id}-ex2-${currentIndex}`
     );
   }, [currentItem, currentIndex]);
@@ -396,14 +406,14 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const ex4SpotBridgeOptions = useMemo(() => {
     if (!currentItem) return [];
     return deterministicShuffle(
-      currentItem.card.spotBridge.options,
+      currentItem.card.spotBridge?.options ?? [],
       `${currentItem.card.id}-ex4-${currentIndex}`
     );
   }, [currentItem, currentIndex]);
 
   const wordBankTokens = useMemo<TokenChip[]>(() => {
     if (!currentItem) return [];
-    const tokens = currentItem.card.wordOrder.correctTokens.map((text, idx) => ({
+    const tokens = (currentItem.card.wordOrder?.correctTokens ?? []).map((text, idx) => ({
       uid: `${currentItem.card.id}-tok-${idx}`,
       text,
     }));
@@ -419,7 +429,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const handleStartPracticeFromListen = useCallback(() => {
     stopCardAudio();
     playSoundEffect('tap', progress.soundEnabled);
-    clearWarmupInteractions(currentItem?.card.wordOrder.correctTokens.length ?? 0);
+    clearWarmupInteractions(currentItem?.card.wordOrder?.correctTokens.length ?? 0);
     setCardStep('ex1_meaning');
     resetSilentStepTimer();
   }, [
@@ -493,6 +503,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
     if (cardStep === 'ex2_fill_blank') {
       const fb = currentItem.card.fillBlank;
+      if (!fb) return;
       const isCorrect =
         normalizeArabicForTyping(selectedOption ?? '') ===
         normalizeArabicForTyping(fb.correctAnswer);
@@ -508,6 +519,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
     if (cardStep === 'ex3_word_order') {
       const wo = currentItem.card.wordOrder;
+      if (!wo) return;
       const slotTexts = orderedSlots.map((t) => (t ? t.text : null));
       const partial = evaluateWordOrderPartialCredit(wo.correctTokens, slotTexts);
       if (partial.isExact) {
@@ -545,6 +557,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
     if (cardStep === 'ex4_spot_bridge') {
       const sb = currentItem.card.spotBridge;
+      if (!sb) return;
       const isCorrect =
         normalizeArabicForTyping(selectedOption ?? '') ===
         normalizeArabicForTyping(sb.correctAnswer);
@@ -570,20 +583,13 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const handleAdvanceWarmupStep = useCallback(() => {
     if (!currentItem || !warmupFeedback) return;
     playSoundEffect('tap', progress.soundEnabled);
-    clearWarmupInteractions(currentItem.card.wordOrder.correctTokens.length);
+    clearWarmupInteractions(currentItem.card.wordOrder?.correctTokens.length ?? 0);
     if (warmupFeedback.status === 'correct') {
       setEarnedXp((prev) => prev + 4);
     }
 
-    if (cardStep === 'ex1_meaning') {
-      setCardStep('ex2_fill_blank');
-    } else if (cardStep === 'ex2_fill_blank') {
-      setCardStep('ex3_word_order');
-    } else if (cardStep === 'ex3_word_order') {
-      setCardStep('ex4_spot_bridge');
-    } else if (cardStep === 'ex4_spot_bridge') {
-      setCardStep('ex5_mnemonic');
-    }
+    // Steps a card does not have (generated content) are skipped.
+    setCardStep(getNextTrailStep(currentItem.card, cardStep));
     resetSilentStepTimer();
   }, [
     currentItem,
@@ -839,9 +845,16 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   ]);
 
   const masteryAfter = useMemo(
-    () => computeHadithMasteryMetrics(progress, HADITH_STAGES),
-    [progress]
+    () =>
+      computeHadithMasteryMetrics(progress, HADITH_STAGES, {
+        hadithId: currentHadithRequirement?.hadithId ?? JIBRIL_HADITH_ID,
+        contentOptions: CLIENT_CONTENT_OPTIONS,
+      }),
+    [progress, currentHadithRequirement?.hadithId]
   );
+  const currentHadithTitle = currentHadithRequirement
+    ? getHadith(currentHadithRequirement.hadithId, CLIENT_CONTENT_OPTIONS)?.title ?? ''
+    : '';
 
   const currentSnapshot = currentItem
     ? progress.flashcardStates?.[currentItem.card.id] ?? currentItem.progressSnapshot ?? undefined
@@ -855,7 +868,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         currentSnapshot,
         currentItem.card.id,
         r,
-        currentDay,
+        today,
         currentTelemetry
       );
       return {
@@ -863,7 +876,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         intervalLabel: formatIntervalLabelAr(simulated.intervalDays, r),
       };
     });
-  }, [currentItem, currentSnapshot, currentDay, currentTelemetry]);
+  }, [currentItem, currentSnapshot, today, currentTelemetry]);
 
   const totalUniqueCards = useMemo(() => {
     const ids = new Set(queue.map((q) => q.card.id));
@@ -890,7 +903,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[#f2b857]">
-                حديث جبريل عليه السلام · اليوم {toArabicDigits(currentDay)}
+                جلسة الحفظ اليومية
               </p>
               <h1 className="font-hadith text-2xl sm:text-3xl font-bold text-[#faeccb]">
                 {initialItems.length === 0
@@ -933,6 +946,21 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
               </div>
             </div>
 
+            {currentHadithRequirement &&
+              (currentHadithRequirement.missing === 'chain_boss' ||
+                currentHadithRequirement.missing === 'reviews') && (
+                <div
+                  data-testid="current-hadith-requirement"
+                  className="rounded-xl border border-[#f2b857]/30 bg-[#121528]/85 px-4 py-3 text-xs sm:text-sm text-[#faeccb] leading-relaxed"
+                >
+                  {currentHadithRequirement.missing === 'chain_boss'
+                    ? `أتممتَ مقاطع «${currentHadithTitle}» كلّها. بقي التسميع المتصل للحديث كاملًا لفتح الحديث التالي.`
+                    : `أتممتَ مقاطع «${currentHadithTitle}» كلّها. بقي ${toArabicDigits(
+                        currentHadithRequirement.reviewsRemaining
+                      )} من المقاطع تحتاج مراجعة ناجحة (بالمفاتيح أو غيبًا) لفتح الحديث التالي.`}
+                </div>
+              )}
+
             {lapsesCount > 0 && (
               <p className="text-xs text-[#b4bad6] tabular-nums">
                 تم تثبيت {toArabicDigits(lapsesCount)} إعادة مراجعة داخل الجلسة بنجاح.
@@ -968,7 +996,12 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     cardStep === 'ex3_word_order' ||
     cardStep === 'ex4_spot_bridge' ||
     cardStep === 'ex5_mnemonic';
-  const activeStepIdx = NEW_CARD_STEP_LABELS.findIndex((s) => s.id === cardStep);
+  const trailSteps = getNewCardTrailSteps(currentItem.card);
+  const stepLabels = NEW_CARD_STEP_LABELS.filter((s) => trailSteps.includes(s.id));
+  const activeStepIdx = stepLabels.findIndex((s) => s.id === cardStep);
+  const fillBlankWarmup = currentItem.card.fillBlank;
+  const wordOrderWarmup = currentItem.card.wordOrder;
+  const spotBridgeWarmup = currentItem.card.spotBridge;
 
   return (
     <div
@@ -1041,9 +1074,11 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                 </span>
               </div>
 
-              <span className="text-xs text-[#989ec2] tabular-nums">
-                مقطع {toArabicDigits(currentItem.card.order)} · اليوم{' '}
-                {toArabicDigits(currentDay)}
+              <span data-testid="flashcard-hadith-label" className="text-xs text-[#989ec2] tabular-nums">
+                {/* Reviews mix hadiths, so they name their hadith. */}
+                {currentItem.isNew
+                  ? `مقطع ${toArabicDigits(currentItem.card.order)}`
+                  : `${getHadith(currentItem.hadithId, CLIENT_CONTENT_OPTIONS)?.title ?? ''} · مقطع ${toArabicDigits(currentItem.card.order)}`}
               </span>
             </div>
 
@@ -1053,7 +1088,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                 data-testid="new-card-step-trail"
                 className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs"
               >
-                {NEW_CARD_STEP_LABELS.map((stepMeta, idx) => {
+                {stepLabels.map((stepMeta, idx) => {
                   const isDone = idx < activeStepIdx || (idx === activeStepIdx && revealed);
                   const isCurrent = idx === activeStepIdx && !revealed;
                   return (
@@ -1310,20 +1345,20 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
             )}
 
             {/* ==================== EXERCISE 2: INTERACTIVE INLINE FILL-IN-THE-BLANK ==================== */}
-            {cardStep === 'ex2_fill_blank' && (
+            {cardStep === 'ex2_fill_blank' && fillBlankWarmup && (
               <div data-testid="flashcard-step-ex2" className="space-y-5">
                 <div className="space-y-1">
                   <span className="text-xs font-semibold text-[#f2b857]">
                     التمرين ٢ · إكمال اللفظ النبوي
                   </span>
                   <h2 className="text-lg sm:text-xl font-bold text-[#faeccb]">
-                    {currentItem.card.fillBlank.instruction}
+                    {fillBlankWarmup.instruction}
                   </h2>
                 </div>
 
                 <div className="rounded-xl border border-[#f2b857]/28 bg-[#121528]/90 p-5 sm:p-6">
                   <p className="font-hadith text-xl sm:text-2xl leading-[2.25] text-[#faeccb]">
-                    {formatCardText(currentItem.card.fillBlank.beforeBlank)}{' '}
+                    {formatCardText(fillBlankWarmup.beforeBlank)}{' '}
                     <span
                       data-testid="inline-hadith-blank"
                       className={`inline align-baseline px-2.5 pb-0.5 mx-1 border-b-2 transition-colors duration-150 ${
@@ -1340,7 +1375,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                         ? formatCardText(selectedOption)
                         : '\u00A0\u00A0........\u00A0\u00A0'}
                     </span>{' '}
-                    {formatCardText(currentItem.card.fillBlank.afterBlank)}
+                    {formatCardText(fillBlankWarmup.afterBlank)}
                   </p>
                 </div>
 
@@ -1376,21 +1411,21 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
             )}
 
             {/* ==================== EXERCISE 3: GUIDED 3-4 CHUNK SENTENCE ORDERING ==================== */}
-            {cardStep === 'ex3_word_order' && (
+            {cardStep === 'ex3_word_order' && wordOrderWarmup && (
               <div data-testid="flashcard-step-ex3" className="space-y-4">
                 <div className="space-y-1">
                   <span className="text-xs font-semibold text-[#f2b857]">
                     التمرين ٣ · ترتيب العبارات ({toArabicDigits(wordBankTokens.length)} أجزاء)
                   </span>
                   <h2 className="text-lg sm:text-xl font-bold text-[#faeccb]">
-                    {currentItem.card.wordOrder.instruction}
+                    {wordOrderWarmup.instruction}
                   </h2>
                 </div>
 
-                {currentItem.card.wordOrder.contextPrompt && (
+                {wordOrderWarmup.contextPrompt && (
                   <div className="rounded-xl border border-[#f2b857]/20 bg-[#121528]/80 px-4 py-3">
                     <p className="font-hadith text-lg sm:text-xl text-[#faeccb]/90">
-                      {formatCardText(currentItem.card.wordOrder.contextPrompt)}
+                      {formatCardText(wordOrderWarmup.contextPrompt)}
                     </p>
                   </div>
                 )}
@@ -1492,14 +1527,14 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
             )}
 
             {/* ==================== EXERCISE 4: TARTEEL SPOT-BRIDGE ("WHAT COMES NEXT?") ==================== */}
-            {cardStep === 'ex4_spot_bridge' && (
+            {cardStep === 'ex4_spot_bridge' && spotBridgeWarmup && (
               <div data-testid="flashcard-step-ex4-spot-bridge" className="space-y-5">
                 <div className="space-y-1">
                   <span className="text-xs font-semibold text-[#f2b857]">
                     التمرين ٤ · جسر الاستذكار (الربط المتصل)
                   </span>
                   <h2 className="text-lg sm:text-xl font-bold text-[#faeccb]">
-                    {currentItem.card.spotBridge.instruction}
+                    {spotBridgeWarmup.instruction}
                   </h2>
                 </div>
 
@@ -1509,7 +1544,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                     data-testid="spot-bridge-anchor-clause"
                     className="font-hadith text-xl sm:text-2xl text-[#ffe496] leading-relaxed"
                   >
-                    «{formatCardText(currentItem.card.spotBridge.anchorClause)}»
+                    «{formatCardText(spotBridgeWarmup.anchorClause)}»
                   </p>
                 </div>
 
@@ -1522,7 +1557,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                     const isCorrectOption =
                       warmupFeedback &&
                       normalizeArabicForTyping(option) ===
-                        normalizeArabicForTyping(currentItem.card.spotBridge.correctAnswer);
+                        normalizeArabicForTyping(spotBridgeWarmup.correctAnswer);
                     const isWrongSelected =
                       warmupFeedback && isSelected && warmupFeedback.status === 'wrong';
 

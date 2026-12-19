@@ -39,8 +39,8 @@ export const NAWAWI_THEMATIC_VOLUMES: NawawiVolumeMeta[] = [
   {
     volume: 4,
     title: 'المجلد الرابع · الزهد والمعاملات والرجاء',
-    subtitle: 'الأحاديث ٣١–٤٠',
-    rangeLabel: '٣١–٤٠',
+    subtitle: 'الأحاديث ٣١–٤٢',
+    rangeLabel: '٣١–٤٢',
   },
 ];
 
@@ -323,6 +323,20 @@ const RAW_NAWAWI_ENTRIES: Omit<NawawiHadithEntry, 'volume' | 'volumeTitle'>[] = 
     order: 40,
     title: 'كن في الدنيا كأنك غريب',
     narrator: 'عبد الله بن عمر رضي الله عنهما',
+    isAvailableNow: false,
+  },
+  {
+    id: 'nawawi-41',
+    order: 41,
+    title: 'اتباع الهوى لما جاء به النبي ﷺ',
+    narrator: 'عبد الله بن عمرو بن العاص رضي الله عنهما',
+    isAvailableNow: false,
+  },
+  {
+    id: 'nawawi-42',
+    order: 42,
+    title: 'سعة مغفرة الله لعباده',
+    narrator: 'أنس بن مالك رضي الله عنه',
     isAvailableNow: false,
   },
 ];

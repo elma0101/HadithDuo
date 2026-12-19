@@ -10,7 +10,7 @@
  */
 import express from 'express';
 import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
-import { CHAIN_BOSS_LINKS, HADITH_JIBRIL_FLASHCARDS } from '../src/data/hadithFlashcards.ts';
+import { getCard, getChainBossLinks, type ContentOptions } from '../src/content/registry.ts';
 import { splitDisplayWords } from '../src/logic/arabicText.ts';
 import {
   assessRecitation,
@@ -155,13 +155,20 @@ function countAnchorWords(anchorOpening: string): number {
   return splitDisplayWords(anchorOpening.replace(/\.{2,}|…/g, ' ')).length;
 }
 
-/** Resolves the reference passage on the server. Client-sent text is never trusted. */
+/** Chain links are addressed as `<hadithId>:<linkOrder>`, e.g. `nawawi-2:4`. */
+export const CHAIN_LINK_TARGET_ID = /^(nawawi-\d{1,2}):(\d{1,2})$/;
+
+/**
+ * Resolves the reference passage on the server from the content registry. Client-sent
+ * text is never trusted. Drafts are only visible when `options.includeDrafts` is set.
+ */
 export function resolveRecitationTarget(
   targetType: string,
-  targetId: string
+  targetId: string,
+  options: ContentOptions = {}
 ): ResolvedRecitationTarget | null {
   if (targetType === 'card') {
-    const card = HADITH_JIBRIL_FLASHCARDS.find((c) => c.id === targetId);
+    const card = getCard(targetId, options);
     if (!card) return null;
     const wordCount = splitDisplayWords(card.text).length;
     return {
@@ -170,8 +177,9 @@ export function resolveRecitationTarget(
     };
   }
   if (targetType === 'chainLink') {
-    if (!/^\d{1,2}$/.test(targetId)) return null;
-    const link = CHAIN_BOSS_LINKS.find((l) => String(l.passageOrder) === targetId);
+    const match = CHAIN_LINK_TARGET_ID.exec(targetId);
+    if (!match) return null;
+    const link = getChainBossLinks(match[1], options).find((l) => String(l.passageOrder) === match[2]);
     if (!link) return null;
     return { referenceText: link.text, anchorWordCount: countAnchorWords(link.anchorOpening) };
   }
@@ -276,9 +284,15 @@ export function registerRecitationRoutes(
     provider: TranscriptionProvider | null;
     rateLimiter?: RequestHandler;
     timeoutMs?: number;
+    /** Draft hadiths are assessable in development only. */
+    includeDrafts?: boolean;
   }
 ): void {
-  const { provider, timeoutMs = DEFAULT_TRANSCRIPTION_TIMEOUT_MS } = options;
+  const {
+    provider,
+    timeoutMs = DEFAULT_TRANSCRIPTION_TIMEOUT_MS,
+    includeDrafts = process.env.NODE_ENV !== 'production',
+  } = options;
   const rateLimiter = options.rateLimiter ?? createRateLimiter(RECITATION_RATE_LIMIT);
 
   // Validate everything that does not need the body BEFORE reading up to 8 MB of audio.
@@ -294,7 +308,7 @@ export function registerRecitationRoutes(
       res.status(400).json({ error: 'نوع المقطع غير صالح.' });
       return;
     }
-    if (!/^[a-z0-9-]{1,32}$/i.test(targetId)) {
+    if (!/^[a-z0-9:-]{1,40}$/i.test(targetId)) {
       res.status(400).json({ error: 'معرّف المقطع غير صالح.' });
       return;
     }
@@ -302,7 +316,7 @@ export function registerRecitationRoutes(
       res.status(400).json({ error: 'نمط التقييم غير صالح.' });
       return;
     }
-    const target = resolveRecitationTarget(targetType, targetId);
+    const target = resolveRecitationTarget(targetType, targetId, { includeDrafts });
     if (!target) {
       res.status(404).json({ error: 'المقطع المطلوب غير موجود.' });
       return;

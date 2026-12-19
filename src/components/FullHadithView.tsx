@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, Loader2, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
-import { CANONICAL_HADITH_TEXT, HADITH_STAGES, HadithStage } from '../data/hadithJibril';
+import { HADITH_STAGES, HadithStage } from '../data/hadithJibril';
+import { getHadith, JIBRIL_HADITH_ID } from '../content/registry';
+
+/** Full vocalized text from the content registry (Jibril is reviewed, always present). */
+const FULL_HADITH_TEXT = getHadith(JIBRIL_HADITH_ID)?.text ?? '';
 import { formatHadithText, UserProgress } from '../logic/lessonEngine';
 import {
   buildWeightedWordTimings,
@@ -163,7 +167,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => handleTogglePlay('full-hadith', CANONICAL_HADITH_TEXT)}
+            onClick={() => handleTogglePlay('full-hadith', FULL_HADITH_TEXT)}
             className="tactile-twilight px-3.5 py-2 rounded-xl text-xs font-semibold border border-[#f2b857]/35 bg-[#22253f] text-[#faeccb] hover:border-[#f2b857] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
           >
             {voiceState.status === 'loading' && voiceState.activeKey === 'full-hadith' ? (
@@ -336,7 +340,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
             ) : (
               <span>
                 {splitArabicWords(
-                  formatHadithText(CANONICAL_HADITH_TEXT, progress.tashkeelEnabled)
+                  formatHadithText(FULL_HADITH_TEXT, progress.tashkeelEnabled)
                 ).map((w, wIdx) => {
                   const isReadingFull =
                     voiceState.status === 'playing' && voiceState.activeKey === 'full-hadith';

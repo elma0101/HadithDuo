@@ -18,7 +18,12 @@
  * The Gemini free tier allows 3 transcription requests per minute, so live requests
  * are spaced by --delay ms (default 21000).
  */
-import { HADITH_JIBRIL_FLASHCARDS, type HadithFlashcard } from '../src/data/hadithFlashcards.ts';
+import { getCard, getHadithCards, listHadiths } from '../src/content/registry.ts';
+import type { HadithFlashcard } from '../src/content/types.ts';
+
+/** The eval targets a dev server, so draft hadiths are included. */
+const CONTENT = { includeDrafts: true };
+const ALL_CARDS: HadithFlashcard[] = listHadiths(CONTENT).flatMap((h) => getHadithCards(h.id, CONTENT));
 import {
   markOptionalHonorifics,
   normalizeArabicForTyping,
@@ -78,7 +83,7 @@ function scorableIndices(words: string[]): number[] {
 function pickReplacementWord(card: HadithFlashcard, target: string): string {
   const targetNorm = normalizeArabicForTyping(target);
   const passageNorms = new Set(splitDisplayWords(card.text).map((w) => normalizeArabicForTyping(w)));
-  for (const other of HADITH_JIBRIL_FLASHCARDS) {
+  for (const other of ALL_CARDS) {
     if (other.id === card.id) continue;
     for (const word of splitDisplayWords(other.text)) {
       const norm = normalizeArabicForTyping(word);
@@ -106,7 +111,9 @@ function buildCases(card: HadithFlashcard): EvalCase[] {
     swapIdx += 1;
   }
   const half = Math.floor(words.length / 2);
-  const otherCard = HADITH_JIBRIL_FLASHCARDS[(HADITH_JIBRIL_FLASHCARDS.indexOf(card) + 4) % HADITH_JIBRIL_FLASHCARDS.length];
+  // A clearly different passage: 4 cards further in the registry (any hadith), never itself.
+  const ownIndex = ALL_CARDS.findIndex((c) => c.id === card.id);
+  const otherCard = ALL_CARDS[(ownIndex + 4) % ALL_CARDS.length] ?? ALL_CARDS.find((c) => c.id !== card.id)!;
 
   const skipped = words.filter((_, i) => i !== skipIdx);
   const swapped = [...words];
@@ -224,7 +231,7 @@ function pad(text: string, width: number): string {
 
 async function main() {
   const cards = CARD_IDS.map((id) => {
-    const card = HADITH_JIBRIL_FLASHCARDS.find((c) => c.id === id);
+    const card = getCard(id, CONTENT);
     if (!card) throw new Error(`Unknown card id: ${id}`);
     return card;
   });
