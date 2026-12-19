@@ -3,6 +3,7 @@ import {
   HadithFlashcard,
 } from '../data/hadithFlashcards';
 import { getFlowingMnemonicStub } from './mnemonicEngine';
+import type { RecitationGrade } from './recitationScoring';
 
 export type FlashcardTier = 1 | 2 | 3;
 export type FlashcardRating = 'again' | 'hard' | 'good' | 'easy';
@@ -35,6 +36,51 @@ export interface FlashcardProgress {
   lastRating?: FlashcardRating;
   lastConfidence?: ConfidenceLevel;
   easeFactor: number;
+  /** Optional voice-recitation results of the last assessed recall (additive, v4-compatible). */
+  lastRecitationScore?: number;
+  lastRecitationGrade?: RecitationGrade;
+  weakWordIndices?: number[];
+}
+
+/** Recitation outcome attached to a flashcard rating. */
+export interface FlashcardRecitationSummary {
+  score: number;
+  grade: RecitationGrade;
+  weakWordIndices: number[];
+}
+
+const RECITATION_GRADES: readonly RecitationGrade[] = ['excellent', 'very_good', 'good', 'mediocre', 'bad'];
+
+/**
+ * Validates the optional recitation fields of saved flashcard states. Invalid values are
+ * dropped (never the whole card) so older or hand-edited saves keep loading.
+ */
+export function sanitizeFlashcardStates(raw: unknown): Record<string, FlashcardProgress> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, FlashcardProgress> = {};
+  for (const [cardId, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const {
+      lastRecitationScore,
+      lastRecitationGrade,
+      weakWordIndices,
+      ...rest
+    } = value as FlashcardProgress & Record<string, unknown>;
+    const state = { ...rest } as FlashcardProgress;
+    if (typeof lastRecitationScore === 'number' && Number.isFinite(lastRecitationScore)) {
+      state.lastRecitationScore = Math.max(0, Math.min(100, Math.round(lastRecitationScore)));
+    }
+    if (typeof lastRecitationGrade === 'string' && RECITATION_GRADES.includes(lastRecitationGrade)) {
+      state.lastRecitationGrade = lastRecitationGrade;
+    }
+    if (Array.isArray(weakWordIndices)) {
+      state.weakWordIndices = weakWordIndices
+        .filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 500)
+        .slice(0, 100);
+    }
+    result[cardId] = state;
+  }
+  return result;
 }
 
 export interface DailySessionItem {

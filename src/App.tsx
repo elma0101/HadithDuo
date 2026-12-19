@@ -13,11 +13,12 @@ import {
   type ScheduledReviewItem,
   UserProgress,
 } from './logic/lessonEngine';
-import type {
-  DailySessionItem,
-  FlashcardProgress,
-  FlashcardRating,
-  SilentConfidenceTelemetry,
+import {
+  sanitizeFlashcardStates,
+  type DailySessionItem,
+  type FlashcardRating,
+  type FlashcardRecitationSummary,
+  type SilentConfidenceTelemetry,
 } from './logic/flashcardEngine';
 import type {
   MnemonicTier,
@@ -74,10 +75,8 @@ function loadSavedProgress(): UserProgress {
             typeof item.targetStageOrder === 'number'
         )
       : [];
-    const flashcardStates: Record<string, FlashcardProgress> =
-      parsed.flashcardStates && typeof parsed.flashcardStates === 'object'
-        ? (parsed.flashcardStates as Record<string, FlashcardProgress>)
-        : {};
+    // Validates the optional per-card recitation fields; legacy saves load unchanged.
+    const flashcardStates = sanitizeFlashcardStates(parsed.flashcardStates);
     return {
       ...INITIAL_USER_PROGRESS,
       ...parsed,
@@ -128,6 +127,7 @@ export default function App() {
       : 'hero'
   );
   const [isVoiceActive, setIsVoiceActive] = useState(false);
+  const [isRecitationRecording, setIsRecitationRecording] = useState(false);
   const [hasUserInteracted, setHasUserInteracted] = useState(false);
   const [activeFlashcardSession, setActiveFlashcardSession] = useState<{
     sessionKey: number;
@@ -225,12 +225,14 @@ export default function App() {
       soundEnabled: progress.soundEnabled,
       fajrAmbienceEnabled: progress.fajrAmbienceEnabled,
       isVoiceActive,
+      isRecording: isRecitationRecording,
     });
   }, [
     hasUserInteracted,
     progress.soundEnabled,
     progress.fajrAmbienceEnabled,
     isVoiceActive,
+    isRecitationRecording,
   ]);
 
   useEffect(() => {
@@ -279,10 +281,13 @@ export default function App() {
   const handleRateFlashcard = (
     cardId: string,
     rating: FlashcardRating,
-    telemetry?: SilentConfidenceTelemetry
+    telemetry?: SilentConfidenceTelemetry,
+    recitation?: FlashcardRecitationSummary
   ) => {
     const todayIso = new Date().toISOString().slice(0, 10);
-    setProgress((prev) => recordFlashcardRating(prev, cardId, rating, todayIso, telemetry));
+    setProgress((prev) =>
+      recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation)
+    );
   };
 
   const handleStartChainBoss = () => {
@@ -448,6 +453,7 @@ export default function App() {
           progress={progress}
           onComplete={handleChainBossComplete}
           onVoiceActivityChange={setIsVoiceActive}
+          onRecitationRecordingChange={setIsRecitationRecording}
           onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
           onExit={() => navigateToView('stages')}
         />
@@ -467,6 +473,7 @@ export default function App() {
           isExtraPractice={activeFlashcardSession.isExtraPractice}
           onRateCard={handleRateFlashcard}
           onVoiceActivityChange={setIsVoiceActive}
+          onRecitationRecordingChange={setIsRecitationRecording}
           onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
           onOpenTypingChallenge={() =>
             handleStartStage(mastery.recommendedStage, mastery.recommendedTier > 1, mastery.recommendedTier)

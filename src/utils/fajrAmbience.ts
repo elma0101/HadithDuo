@@ -1,6 +1,4 @@
 import {
-  AMBIENCE_DUCKED_GAIN,
-  AMBIENCE_NORMAL_GAIN,
   computeAmbienceTarget,
 } from '../logic/ambienceControl';
 
@@ -115,6 +113,7 @@ export function syncFajrAmbience(params: {
   soundEnabled: boolean;
   fajrAmbienceEnabled: boolean;
   isVoiceActive: boolean;
+  isRecording?: boolean;
 }): void {
   const target = computeAmbienceTarget(params);
   currentDucked = target.ducked;
@@ -176,7 +175,7 @@ export function syncFajrAmbience(params: {
     scheduleNextBirdCall();
   } else if (masterGain) {
     const now = audioCtx.currentTime;
-    const desired = currentDucked ? AMBIENCE_DUCKED_GAIN : AMBIENCE_NORMAL_GAIN;
+    const desired = target.targetGain;
     masterGain.gain.cancelScheduledValues(now);
     masterGain.gain.setTargetAtTime(desired, now, currentDucked ? 0.14 : 0.35);
   }

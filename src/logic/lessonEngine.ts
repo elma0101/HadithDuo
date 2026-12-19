@@ -6,6 +6,7 @@ import {
   HadithStage,
 } from '../data/hadithJibril';
 
+import { normalizeArabicSpacing } from './arabicText';
 import type { VoiceId, VoiceSource } from './speechPrompt';
 import type {
   MnemonicTier,
@@ -17,6 +18,7 @@ import {
   resolveEffectiveFSRSOutcome,
   type FlashcardProgress,
   type FlashcardRating,
+  type FlashcardRecitationSummary,
   type SilentConfidenceTelemetry,
 } from './flashcardEngine';
 
@@ -98,9 +100,7 @@ export function formatHadithText(input: string, tashkeelEnabled: boolean): strin
   return tashkeelEnabled ? input : stripArabicTashkeel(input);
 }
 
-export function normalizeArabicSpacing(input: string): string {
-  return input.replace(/\s+/g, ' ').trim();
-}
+export { normalizeArabicSpacing };
 
 export function reconstructHadithFromStages(stages: HadithStage[] = HADITH_STAGES): string {
   const coreStages = stages.filter((s) => !s.isMasterReview);
@@ -612,7 +612,8 @@ export function recordFlashcardRating(
   cardId: string,
   rating: FlashcardRating,
   todayIso: string,
-  telemetry?: SilentConfidenceTelemetry
+  telemetry?: SilentConfidenceTelemetry,
+  recitation?: FlashcardRecitationSummary
 ): UserProgress {
   const existingMap = progress.flashcardStates ?? {};
   const prevCard = existingMap[cardId];
@@ -620,13 +621,21 @@ export function recordFlashcardRating(
   const currentDay = Math.max(1, progress.currentDay ?? 1);
 
   const { effectiveRating } = resolveEffectiveFSRSOutcome(rating, telemetry);
-  const nextCard = computeNextFlashcardState(
+  const scheduledCard = computeNextFlashcardState(
     prevCard,
     cardId,
     rating,
     currentDay,
     telemetry
   );
+  const nextCard: FlashcardProgress = recitation
+    ? {
+        ...scheduledCard,
+        lastRecitationScore: recitation.score,
+        lastRecitationGrade: recitation.grade,
+        weakWordIndices: [...recitation.weakWordIndices],
+      }
+    : scheduledCard;
 
   const sameIntroDay = progress.newCardsIntroducedDay === currentDay;
   const baseIntroCount = sameIntroDay ? progress.newCardsIntroducedCount ?? 0 : 0;

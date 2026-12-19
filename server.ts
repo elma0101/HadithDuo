@@ -14,6 +14,11 @@ import {
   splitArabicWords,
   type WordTiming,
 } from './src/logic/wordTimestamps.ts';
+import {
+  createGeminiTranscriptionProvider,
+  registerRecitationRoutes,
+  type TranscriptionProvider,
+} from './server/recitation.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -247,9 +252,20 @@ function enqueueGeminiTask<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+// Blind speech-to-text for recitation assessment (same Gemini client + serialized queue).
+const transcriptionProvider: TranscriptionProvider | null = ai
+  ? createGeminiTranscriptionProvider({
+      ai,
+      enqueue: enqueueGeminiTask,
+      model: process.env.GEMINI_TRANSCRIBE_MODEL?.trim() || undefined,
+    })
+  : null;
+
 async function startServer() {
   ensureDiskCacheDir();
   const app = express();
+  // Registered before the global JSON parser: this route reads its own raw audio body (8 MB max).
+  registerRecitationRoutes(app, { provider: transcriptionProvider });
   app.use(express.json({ limit: '32kb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -258,6 +274,7 @@ async function startServer() {
       ttsReady: true,
       neuralTtsReady: true,
       geminiTtsReady: Boolean(ttsAi),
+      recitationAvailable: Boolean(transcriptionProvider),
     });
   });
 

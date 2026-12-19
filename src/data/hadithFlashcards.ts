@@ -1,5 +1,6 @@
-import { normalizeArabicSpacing } from '../logic/lessonEngine';
-import { CANONICAL_HADITH_TEXT, StepDownCloze } from './hadithJibril';
+// Explicit .ts extensions: this module is also loaded by the Node server (native type stripping).
+import { normalizeArabicSpacing } from '../logic/arabicText.ts';
+import { CANONICAL_HADITH_TEXT, type StepDownCloze } from './hadithJibril.ts';
 
 export interface FlashcardComprehensionWarmup {
   instruction: string;

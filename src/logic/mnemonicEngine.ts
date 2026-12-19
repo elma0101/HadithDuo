@@ -1,4 +1,5 @@
 import { HadithStage } from '../data/hadithJibril';
+import { normalizeArabicForTyping } from './arabicText';
 
 export type MnemonicTier = 1 | 2 | 3 | 4;
 export type MnemonicCueType = 'visible' | 'first_letter' | 'empty';
@@ -93,7 +94,6 @@ export interface MnemonicTierEvaluation {
 }
 
 const ARABIC_DIACRITICS_REGEX = /[\u064B-\u065F\u0670\u06D6-\u06ED]/g;
-const ARABIC_PUNCTUATION_REGEX = /[«»"'،,:؛.!؟()\-]/g;
 const NON_CONNECTING_ARABIC_LETTERS = new Set([
   'ا',
   'أ',
@@ -116,23 +116,11 @@ export function stripArabicMarksForMnemonic(input: string): string {
 }
 
 /**
- * Normalizes Arabic input for fast, forgiving zero-Tashkeel memorization typing:
- * - Strips Tashkeel [\u064B-\u065F\u0670] & Quranic marks
- * - Strips punctuation marks (، ؟ ! . : « »)
- * - Normalizes أ / إ / آ / ٱ -> ا
- * - Allows ى / ي and ة / ه tolerance
+ * Normalizes Arabic input for fast, forgiving zero-Tashkeel memorization typing.
+ * The implementation lives in the shared `arabicText` module (also used by the
+ * server for recitation assessment); re-exported here so existing imports keep working.
  */
-export function normalizeArabicForTyping(input: string): string {
-  return input
-    .replace(ARABIC_DIACRITICS_REGEX, '')
-    .replace(/\u0640/g, '')
-    .replace(ARABIC_PUNCTUATION_REGEX, '')
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+export { normalizeArabicForTyping };
 
 export function splitWordCoreAndPunctuation(token: string): {
   leadingPunct: string;
