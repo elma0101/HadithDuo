@@ -1,7 +1,7 @@
 # HadithDuo — Complete App Context
 
 > Purpose of this document: give a specification / decision agent a complete, accurate picture of what HadithDuo is today, how it works, and where its limits are, so that next steps and tasks can be planned.
-> Snapshot date: 2026-12-19 · Branch `main` · Commit `afd1e53` ("feat: initialize hadithduo interactive web app").
+> Snapshot date: 2026-12-19 · Phase 0 baseline (branch `chore/phase-0-baseline`, based on `main` @ `0e3551b`).
 > All facts below were verified against the source code. File paths are relative to the repo root.
 
 ---
@@ -14,7 +14,7 @@
 - **Current scope:** one fully learnable hadith — **Hadith Jibril** (Nawawi's 40, #2, narrated by ʿUmar ibn al-Khaṭṭāb). The other 39 Nawawi hadiths appear in the UI as a locked library / roadmap only.
 - **Audience & language:** Arabic speakers (or Arabic readers). The UI is 100% Arabic, RTL (`<html lang="ar" dir="rtl">`), Arabic-Indic digits throughout.
 - **Platform:** responsive web app (desktop + mobile browser). No native app, no PWA/offline mode, no accounts.
-- **Origin:** generated/bootstrapped in Google AI Studio (leftovers: `metadata.json`, `aistudio-build` user agent, `DISABLE_HMR` in `vite.config.ts`, package name `react-example`, no README).
+- **Origin:** generated/bootstrapped in Google AI Studio. Package name `hadithduo` (v0.1.0); `metadata.json` and the `DISABLE_HMR` switch in `vite.config.ts` are kept on purpose so the project can still be opened in AI Studio. Setup instructions are in `README.md`.
 
 ### Core pedagogical ideas already implemented
 1. **Chunking** — the hadith is split into short passages and cards.
@@ -33,16 +33,18 @@
 | Area | Choice |
 |---|---|
 | Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, `motion` (animations), `lucide-react` (icons) |
-| Backend | Express 4 (`server.ts`), run with `tsx` in dev |
+| Backend | Express 4 (`server.ts`), run with `tsx` in dev (`npm run dev`) and production (`npm start` = `tsx server.ts --production`) |
 | TTS | `msedge-tts` (Microsoft Edge neural voices, free) + optional `@google/genai` (Gemini TTS) |
 | Persistence | Browser `localStorage` only (key `hadithduo_v4_state`). No database, no auth, no sync. |
 | Content | Hand-authored TypeScript data files in `src/data/` (no CMS, no runtime AI generation of content) |
-| Tests | Node built-in test runner, `src/logic/lessonEngine.test.ts` — 28 tests, all passing (`npx tsx --test src/logic/lessonEngine.test.ts`). No `test` script in `package.json`. No UI/E2E tests (but components carry many `data-testid` attributes). |
+| Tests | Node built-in test runner via `tsx`: `npm test` runs every `*.test.ts` under `src/` and `server/` — 92 tests, all passing (`lessonEngine.test.ts` 28, `dates.test.ts` 14, `recitationScoring.test.ts` 37, `server/recitation.test.ts` 13), none touching the network. No UI/E2E tests (but components carry many `data-testid` attributes). |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) on every push and on PRs to `main`: `npm ci`, `npm run lint` (`tsc --noEmit`), `npm test`, `npm run build`, then a smoke test of the production server (`/api/health` 200, `/` serves the HTML) without any API key. |
+| Tooling | npm only (`package-lock.json`), Node ≥ 22 (`.nvmrc` = 22). |
 | Size | ~15k lines of TS/TSX. Largest: `LessonPlayer.tsx` (2.1k), `FlashcardSessionPlayer.tsx` (1.9k). |
 
 ### Run
-- `bun install` / `npm install`, then `npm run dev` → Express + Vite middleware on `http://localhost:3000`.
-- `npm run build` → `dist/`; production serves `dist/` statically from the same Express server.
+- `npm install`, then `npm run dev` → Express + Vite middleware on `http://localhost:3000`.
+- `npm run build` → `dist/`; `npm start` serves `dist/` statically plus the API from the same Express server (port `PORT`, default 3000).
 - `GEMINI_API_KEY` is **optional**; the default neural voice works without any key.
 
 ### Directory map
@@ -59,6 +61,7 @@ src/logic/                     Pure, testable engines (no React)
   flashcardEngine.ts           Spaced-repetition scheduler, daily queue, card tiers, confidence telemetry
   mnemonicEngine.ts            4-tier fading-cue typing recall, Arabic normalization, cold recall
   manuscriptMap.ts             Aggregated mastery metrics, Chain Boss eligibility, path nodes, reinforcement drill
+  dates.ts                     Local calendar dates (`getLocalDateIso`, calendar-day differences)
   wordTimestamps.ts            Word timing alignment for audio highlighting
   speechPrompt.ts              Voice / voice-source options
   viewRouting.ts               Hash routing helpers
@@ -158,7 +161,7 @@ Routing is a hand-rolled state machine in `App.tsx`. Base views are hash-routed:
 
 ### 5.2 Spaced repetition (`flashcardEngine.ts`)
 - **Daily new-card limit: 3.** Daily queue = all due cards (`dueDay ≤ currentDay`) + up to 3 unseen cards. If nothing is due, "extra practice" offers the 3 earliest-due practiced cards.
-- Days are a **simulated integer counter** (`currentDay`), advanced via Settings — not wall-clock based (streak, however, uses real ISO dates).
+- Days are a **simulated integer counter** (`currentDay`), advanced via Settings — not wall-clock based (the streak, however, uses the learner's real **local** calendar date, see §7).
 - Card tiers 1 → 3 (good/easy promote one tier; again demotes one tier).
 - Intervals: Again → same day, stability 0.4, ease −0.2 · Hard → 1 day or ×1.25 · Good → 1 → 3 → ×2.3 (min 7) · Easy → 3 → 6 → ×2.8 (min 10). Ease factor bounded 1.3–2.8.
 - **Silent confidence:** confident < 5 s with no hints/mistakes (+0.5 stability bonus); hesitant > 14 s or any hint/mistake → a Good/Easy rating is downgraded to Hard.
@@ -189,7 +192,7 @@ Routing is a hand-rolled state machine in `App.tsx`. Base views are hash-routed:
 - Recommendation engine picks the first unstarted passage, else the lowest-tier passage without clean tier 4.
 
 ### 5.5 Gamification summary
-XP (many sources), daily **streak** (consecutive real dates), hearts (cosmetic, non-blocking), combo, mastery %, colored scroll passages, boss fight, path nodes. **Not present:** leagues/leaderboards, achievements/badges, daily goal selection, gems/shop, streak freeze, notifications/reminders, social features.
+XP (many sources), daily **streak** (consecutive local calendar days, one shared rule `computeNextStreak`), hearts (cosmetic, non-blocking), combo, mastery %, colored scroll passages, boss fight, path nodes. **Not present:** leagues/leaderboards, achievements/badges, daily goal selection, gems/shop, streak freeze, notifications/reminders, social features.
 
 ---
 
@@ -225,6 +228,8 @@ chainBossPassed, chainBossBestScore,
 preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voiceSource, fajrAmbienceEnabled, tashkeelEnabled
 ```
 
+Dates: `lastPracticedDate` and "today" are the device's **local** calendar date (`getLocalDateIso()` in `src/logic/dates.ts`; previously the UTC date, which counted a learner in UTC+3 practising at 1 a.m. on the previous day). The streak rule (`computeNextStreak` in `lessonEngine.ts`) compares calendar days, so time zones and daylight saving cannot shift it.
+
 Implications: progress is per-browser, lost on clearing storage, not shareable across devices, no analytics, and the whole model is implicitly single-hadith (flashcard ids, stage ids, chain boss flags are global, not keyed by hadith).
 
 ---
@@ -238,14 +243,14 @@ Implications: progress is per-browser, lost on clearing storage, not shareable a
 - Mastery / retention / accuracy metrics, recommendations, unlock rules.
 - Natural Arabic TTS (free) + optional Gemini TTS, word-level highlighting, caching.
 - Full hadith reader, settings, tashkeel toggle, ambience & SFX, polished themed UI, keyboard shortcuts.
-- Data integrity tests (28 passing).
+- Unit tests (92 passing: data integrity, engines, dates/streak, recitation scoring and route) and CI on every push.
 
 ### ⚠️ Partially implemented / placeholders
 - **Multi-hadith:** Nawawi 40 library and winding path exist visually; 39 hadiths have metadata only. Engines import Jibril data directly; progress model not keyed by hadith.
 - **Day simulation** instead of real calendar scheduling for spaced repetition.
 - **Hearts** are decorative (never block); Chain Boss score floor makes failing nearly impossible.
 - **Typing challenge** hidden behind a settings toggle.
-- Duplicate code (streak calculation copied in 4 reducers); two parallel progress systems (stage/tier vs flashcards) merged only in `manuscriptMap.ts`.
+- Two parallel progress systems (stage/tier vs flashcards) merged only in `manuscriptMap.ts`.
 
 ### ❌ Not implemented
 - User accounts, cloud sync, multi-device, backend database.
@@ -255,7 +260,7 @@ Implications: progress is per-browser, lost on clearing storage, not shareable a
 - Notifications / reminders, daily goals, achievements, leaderboards, social/sharing.
 - PWA / offline support, native mobile apps.
 - Onboarding (level test, goal setting), analytics, accessibility audit.
-- E2E/UI tests, CI, README, `test` script; TypeScript not installed locally as a dev tool (`npm run lint` requires install).
+- E2E/UI tests; linting/formatting beyond the TypeScript type-check (no ESLint/Prettier).
 
 ---
 
@@ -271,4 +276,4 @@ Implications: progress is per-browser, lost on clearing storage, not shareable a
 8. **Audio quality:** keep TTS or add human reciter recordings?
 9. **Gamification depth:** leagues, achievements, streak freeze, daily goals?
 10. **Platform:** PWA/offline first, or native mobile (React Native/Capacitor)?
-11. **Quality baseline:** add README, test script, CI, E2E tests, and break up the two 2k-line player components before scaling?
+11. **Quality baseline:** README, test script and CI now exist (phase 0); add E2E tests and break up the two 2k-line player components before scaling?

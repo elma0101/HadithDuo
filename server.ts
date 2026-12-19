@@ -20,6 +20,12 @@ import {
   type TranscriptionProvider,
 } from './server/recitation.ts';
 
+// `npm start` passes --production instead of an inline `NODE_ENV=production`, which
+// does not work in every shell (e.g. Windows cmd). Set before anything reads NODE_ENV.
+if (process.argv.includes('--production')) {
+  process.env.NODE_ENV = 'production';
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -62,7 +68,7 @@ const ai = apiKey
       apiKey,
       httpOptions: {
         headers: {
-          'User-Agent': 'aistudio-build',
+          'User-Agent': 'hadithduo',
         },
       },
     })
@@ -75,7 +81,7 @@ const ttsAi = apiKey
       apiVersion: 'v1beta',
       httpOptions: {
         headers: {
-          'User-Agent': 'aistudio-build',
+          'User-Agent': 'hadithduo',
         },
       },
     })
