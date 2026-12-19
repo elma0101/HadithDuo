@@ -1,0 +1,165 @@
+{
+  "completedStageIds": [
+    "stage-1"
+  ],
+  "xp": 323,
+  "streakDays": 5,
+  "lastPracticedDate": "2026-11-24",
+  "bestAccuracyByStage": {
+    "stage-1": 100
+  },
+  "passageProgressByStage": {
+    "stage-1": {
+      "maxTierPassed": 1,
+      "tierMasteryByTier": {
+        "1": 25
+      },
+      "tierAccuracyByTier": {
+        "1": 100
+      },
+      "tier4CleanPassed": false
+    }
+  },
+  "scheduledReviews": [],
+  "currentDay": 7,
+  "newCardsIntroducedDay": 7,
+  "newCardsIntroducedCount": 0,
+  "flashcardStates": {
+    "jibril-c1": {
+      "cardId": "jibril-c1",
+      "tier": 2,
+      "stabilityDays": 5.3,
+      "intervalDays": 3,
+      "dueDay": 7,
+      "reps": 3,
+      "lapses": 1,
+      "lastRatedDay": 4,
+      "easeFactor": 2.12,
+      "lastRating": "easy",
+      "lastConfidence": "confident",
+      "lastRecitationScore": 88,
+      "lastRecitationGrade": "very_good",
+      "weakWordIndices": [
+        3
+      ]
+    },
+    "jibril-c2": {
+      "cardId": "jibril-c2",
+      "tier": 2,
+      "stabilityDays": 5.3,
+      "intervalDays": 3,
+      "dueDay": 6,
+      "reps": 2,
+      "lapses": 1,
+      "lastRatedDay": 3,
+      "easeFactor": 2.07,
+      "lastRating": "easy",
+      "lastConfidence": "confident"
+    },
+    "jibril-c3": {
+      "cardId": "jibril-c3",
+      "tier": 2,
+      "stabilityDays": 6.36,
+      "intervalDays": 4,
+      "dueDay": 9,
+      "reps": 2,
+      "lapses": 1,
+      "lastRatedDay": 5,
+      "easeFactor": 2.07,
+      "lastRating": "hard",
+      "lastConfidence": "confident",
+      "lastRecitationScore": 88,
+      "lastRecitationGrade": "very_good",
+      "weakWordIndices": [
+        3
+      ]
+    },
+    "jibril-c4": {
+      "cardId": "jibril-c4",
+      "tier": 2,
+      "stabilityDays": 3.79,
+      "intervalDays": 3,
+      "dueDay": 8,
+      "reps": 4,
+      "lapses": 0,
+      "lastRatedDay": 5,
+      "easeFactor": 2.01,
+      "lastRating": "good",
+      "lastConfidence": "confident"
+    },
+    "jibril-c5": {
+      "cardId": "jibril-c5",
+      "tier": 3,
+      "stabilityDays": 5.06,
+      "intervalDays": 3,
+      "dueDay": 6,
+      "reps": 2,
+      "lapses": 0,
+      "lastRatedDay": 3,
+      "easeFactor": 2.3,
+      "lastRating": "good",
+      "lastConfidence": "confident"
+    },
+    "jibril-c6": {
+      "cardId": "jibril-c6",
+      "tier": 1,
+      "stabilityDays": 0.4,
+      "intervalDays": 0,
+      "dueDay": 5,
+      "reps": 1,
+      "lapses": 3,
+      "lastRatedDay": 5,
+      "easeFactor": 1.65,
+      "lastRating": "again",
+      "lastConfidence": "confident"
+    },
+    "jibril-c7": {
+      "cardId": "jibril-c7",
+      "tier": 2,
+      "stabilityDays": 2.4,
+      "intervalDays": 1,
+      "dueDay": 6,
+      "reps": 2,
+      "lapses": 1,
+      "lastRatedDay": 5,
+      "easeFactor": 2.1,
+      "lastRating": "good",
+      "lastConfidence": "confident"
+    },
+    "jibril-c8": {
+      "cardId": "jibril-c8",
+      "tier": 2,
+      "stabilityDays": 3,
+      "intervalDays": 3,
+      "dueDay": 7,
+      "reps": 2,
+      "lapses": 0,
+      "lastRatedDay": 4,
+      "easeFactor": 2.17,
+      "lastRating": "good",
+      "lastConfidence": "confident"
+    },
+    "jibril-c9": {
+      "cardId": "jibril-c9",
+      "tier": 1,
+      "stabilityDays": 1.44,
+      "intervalDays": 1,
+      "dueDay": 6,
+      "reps": 2,
+      "lapses": 1,
+      "lastRatedDay": 5,
+      "easeFactor": 1.84,
+      "lastRating": "hard",
+      "lastConfidence": "confident"
+    }
+  },
+  "chainBossPassed": true,
+  "chainBossBestScore": 93,
+  "typingChallengeEnabled": false,
+  "soundEnabled": true,
+  "autoReadVoice": true,
+  "voiceName": "Fenrir",
+  "voiceSource": "neural",
+  "fajrAmbienceEnabled": false,
+  "tashkeelEnabled": false
+}

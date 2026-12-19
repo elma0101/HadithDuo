@@ -1,32 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { HADITH_STAGES, HadithStage } from './data/hadithJibril';
 import {
-  advanceSimulatedDay,
+  advanceDevDayOffset,
   getActiveStage,
   getDueScheduledExercises,
-  INITIAL_USER_PROGRESS,
   LessonSessionState,
+  type DailyNewCardsLimit,
   recordChainBossCompletion,
   recordFlashcardRating,
   recordPassageTierCompletion,
   recordStageCompletion,
-  type ScheduledReviewItem,
   UserProgress,
 } from './logic/lessonEngine';
 import {
-  sanitizeFlashcardStates,
   type DailySessionItem,
   type FlashcardRating,
   type FlashcardRecitationSummary,
   type SilentConfidenceTelemetry,
 } from './logic/flashcardEngine';
-import type {
-  MnemonicTier,
-  MnemonicTierEvaluation,
-  PassageTierProgress,
-} from './logic/mnemonicEngine';
+import type { MnemonicTier, MnemonicTierEvaluation } from './logic/mnemonicEngine';
 import { getLocalDateIso } from './logic/dates';
-import { normalizeVoiceSource, VoiceId, VoiceSource } from './logic/speechPrompt';
+import type { VoiceId, VoiceSource } from './logic/speechPrompt';
 import { stopFajrAmbience, syncFajrAmbience } from './utils/fajrAmbience';
 import { attachGlobalButtonHoverSounds } from './utils/hoverSoundListener';
 import { stopVoicePlayback } from './utils/voicePlayer';
@@ -48,76 +42,41 @@ import { ChainBossPlayer } from './components/ChainBossPlayer';
 import { IntroHadithSplash } from './components/IntroHadithSplash';
 import { LearningCloudBackdrop } from './components/LearningCloudBackdrop';
 import {
+  applyProgressionRules,
   buildReinforcementDrillStage,
   computeHadithMasteryMetrics,
+  createProgressionContext,
+  getCurrentHadithRequirement,
   getDailySessionSummaryForProgress,
   toArabicDigits,
+  type SessionContext,
 } from './logic/manuscriptMap';
+import { createFreshProgress, loadProgress, saveProgress, type LoadOptions } from './logic/progressStorage';
+import { CLIENT_CONTENT_OPTIONS } from './content/clientContent';
+import { JIBRIL_HADITH_ID } from './content/registry';
 
-const STORAGE_KEY = 'hadithduo_v4_state';
+/** Content of this build (drafts in dev only) and the learner's local "today". */
+function sessionContext(): SessionContext {
+  return { contentOptions: CLIENT_CONTENT_OPTIONS, todayIso: getLocalDateIso() };
+}
 
+function loadOptions(): LoadOptions {
+  const todayIso = getLocalDateIso();
+  return {
+    todayIso,
+    // The "simulate next day" offset exists only in dev builds.
+    allowDayOffset: Boolean(import.meta.env?.DEV),
+    progression: createProgressionContext({ contentOptions: CLIENT_CONTENT_OPTIONS, todayIso }),
+  };
+}
+
+/** Progress v5 (migrating v4 once if needed). Bad data never crashes the app. */
 function loadSavedProgress(): UserProgress {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return INITIAL_USER_PROGRESS;
-    const parsed = JSON.parse(raw) as Partial<UserProgress>;
-    const validVoice: VoiceId =
-      parsed.voiceName === 'Charon' ||
-      parsed.voiceName === 'Fenrir' ||
-      parsed.voiceName === 'Puck'
-        ? parsed.voiceName
-        : 'Charon';
-    const scheduledReviews: ScheduledReviewItem[] = Array.isArray(parsed.scheduledReviews)
-      ? parsed.scheduledReviews.filter(
-          (item): item is ScheduledReviewItem =>
-            Boolean(item) &&
-            typeof item.exerciseId === 'string' &&
-            typeof item.fromStageId === 'string' &&
-            typeof item.targetStageOrder === 'number'
-        )
-      : [];
-    // Validates the optional per-card recitation fields; legacy saves load unchanged.
-    const flashcardStates = sanitizeFlashcardStates(parsed.flashcardStates);
-    return {
-      ...INITIAL_USER_PROGRESS,
-      ...parsed,
-      voiceName: validVoice,
-      voiceSource: normalizeVoiceSource(parsed.voiceSource),
-      completedStageIds: Array.isArray(parsed.completedStageIds)
-        ? parsed.completedStageIds
-        : [],
-      bestAccuracyByStage:
-        parsed.bestAccuracyByStage && typeof parsed.bestAccuracyByStage === 'object'
-          ? parsed.bestAccuracyByStage
-          : {},
-      passageProgressByStage:
-        parsed.passageProgressByStage && typeof parsed.passageProgressByStage === 'object'
-          ? (parsed.passageProgressByStage as Record<string, PassageTierProgress>)
-          : {},
-      scheduledReviews,
-      currentDay:
-        typeof parsed.currentDay === 'number' && parsed.currentDay >= 1
-          ? Math.floor(parsed.currentDay)
-          : 1,
-      newCardsIntroducedDay:
-        typeof parsed.newCardsIntroducedDay === 'number' && parsed.newCardsIntroducedDay >= 1
-          ? Math.floor(parsed.newCardsIntroducedDay)
-          : 1,
-      newCardsIntroducedCount:
-        typeof parsed.newCardsIntroducedCount === 'number' && parsed.newCardsIntroducedCount >= 0
-          ? Math.floor(parsed.newCardsIntroducedCount)
-          : 0,
-      flashcardStates,
-      chainBossPassed: Boolean(parsed.chainBossPassed),
-      chainBossBestScore:
-        typeof parsed.chainBossBestScore === 'number' && parsed.chainBossBestScore >= 0
-          ? Math.min(100, Math.round(parsed.chainBossBestScore))
-          : 0,
-      typingChallengeEnabled: Boolean(parsed.typingChallengeEnabled),
-    };
-  } catch {
-    return INITIAL_USER_PROGRESS;
-  }
+  const storage =
+    typeof window !== 'undefined' && window.localStorage
+      ? window.localStorage
+      : { getItem: () => null, setItem: () => {} };
+  return loadProgress(storage, loadOptions()).progress;
 }
 
 export default function App() {
@@ -139,7 +98,7 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       if (params.get('autostart') === '1') {
         const saved = loadSavedProgress();
-        const summary = getDailySessionSummaryForProgress(saved, false);
+        const summary = getDailySessionSummaryForProgress(saved, false, sessionContext());
         return {
           sessionKey: 1,
           items: summary.items,
@@ -165,12 +124,15 @@ export default function App() {
   });
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-    } catch {
-      // Ignore storage quota errors
+    if (typeof window !== 'undefined' && window.localStorage) {
+      saveProgress(window.localStorage, progress);
     }
   }, [progress]);
+
+  /** Learning events go through the unlock and mastered-badge rules. */
+  const updateProgress = (update: (prev: UserProgress) => UserProgress) => {
+    setProgress((prev) => applyProgressionRules(update(prev), sessionContext()));
+  };
 
   // Keep view synced with browser Back/Forward hash navigation
   useEffect(() => {
@@ -271,7 +233,7 @@ export default function App() {
     if (typeof window !== 'undefined' && window.location.hash !== '#/stages') {
       window.history.replaceState(null, '', '#/stages');
     }
-    const summary = getDailySessionSummaryForProgress(progress, allowExtraPractice);
+    const summary = getDailySessionSummaryForProgress(progress, allowExtraPractice, sessionContext());
     setActiveFlashcardSession({
       sessionKey: Date.now(),
       items: summary.items,
@@ -286,7 +248,7 @@ export default function App() {
     recitation?: FlashcardRecitationSummary
   ) => {
     const todayIso = getLocalDateIso();
-    setProgress((prev) =>
+    updateProgress((prev) =>
       recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation)
     );
   };
@@ -306,7 +268,7 @@ export default function App() {
 
   const handleChainBossComplete = (fluencyPct: number) => {
     const todayIso = getLocalDateIso();
-    setProgress((prev) => recordChainBossCompletion(prev, fluencyPct, todayIso));
+    updateProgress((prev) => recordChainBossCompletion(prev, fluencyPct, todayIso, JIBRIL_HADITH_ID));
   };
 
   const handleStartStage = (
@@ -352,7 +314,7 @@ export default function App() {
   const handleLessonComplete = (session: LessonSessionState) => {
     if (!activeLesson) return;
     const todayIso = getLocalDateIso();
-    setProgress((prev) =>
+    updateProgress((prev) =>
       recordStageCompletion(prev, activeLesson.stage, session, todayIso)
     );
   };
@@ -360,7 +322,7 @@ export default function App() {
   const handleTierComplete = (evaluation: MnemonicTierEvaluation) => {
     if (!activeLesson) return;
     const todayIso = getLocalDateIso();
-    setProgress((prev) =>
+    updateProgress((prev) =>
       recordPassageTierCompletion(prev, activeLesson.stage, evaluation, todayIso)
     );
   };
@@ -404,7 +366,12 @@ export default function App() {
   };
 
   const handleAdvanceDay = () => {
-    setProgress((prev) => advanceSimulatedDay(prev, 1));
+    // Dev builds only (the button is hidden in production).
+    updateProgress((prev) => advanceDevDayOffset(prev, 1));
+  };
+
+  const handleSelectDailyNewCards = (dailyNewCards: DailyNewCardsLimit) => {
+    setProgress((prev) => ({ ...prev, dailyNewCards }));
   };
 
   const handleSelectVoice = (voiceName: VoiceId) => {
@@ -427,14 +394,15 @@ export default function App() {
     setActiveFlashcardSession(null);
     setActiveLesson(null);
     setActiveChainBoss(false);
-    setProgress((prev) => ({
-      ...INITIAL_USER_PROGRESS,
+    setProgress((prev) =>
+      createFreshProgress(loadOptions(), {
       soundEnabled: prev.soundEnabled,
       autoReadVoice: prev.autoReadVoice,
       voiceName: prev.voiceName,
       voiceSource: prev.voiceSource,
       fajrAmbienceEnabled: prev.fajrAmbienceEnabled,
       tashkeelEnabled: prev.tashkeelEnabled,
+      dailyNewCards: prev.dailyNewCards,
     }));
   };
 
@@ -473,6 +441,7 @@ export default function App() {
           initialItems={activeFlashcardSession.items}
           isExtraPractice={activeFlashcardSession.isExtraPractice}
           onRateCard={handleRateFlashcard}
+          currentHadithRequirement={getCurrentHadithRequirement(progress, sessionContext())}
           onVoiceActivityChange={setIsVoiceActive}
           onRecitationRecordingChange={setIsRecitationRecording}
           onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
@@ -578,6 +547,7 @@ export default function App() {
         {activeView === 'stages' ? (
           <MemorizationPath
             progress={progress}
+            sessionContext={sessionContext()}
             activeStage={activeStage}
             onStartDailySession={handleStartDailySession}
             onStartChainBoss={handleStartChainBoss}
@@ -595,6 +565,7 @@ export default function App() {
             onToggleTashkeel={handleToggleTashkeel}
             onToggleTypingChallenge={handleToggleTypingChallenge}
             onAdvanceDay={handleAdvanceDay}
+            onSelectDailyNewCards={handleSelectDailyNewCards}
             onSelectVoice={handleSelectVoice}
             onSelectVoiceSource={handleSelectVoiceSource}
             onResetProgress={handleResetProgress}

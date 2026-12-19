@@ -7,7 +7,8 @@ import {
 } from '../data/hadithJibril';
 
 import { normalizeArabicSpacing } from './arabicText';
-import { calendarDaysBetween } from './dates';
+import { calendarDaysBetween, getLocalDateIso, isoDateToDayNumber } from './dates';
+import { JIBRIL_HADITH_ID } from '../content/registry';
 import type { VoiceId, VoiceSource } from './speechPrompt';
 import type {
   MnemonicTier,
@@ -29,7 +30,24 @@ export interface ScheduledReviewItem {
   targetStageOrder: number;
 }
 
+export type HadithStatus = 'locked' | 'learning' | 'learned';
+
+/** Per-hadith progress. `mastered` is a badge (`masteredAt`), never a status or a gate. */
+export interface HadithProgressState {
+  status: HadithStatus;
+  unlockedAt: string | null;
+  learnedAt: string | null;
+  chainBossPassed: boolean;
+  chainBossBestScore: number;
+  masteredAt: string | null;
+}
+
+export const DAILY_NEW_CARD_OPTIONS = [3, 5, 8] as const;
+export type DailyNewCardsLimit = (typeof DAILY_NEW_CARD_OPTIONS)[number];
+
+/** Progress model v5 (`hadithduo_v5_state`). Day numbers are days since 1970-01-01. */
 export interface UserProgress {
+  version: 5;
   completedStageIds: string[];
   xp: number;
   streakDays: number;
@@ -37,12 +55,16 @@ export interface UserProgress {
   bestAccuracyByStage: Record<string, number>;
   passageProgressByStage: Record<string, PassageTierProgress>;
   scheduledReviews: ScheduledReviewItem[];
-  currentDay: number;
+  /** Schedule day on which `newCardsIntroducedCount` was counted. */
   newCardsIntroducedDay: number;
   newCardsIntroducedCount: number;
+  /** One map for every hadith, keyed by card id. */
   flashcardStates: Record<string, FlashcardProgress>;
-  chainBossPassed: boolean;
-  chainBossBestScore: number;
+  hadithStates: Record<string, HadithProgressState>;
+  /** New cards per day, shared across hadiths. */
+  dailyNewCards: DailyNewCardsLimit;
+  /** Dev-only "simulate next day" offset; always 0 in production builds. */
+  dayOffset: number;
   typingChallengeEnabled: boolean;
   soundEnabled: boolean;
   autoReadVoice: boolean;
@@ -71,6 +93,7 @@ export interface LessonSessionState {
 }
 
 export const INITIAL_USER_PROGRESS: UserProgress = {
+  version: 5,
   completedStageIds: [],
   xp: 0,
   streakDays: 1,
@@ -78,12 +101,12 @@ export const INITIAL_USER_PROGRESS: UserProgress = {
   bestAccuracyByStage: {},
   passageProgressByStage: {},
   scheduledReviews: [],
-  currentDay: 1,
-  newCardsIntroducedDay: 1,
+  newCardsIntroducedDay: 0,
   newCardsIntroducedCount: 0,
   flashcardStates: {},
-  chainBossPassed: false,
-  chainBossBestScore: 0,
+  hadithStates: {},
+  dailyNewCards: 3,
+  dayOffset: 0,
   typingChallengeEnabled: false,
   soundEnabled: true,
   autoReadVoice: true,
@@ -109,6 +132,27 @@ export function computeNextStreak(
   const gap = calendarDaysBetween(lastPracticedDate, todayIso);
   if (gap === 0) return streakDays;
   return gap === 1 ? streakDays + 1 : 1;
+}
+
+/** A hadith state for a hadith the learner has not reached yet. */
+export function createLockedHadithState(): HadithProgressState {
+  return {
+    status: 'locked',
+    unlockedAt: null,
+    learnedAt: null,
+    chainBossPassed: false,
+    chainBossBestScore: 0,
+    masteredAt: null,
+  };
+}
+
+/**
+ * The spaced-repetition "today": the learner's local calendar day (`todayIso`) as a
+ * day number, plus the dev-only offset. Falls back to the real local date.
+ */
+export function getScheduleDay(progress: Pick<UserProgress, 'dayOffset'>, todayIso: string = getLocalDateIso()): number {
+  const day = isoDateToDayNumber(todayIso) ?? isoDateToDayNumber(getLocalDateIso()) ?? 0;
+  return day + (Number.isFinite(progress.dayOffset) ? progress.dayOffset : 0);
 }
 
 export function stripArabicTashkeel(input: string): string {
@@ -625,14 +669,14 @@ export function recordFlashcardRating(
   const existingMap = progress.flashcardStates ?? {};
   const prevCard = existingMap[cardId];
   const isNewCard = !prevCard;
-  const currentDay = Math.max(1, progress.currentDay ?? 1);
+  const today = getScheduleDay(progress, todayIso);
 
   const { effectiveRating } = resolveEffectiveFSRSOutcome(rating, telemetry);
   const scheduledCard = computeNextFlashcardState(
     prevCard,
     cardId,
     rating,
-    currentDay,
+    today,
     telemetry
   );
   const nextCard: FlashcardProgress = recitation
@@ -644,7 +688,7 @@ export function recordFlashcardRating(
       }
     : scheduledCard;
 
-  const sameIntroDay = progress.newCardsIntroducedDay === currentDay;
+  const sameIntroDay = progress.newCardsIntroducedDay === today;
   const baseIntroCount = sameIntroDay ? progress.newCardsIntroducedCount ?? 0 : 0;
   const nextIntroCount = isNewCard ? baseIntroCount + 1 : baseIntroCount;
 
@@ -667,7 +711,7 @@ export function recordFlashcardRating(
       ...existingMap,
       [cardId]: nextCard,
     },
-    newCardsIntroducedDay: currentDay,
+    newCardsIntroducedDay: today,
     newCardsIntroducedCount: nextIntroCount,
     xp: progress.xp + xpByRating[effectiveRating],
     streakDays,
@@ -678,7 +722,8 @@ export function recordFlashcardRating(
 export function recordChainBossCompletion(
   progress: UserProgress,
   fluencyPct: number,
-  todayIso: string
+  todayIso: string,
+  hadithId: string = JIBRIL_HADITH_ID
 ): UserProgress {
   const clampedScore = Math.max(0, Math.min(100, Math.round(fluencyPct)));
   const passed = clampedScore >= 70;
@@ -689,27 +734,26 @@ export function recordChainBossCompletion(
     todayIso
   );
 
+  const previous = progress.hadithStates?.[hadithId] ?? createLockedHadithState();
   return {
     ...progress,
-    chainBossPassed: Boolean(progress.chainBossPassed) || passed,
-    chainBossBestScore: Math.max(progress.chainBossBestScore ?? 0, clampedScore),
+    hadithStates: {
+      ...progress.hadithStates,
+      [hadithId]: {
+        ...previous,
+        chainBossPassed: previous.chainBossPassed || passed,
+        chainBossBestScore: Math.max(previous.chainBossBestScore ?? 0, clampedScore),
+      },
+    },
     xp: progress.xp + (passed ? 60 : 20),
     streakDays,
     lastPracticedDate: todayIso,
   };
 }
 
-export function advanceSimulatedDay(
-  progress: UserProgress,
-  days = 1
-): UserProgress {
+/** Dev-only "simulate next day": shifts the schedule day forward. */
+export function advanceDevDayOffset(progress: UserProgress, days = 1): UserProgress {
   const delta = Math.max(1, Math.round(days));
-  const nextDay = Math.max(1, progress.currentDay ?? 1) + delta;
-  return {
-    ...progress,
-    currentDay: nextDay,
-    newCardsIntroducedDay: nextDay,
-    newCardsIntroducedCount: 0,
-  };
+  return { ...progress, dayOffset: (progress.dayOffset ?? 0) + delta };
 }
 

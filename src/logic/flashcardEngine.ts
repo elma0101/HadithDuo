@@ -38,6 +38,11 @@ export interface FlashcardProgress {
   lastRecitationScore?: number;
   lastRecitationGrade?: RecitationGrade;
   weakWordIndices?: number[];
+  /**
+   * True once the card was recalled in anchor or blind mode (tier 2+) with a final rating
+   * of good or easy. Unlocks hadiths that have no Chain Boss.
+   */
+  tier2PlusPassed?: boolean;
 }
 
 /** Recitation outcome attached to a flashcard rating. */
@@ -62,9 +67,11 @@ export function sanitizeFlashcardStates(raw: unknown): Record<string, FlashcardP
       lastRecitationScore,
       lastRecitationGrade,
       weakWordIndices,
+      tier2PlusPassed,
       ...rest
     } = value as FlashcardProgress & Record<string, unknown>;
     const state = { ...rest } as FlashcardProgress;
+    if (tier2PlusPassed === true) state.tier2PlusPassed = true;
     if (typeof lastRecitationScore === 'number' && Number.isFinite(lastRecitationScore)) {
       state.lastRecitationScore = Math.max(0, Math.min(100, Math.round(lastRecitationScore)));
     }
@@ -83,6 +90,8 @@ export function sanitizeFlashcardStates(raw: unknown): Record<string, FlashcardP
 
 export interface DailySessionItem {
   card: HadithFlashcard;
+  /** Hadith of the card: reviews now mix hadiths in one session. */
+  hadithId: string;
   tier: FlashcardTier;
   isNew: boolean;
   isDueReview: boolean;
@@ -93,10 +102,14 @@ export interface DailyQueueSummary {
   items: DailySessionItem[];
   dueCount: number;
   newCount: number;
+  /** Unseen cards left in the current hadith. */
   totalRemainingNewCards: number;
+  /** Every card of the current hadith has been introduced (or there is no current hadith). */
   allCardsIntroduced: boolean;
+  currentHadithId: string | null;
 }
 
+/** Default new cards per day (preference `dailyNewCards`: 3, 5 or 8). */
 export const DAILY_NEW_CARDS_LIMIT = 3;
 
 export function createInitialFlashcardProgress(
@@ -166,7 +179,7 @@ export function resolveEffectiveFSRSOutcome(
   };
 }
 
-export function computeNextFlashcardState(
+function computeScheduledFlashcardState(
   prevState: FlashcardProgress | undefined,
   cardId: string,
   rating: FlashcardRating,
@@ -272,6 +285,24 @@ export function computeNextFlashcardState(
   };
 }
 
+/**
+ * Next scheduling state after a rating on schedule day `currentDay` (a day number).
+ * Also records `tier2PlusPassed` when the card was shown at tier 2+ (anchor or blind)
+ * and the learner's final rating was good or easy.
+ */
+export function computeNextFlashcardState(
+  prevState: FlashcardProgress | undefined,
+  cardId: string,
+  rating: FlashcardRating,
+  currentDay: number,
+  telemetry?: SilentConfidenceTelemetry
+): FlashcardProgress {
+  const next = computeScheduledFlashcardState(prevState, cardId, rating, currentDay, telemetry);
+  const shownTier = prevState?.tier ?? 1;
+  const passedNow = shownTier >= 2 && (rating === 'good' || rating === 'easy');
+  return prevState?.tier2PlusPassed || passedNow ? { ...next, tier2PlusPassed: true } : next;
+}
+
 export function formatIntervalLabelAr(intervalDays: number, rating: FlashcardRating): string {
   if (rating === 'again' || intervalDays <= 0) {
     return 'تُعاد في الجلسة';
@@ -284,79 +315,95 @@ export function formatIntervalLabelAr(intervalDays: number, rating: FlashcardRat
   return `بعد ${toAr(intervalDays)} يوماً`;
 }
 
+/**
+ * One daily session across all hadiths being learned or reviewed:
+ * 1. due reviews from every `reviewHadithIds` hadith, most overdue first;
+ * 2. then new cards from the current hadith only, in card order, up to the daily limit
+ *    (shared across hadiths);
+ * 3. when nothing is due and no new card is left, optional extra practice.
+ */
 export function buildDailyFlashcardQueue(params: {
   flashcardStates: Record<string, FlashcardProgress>;
-  currentDay: number;
+  /** Schedule day number (local date + dev offset). */
+  today: number;
   newCardsIntroducedDay: number;
   newCardsIntroducedCount: number;
-  cards?: HadithFlashcard[];
+  dailyNewCards?: number;
+  /** Learning + learned hadiths, in path order. Default: Jibril only. */
+  reviewHadithIds?: string[];
+  /** Hadith that new cards come from. Default: the first review hadith. */
+  currentHadithId?: string | null;
+  getCards?: (hadithId: string) => HadithFlashcard[];
   allowExtraPractice?: boolean;
 }): DailyQueueSummary {
   const {
     flashcardStates,
-    currentDay,
+    today,
     newCardsIntroducedDay,
     newCardsIntroducedCount,
-    cards = getHadithCards(JIBRIL_HADITH_ID),
+    dailyNewCards = DAILY_NEW_CARDS_LIMIT,
+    reviewHadithIds = [JIBRIL_HADITH_ID],
+    getCards = (hadithId: string) => getHadithCards(hadithId),
     allowExtraPractice = false,
   } = params;
+  const currentHadithId =
+    params.currentHadithId === undefined ? reviewHadithIds[0] ?? null : params.currentHadithId;
 
-  const dueItems: DailySessionItem[] = [];
-  const unseenCards: HadithFlashcard[] = [];
+  const pathIndex = new Map(reviewHadithIds.map((id, i) => [id, i]));
+  const reviewCards = reviewHadithIds.flatMap((hadithId) =>
+    getCards(hadithId).map((card) => ({ card, hadithId }))
+  );
 
-  for (const card of cards) {
+  const toItem = (card: HadithFlashcard, hadithId: string, isDueReview: boolean): DailySessionItem => {
     const state = flashcardStates[card.id];
-    if (!state) {
-      unseenCards.push(card);
-      continue;
-    }
-    if (state.dueDay <= currentDay) {
-      dueItems.push({
-        card,
-        tier: state.tier,
-        isNew: false,
-        isDueReview: true,
-        progressSnapshot: state,
-      });
-    }
-  }
-
-  const usedNewToday =
-    newCardsIntroducedDay === currentDay ? Math.max(0, newCardsIntroducedCount) : 0;
-  const remainingNewQuota = Math.max(0, DAILY_NEW_CARDS_LIMIT - usedNewToday);
-
-  const selectedNewItems: DailySessionItem[] = unseenCards
-    .slice(0, remainingNewQuota)
-    .map((card) => ({
+    return {
       card,
-      tier: 1,
-      isNew: true,
-      isDueReview: false,
-      progressSnapshot: null,
-    }));
+      hadithId,
+      tier: state?.tier ?? 1,
+      isNew: false,
+      isDueReview,
+      progressSnapshot: state ?? null,
+    };
+  };
+  const byOverdue = (
+    a: { card: HadithFlashcard; hadithId: string },
+    b: { card: HadithFlashcard; hadithId: string }
+  ) =>
+    (flashcardStates[a.card.id]?.dueDay ?? 0) - (flashcardStates[b.card.id]?.dueDay ?? 0) ||
+    (pathIndex.get(a.hadithId) ?? 0) - (pathIndex.get(b.hadithId) ?? 0) ||
+    a.card.order - b.card.order;
+
+  const dueItems = reviewCards
+    .filter(({ card }) => {
+      const state = flashcardStates[card.id];
+      return Boolean(state) && state.dueDay <= today;
+    })
+    .sort(byOverdue)
+    .map(({ card, hadithId }) => toItem(card, hadithId, true));
+
+  const unseenCards = currentHadithId
+    ? getCards(currentHadithId).filter((card) => !flashcardStates[card.id])
+    : [];
+  const usedNewToday = newCardsIntroducedDay === today ? Math.max(0, newCardsIntroducedCount) : 0;
+  const remainingNewQuota = Math.max(0, dailyNewCards - usedNewToday);
+  const selectedNewItems: DailySessionItem[] = unseenCards.slice(0, remainingNewQuota).map((card) => ({
+    card,
+    hadithId: currentHadithId as string,
+    tier: 1,
+    isNew: true,
+    isDueReview: false,
+    progressSnapshot: null,
+  }));
 
   let items = [...dueItems, ...selectedNewItems];
 
-  // If user already finished today's scheduled cards and explicitly asks for extra practice
+  // Nothing scheduled today and the learner explicitly asks for more practice.
   if (items.length === 0 && allowExtraPractice) {
-    const practiced = cards
-      .filter((c) => Boolean(flashcardStates[c.id]))
-      .sort(
-        (a, b) =>
-          (flashcardStates[a.id]?.dueDay ?? 0) - (flashcardStates[b.id]?.dueDay ?? 0) ||
-          a.order - b.order
-      )
-      .slice(0, 3);
-    items = practiced.map((card) => {
-      const state = flashcardStates[card.id];
-      return {
-        card,
-        tier: state?.tier ?? 1,
-        isNew: false,
-        isDueReview: false,
-        progressSnapshot: state ?? null,
-      };
-    });
+    items = reviewCards
+      .filter(({ card }) => Boolean(flashcardStates[card.id]))
+      .sort(byOverdue)
+      .slice(0, 3)
+      .map(({ card, hadithId }) => toItem(card, hadithId, false));
   }
 
   return {
@@ -365,6 +412,7 @@ export function buildDailyFlashcardQueue(params: {
     newCount: selectedNewItems.length,
     totalRemainingNewCards: unseenCards.length,
     allCardsIntroduced: unseenCards.length === 0,
+    currentHadithId,
   };
 }
 

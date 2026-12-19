@@ -34,6 +34,7 @@ import {
   deterministicShuffle,
   evaluateWordOrderPartialCredit,
   formatHadithText,
+  getScheduleDay,
   UserProgress,
 } from '../logic/lessonEngine';
 import { computeHadithMasteryMetrics, toArabicDigits } from '../logic/manuscriptMap';
@@ -54,6 +55,9 @@ import {
   VoicePlaybackState,
 } from '../utils/voicePlayer';
 import { LearningCloudBackdrop } from './LearningCloudBackdrop';
+import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
+import { getHadith, JIBRIL_HADITH_ID } from '../content/registry';
+import type { HadithRequirement } from '../logic/hadithProgress';
 import { RecitationFeedback } from './RecitationFeedback';
 import { RecitationRecorder, type RecitationFlowStatus } from './RecitationRecorder';
 import {
@@ -80,6 +84,8 @@ interface FlashcardSessionPlayerProps {
   onRecitationRecordingChange?: (recording: boolean) => void;
   onSwitchToFreeVoice: () => void;
   onOpenTypingChallenge?: () => void;
+  /** What the current hadith still needs before the next one unlocks (summary hint). */
+  currentHadithRequirement?: HadithRequirement | null;
   onExit: () => void;
 }
 
@@ -134,6 +140,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   onRecitationRecordingChange,
   onSwitchToFreeVoice,
   onOpenTypingChallenge,
+  currentHadithRequirement = null,
   onExit,
 }) => {
   const [queue, setQueue] = useState<DailySessionItem[]>(() => initialItems);
@@ -146,7 +153,8 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   );
 
   const currentItem = queue[currentIndex] ?? null;
-  const currentDay = Math.max(1, progress.currentDay ?? 1);
+  // Spaced-repetition "today": local calendar day (+ dev offset).
+  const today = getScheduleDay(progress);
 
   // Per-card progression step (Screen 1 Listen -> Ex1 -> Ex2 -> Ex3 -> Ex4; or Tier 2/3 on Day 2+)
   const [cardStep, setCardStep] = useState<FlashcardCardStep>(() =>
@@ -837,9 +845,16 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   ]);
 
   const masteryAfter = useMemo(
-    () => computeHadithMasteryMetrics(progress, HADITH_STAGES),
-    [progress]
+    () =>
+      computeHadithMasteryMetrics(progress, HADITH_STAGES, {
+        hadithId: currentHadithRequirement?.hadithId ?? JIBRIL_HADITH_ID,
+        contentOptions: CLIENT_CONTENT_OPTIONS,
+      }),
+    [progress, currentHadithRequirement?.hadithId]
   );
+  const currentHadithTitle = currentHadithRequirement
+    ? getHadith(currentHadithRequirement.hadithId, CLIENT_CONTENT_OPTIONS)?.title ?? ''
+    : '';
 
   const currentSnapshot = currentItem
     ? progress.flashcardStates?.[currentItem.card.id] ?? currentItem.progressSnapshot ?? undefined
@@ -853,7 +868,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         currentSnapshot,
         currentItem.card.id,
         r,
-        currentDay,
+        today,
         currentTelemetry
       );
       return {
@@ -861,7 +876,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         intervalLabel: formatIntervalLabelAr(simulated.intervalDays, r),
       };
     });
-  }, [currentItem, currentSnapshot, currentDay, currentTelemetry]);
+  }, [currentItem, currentSnapshot, today, currentTelemetry]);
 
   const totalUniqueCards = useMemo(() => {
     const ids = new Set(queue.map((q) => q.card.id));
@@ -888,7 +903,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[#f2b857]">
-                حديث جبريل عليه السلام · اليوم {toArabicDigits(currentDay)}
+                جلسة الحفظ اليومية
               </p>
               <h1 className="font-hadith text-2xl sm:text-3xl font-bold text-[#faeccb]">
                 {initialItems.length === 0
@@ -930,6 +945,21 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                 </div>
               </div>
             </div>
+
+            {currentHadithRequirement &&
+              (currentHadithRequirement.missing === 'chain_boss' ||
+                currentHadithRequirement.missing === 'reviews') && (
+                <div
+                  data-testid="current-hadith-requirement"
+                  className="rounded-xl border border-[#f2b857]/30 bg-[#121528]/85 px-4 py-3 text-xs sm:text-sm text-[#faeccb] leading-relaxed"
+                >
+                  {currentHadithRequirement.missing === 'chain_boss'
+                    ? `أتممتَ مقاطع «${currentHadithTitle}» كلّها. بقي التسميع المتصل للحديث كاملًا لفتح الحديث التالي.`
+                    : `أتممتَ مقاطع «${currentHadithTitle}» كلّها. بقي ${toArabicDigits(
+                        currentHadithRequirement.reviewsRemaining
+                      )} من المقاطع تحتاج مراجعة ناجحة (بالمفاتيح أو غيبًا) لفتح الحديث التالي.`}
+                </div>
+              )}
 
             {lapsesCount > 0 && (
               <p className="text-xs text-[#b4bad6] tabular-nums">
@@ -1044,9 +1074,11 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                 </span>
               </div>
 
-              <span className="text-xs text-[#989ec2] tabular-nums">
-                مقطع {toArabicDigits(currentItem.card.order)} · اليوم{' '}
-                {toArabicDigits(currentDay)}
+              <span data-testid="flashcard-hadith-label" className="text-xs text-[#989ec2] tabular-nums">
+                {/* Reviews mix hadiths, so they name their hadith. */}
+                {currentItem.isNew
+                  ? `مقطع ${toArabicDigits(currentItem.card.order)}`
+                  : `${getHadith(currentItem.hadithId, CLIENT_CONTENT_OPTIONS)?.title ?? ''} · مقطع ${toArabicDigits(currentItem.card.order)}`}
               </span>
             </div>
 

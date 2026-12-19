@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isoDateToDayNumber } from './dates';
 import { CANONICAL_HADITH_TEXT, HADITH_STAGES } from '../data/hadithJibril';
 import {
   CHAIN_BOSS_LINKS,
@@ -10,7 +11,8 @@ import {
 import { WELCOME_HADITH } from '../data/welcomeHadith';
 import {
   advanceLessonSession,
-  advanceSimulatedDay,
+  advanceDevDayOffset,
+  getScheduleDay,
   calculateLessonAccuracy,
   createLessonSession,
   deterministicShuffle,
@@ -95,7 +97,8 @@ import {
   formatTopMasterySummary,
   getChapterCtaLabel,
   getStageOpeningExcerpt,
-  MASTERY_UNLOCK_THRESHOLD,
+  MASTERY_BADGE_THRESHOLD,
+  applyProgressionRules,
   toArabicDigits,
 } from './manuscriptMap';
 
@@ -636,7 +639,7 @@ test('manuscriptMap computes 42-Hadith thematic volumes, honest <90% caps until 
   const availableHadiths = NAWAWI_FORTY_HADITHS.filter((h) => h.isAvailableNow);
   assert.equal(availableHadiths.length, 1);
   assert.equal(availableHadiths[0].title, 'حديث جبريل عليه السلام');
-  assert.equal(MASTERY_UNLOCK_THRESHOLD, 90);
+  assert.equal(MASTERY_BADGE_THRESHOLD, 90);
 
   assert.equal(getChapterCtaLabel('mastered', true), 'مراجعة الفصل');
   assert.equal(getChapterCtaLabel('active', false), 'ابدأ المرحلة');
@@ -650,7 +653,7 @@ test('manuscriptMap computes 42-Hadith thematic volumes, honest <90% caps until 
   assert.equal(freshMetrics.currentPassageOrder, 1);
   assert.equal(freshMetrics.ctaLabel, 'ابدأ جلسة اليوم');
   assert.equal(freshMetrics.isNeedsReinforcement, false);
-  assert.equal(freshMetrics.isUnlockedNextHadith, false);
+  assert.equal(freshMetrics.isMasteryBadgeEarned, false);
 
   // Mid-progress (3/7 legacy stages completed -> honestly capped to <= 25% cream tier, never inflated)
   const sampleProgress = {
@@ -691,7 +694,7 @@ test('manuscriptMap computes 42-Hadith thematic volumes, honest <90% caps until 
   assert.equal(tier3LockedMetrics.isAllStagesCompleted, true);
   assert.equal(tier3LockedMetrics.isAllBlindRecallPassed, false);
   assert.ok(tier3LockedMetrics.masteryPct < 90);
-  assert.equal(tier3LockedMetrics.isUnlockedNextHadith, false);
+  assert.equal(tier3LockedMetrics.isMasteryBadgeEarned, false);
 
   const scrollDuringTier3 = buildLivingScrollPassages(progressWithTiers1To3, HADITH_STAGES);
   assert.equal(scrollDuringTier3.length, 7);
@@ -722,7 +725,7 @@ test('manuscriptMap computes 42-Hadith thematic volumes, honest <90% caps until 
   assert.equal(unlockedGate.isAllBlindRecallPassed, true);
   assert.ok(unlockedGate.masteryPct >= 90);
   assert.equal(unlockedGate.isNeedsReinforcement, false);
-  assert.equal(unlockedGate.isUnlockedNextHadith, true);
+  assert.equal(unlockedGate.isMasteryBadgeEarned, true);
 
   const scrollAfterTier4 = buildLivingScrollPassages(blindMasteredProgress, HADITH_STAGES);
   assert.equal(scrollAfterTier4.every((p) => p.colorTier === 'gold'), true);
@@ -873,65 +876,67 @@ test('flashcard deck reconstructs canonical Sahih Muslim Hadith Jibril word-for-
   assert.ok(cueLine[0].startsWith('عَ'));
 });
 
-test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals, and unlocks Tier 2+ on simulated +1 day', () => {
+test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals, and unlocks Tier 2+ on the next calendar day', () => {
   assert.equal(INITIAL_USER_PROGRESS.typingChallengeEnabled, false);
-  assert.equal(INITIAL_USER_PROGRESS.currentDay, 1);
+  assert.equal(INITIAL_USER_PROGRESS.dailyNewCards, DAILY_NEW_CARDS_LIMIT);
+  // Real calendar day numbers (days since 1970-01-01) replace the simulated day counter.
+  const D1 = isoDateToDayNumber('2026-12-09')!;
 
   // Day 1 queue starts with 3 calm new cards, 0 due reviews
   const day1Queue = buildDailyFlashcardQueue({
     flashcardStates: INITIAL_USER_PROGRESS.flashcardStates,
-    currentDay: 1,
-    newCardsIntroducedDay: 1,
+    today: D1,
+    newCardsIntroducedDay: 0,
     newCardsIntroducedCount: 0,
   });
   assert.equal(day1Queue.newCount, DAILY_NEW_CARDS_LIMIT);
   assert.equal(day1Queue.dueCount, 0);
   assert.equal(day1Queue.items.length, 3);
   assert.equal(day1Queue.items[0].tier, 1);
+  assert.equal(day1Queue.items[0].hadithId, 'nawawi-2');
 
   // Lapse ('again') keeps card due today and increments lapses
-  const afterAgain = computeNextFlashcardState(undefined, 'jibril-c1', 'again', 1);
-  assert.equal(afterAgain.dueDay, 1);
+  const afterAgain = computeNextFlashcardState(undefined, 'jibril-c1', 'again', D1);
+  assert.equal(afterAgain.dueDay, D1);
   assert.equal(afterAgain.lapses, 1);
   assert.equal(afterAgain.intervalDays, 0);
 
-  // Rating 'good' promotes Day 1 (+1 day -> due Day 2, Tier 2) -> Day 2 (+3 days -> due Day 5, Tier 3) -> Day 5 (+7+ days)
-  const g1 = computeNextFlashcardState(undefined, 'jibril-c1', 'good', 1);
+  // Rating 'good' promotes: +1 day (Tier 2) → +3 days (Tier 3) → +7 days or more
+  const g1 = computeNextFlashcardState(undefined, 'jibril-c1', 'good', D1);
   assert.equal(g1.intervalDays, 1);
-  assert.equal(g1.dueDay, 2);
+  assert.equal(g1.dueDay, D1 + 1);
   assert.equal(g1.tier, 2);
 
-  const g2 = computeNextFlashcardState(g1, 'jibril-c1', 'good', 2);
+  const g2 = computeNextFlashcardState(g1, 'jibril-c1', 'good', D1 + 1);
   assert.equal(g2.intervalDays, 3);
-  assert.equal(g2.dueDay, 5);
+  assert.equal(g2.dueDay, D1 + 4);
   assert.equal(g2.tier, 3);
 
-  const g3 = computeNextFlashcardState(g2, 'jibril-c1', 'good', 5);
+  const g3 = computeNextFlashcardState(g2, 'jibril-c1', 'good', D1 + 4);
   assert.ok(g3.intervalDays >= 7);
   assert.equal(g3.tier, 3);
 
-  // Complete Day 1's 3 cards via recordFlashcardRating
+  // Complete Day 1's 3 cards via recordFlashcardRating (the date drives the schedule day)
   let p = { ...INITIAL_USER_PROGRESS };
   p = recordFlashcardRating(p, 'jibril-c1', 'good', '2026-12-09');
   p = recordFlashcardRating(p, 'jibril-c2', 'hard', '2026-12-09');
   p = recordFlashcardRating(p, 'jibril-c3', 'easy', '2026-12-09');
   assert.equal(p.newCardsIntroducedCount, 3);
+  assert.equal(p.newCardsIntroducedDay, D1);
 
   // Remaining Day 1 queue should now be empty (all 3 done!)
   const afterDay1Done = buildDailyFlashcardQueue({
     flashcardStates: p.flashcardStates,
-    currentDay: p.currentDay,
+    today: getScheduleDay(p, '2026-12-09'),
     newCardsIntroducedDay: p.newCardsIntroducedDay,
     newCardsIntroducedCount: p.newCardsIntroducedCount,
   });
   assert.equal(afterDay1Done.items.length, 0);
 
-  // Simulate +1 day: c1 (good, +1d -> due Day 2, Tier 2) and c2 (hard, +1d -> due Day 2, Tier 1) become due, plus 3 new cards!
-  p = advanceSimulatedDay(p, 1);
-  assert.equal(p.currentDay, 2);
+  // Next calendar day: c1 (good, due D1+1, Tier 2) and c2 (hard, due D1+1, Tier 1) are due, plus 3 new cards!
   const day2Queue = buildDailyFlashcardQueue({
     flashcardStates: p.flashcardStates,
-    currentDay: p.currentDay,
+    today: getScheduleDay(p, '2026-12-10'),
     newCardsIntroducedDay: p.newCardsIntroducedDay,
     newCardsIntroducedCount: p.newCardsIntroducedCount,
   });
@@ -939,6 +944,8 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   assert.equal(day2Queue.newCount, 3);
   const dueC1 = day2Queue.items.find((it) => it.card.id === 'jibril-c1');
   assert.ok(dueC1 && dueC1.isDueReview && dueC1.tier === 2);
+  // The dev-only offset reaches the same day without waiting
+  assert.equal(getScheduleDay(advanceDevDayOffset(p, 1), '2026-12-09'), D1 + 1);
 
   // Winding path starts with Hadith Jibril active and scales ring/glow honestly
   const nodesMid = buildWindingHadithNodes(p);
@@ -960,8 +967,13 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   assert.ok(nodesBeforeBoss[0].masteryPct < 90);
   assert.equal(nodesBeforeBoss[1].status, 'locked');
 
-  // Passing the Chain Boss pushes overall Mastery >= 90% and unlocks Node 2
-  const afterChainBoss = recordChainBossCompletion(beforeChainBoss, 96, '2026-12-12');
+  // Passing the Chain Boss makes Jibril learned (unlocking the next node) and, at >= 90%, earns the gold badge
+  const afterChainBoss = applyProgressionRules(
+    recordChainBossCompletion(beforeChainBoss, 96, '2026-12-12'),
+    { todayIso: '2026-12-12' }
+  );
+  assert.equal(afterChainBoss.hadithStates['nawawi-2'].chainBossPassed, true);
+  assert.equal(afterChainBoss.hadithStates['nawawi-2'].status, 'learned');
   const nodesFull = buildWindingHadithNodes(afterChainBoss);
   assert.ok(nodesFull[0].masteryPct >= 90);
   assert.equal(nodesFull[0].colorTier, 'gold');
@@ -1051,6 +1063,7 @@ test('all 9 flashcards include authentic Easy-to-Hard warm-up exercises and flow
   assert.equal(
     getInitialFlashcardCardStep({
       card: c1,
+      hadithId: 'nawawi-2',
       tier: 1,
       isNew: true,
       isDueReview: false,
@@ -1061,6 +1074,7 @@ test('all 9 flashcards include authentic Easy-to-Hard warm-up exercises and flow
   assert.equal(
     getInitialFlashcardCardStep({
       card: c1,
+      hadithId: 'nawawi-2',
       tier: 1,
       isNew: false,
       isDueReview: false,
@@ -1071,6 +1085,7 @@ test('all 9 flashcards include authentic Easy-to-Hard warm-up exercises and flow
   assert.equal(
     getInitialFlashcardCardStep({
       card: c1,
+      hadithId: 'nawawi-2',
       tier: 2,
       isNew: false,
       isDueReview: true,
@@ -1081,6 +1096,7 @@ test('all 9 flashcards include authentic Easy-to-Hard warm-up exercises and flow
   assert.equal(
     getInitialFlashcardCardStep({
       card: c1,
+      hadithId: 'nawawi-2',
       tier: 3,
       isNew: false,
       isDueReview: true,
