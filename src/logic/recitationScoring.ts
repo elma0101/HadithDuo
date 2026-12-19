@@ -251,19 +251,22 @@ function alignTokens(ref: ReferenceToken[], hyp: TranscriptToken[]): AlignOp[] {
 
   for (let i = 1; i <= n; i++) {
     for (let j = 1; j <= m; j++) {
-      let best = cost[i - 1][j - 1] + substitutionCost(ref[i - 1], hyp[j - 1]);
-      let move = 0;
+      // On exact ties, prefer skipping the reference word over matching it here: the
+      // traceback then pairs a spoken word with the EARLIEST equal reference word. When a
+      // word repeats (e.g. «إلى» twice) and the learner stopped early, that is the right one.
+      let best = cost[i - 1][j] + deletionCost(ref[i - 1]);
+      let move = 1;
+      const diag = cost[i - 1][j - 1] + substitutionCost(ref[i - 1], hyp[j - 1]);
+      if (diag < best - EPS) {
+        best = diag;
+        move = 0;
+      }
       if (i >= 2 && j >= 2) {
         const sc = swapCost(ref[i - 2], ref[i - 1], hyp[j - 2], hyp[j - 1]);
         if (sc !== null && cost[i - 2][j - 2] + sc < best - EPS) {
           best = cost[i - 2][j - 2] + sc;
           move = 3;
         }
-      }
-      const del = cost[i - 1][j] + deletionCost(ref[i - 1]);
-      if (del < best - EPS) {
-        best = del;
-        move = 1;
       }
       const ins = cost[i][j - 1] + insertionCost(hyp[j - 1]);
       if (ins < best - EPS) {

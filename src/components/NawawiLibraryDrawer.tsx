@@ -1,25 +1,37 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, CheckCircle2, Lock, X } from 'lucide-react';
-import { getNawawiThematicVolumes } from '../data/nawawiForty';
-import { toArabicDigits } from '../logic/manuscriptMap';
+import { BookOpen, CheckCircle2, Crown, Lock, X } from 'lucide-react';
+import { groupPathByVolume, toArabicDigits, type PathNode } from '../logic/manuscriptMap';
 
 interface NawawiLibraryDrawerProps {
   open: boolean;
-  masteryPct: number;
-  isMasteryBadgeEarned: boolean;
+  /** All 42 hadiths with their state (from the registry and the learner's progress). */
+  nodes: PathNode[];
   onClose: () => void;
-  onSelectActiveHadith: () => void;
+  onSelectHadith: (hadithId: string) => void;
 }
+
+const STATUS_LABEL: Record<PathNode['state'], string> = {
+  learning: 'قيد الحفظ',
+  learned: 'محفوظ',
+  mastered: 'برُتبة الإتقان',
+  locked: 'متاح · مقفل',
+  coming_soon: 'قريباً',
+};
 
 export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
   open,
-  masteryPct,
-  isMasteryBadgeEarned,
+  nodes,
   onClose,
-  onSelectActiveHadith,
+  onSelectHadith,
 }) => {
-  const volumes = getNawawiThematicVolumes();
+  const volumes = groupPathByVolume(nodes).map((v) => ({
+    ...v,
+    subtitle: `الأحاديث ${v.rangeLabel}`,
+    hadiths: v.nodes,
+  }));
+  const availableCount = nodes.filter((n) => n.isAvailable).length;
+  const learnedCount = nodes.filter((n) => n.state === 'learned' || n.state === 'mastered').length;
 
   useEffect(() => {
     if (!open) return;
@@ -55,7 +67,7 @@ export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
               <span>مكتبة الأربعين النووية · {toArabicDigits(4)} مجلدات</span>
             </p>
             <h2 className="text-lg font-bold text-[#faeccb] mt-0.5 truncate">
-              فهرس الأحاديث الأربعين ({toArabicDigits(2)}/{toArabicDigits(volumes.reduce((n, v) => n + v.hadiths.length, 0))})
+              فهرس الأحاديث ({toArabicDigits(availableCount)} متاح / {toArabicDigits(nodes.length)})
             </h2>
           </div>
 
@@ -71,10 +83,8 @@ export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
         </header>
 
         <div className="px-5 py-2.5 bg-[#121528]/80 border-b border-[#f2b857]/12 text-xs text-[#b4bad6] flex items-center justify-between gap-2 shrink-0">
-          <span>إتقان حديث جبريل الحالي: {toArabicDigits(masteryPct)}٪</span>
-          <span className="text-[#f2b857] font-semibold">
-            {isMasteryBadgeEarned ? 'نِلتَ رُتبة الإتقان' : 'رُتبة الإتقان عند ٩٠٪'}
-          </span>
+          <span>المحفوظ: {toArabicDigits(learnedCount)} من {toArabicDigits(nodes.length)}</span>
+          <span className="text-[#f2b857] font-semibold">رُتبة الإتقان عند ٩٠٪</span>
         </div>
 
         <div
@@ -96,17 +106,14 @@ export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
               </div>
 
               <ol className="space-y-1.5">
-                {vol.hadiths.map((hadith) =>
-                  hadith.isAvailableNow ? (
+                {vol.hadiths.map(({ hadith, state, isSelectable }) =>
+                  isSelectable ? (
                     <li key={hadith.id}>
                       <button
                         type="button"
                         data-testid={`nawawi-hadith-${hadith.order}`}
-                        data-hadith-status="active"
-                        onClick={() => {
-                          onSelectActiveHadith();
-                          onClose();
-                        }}
+                        data-hadith-status={state}
+                        onClick={() => onSelectHadith(hadith.id)}
                         className="w-full text-right rounded-xl border border-[#f2b857]/65 bg-[#232748]/95 px-3.5 py-2.5 flex items-center justify-between gap-3 hover:border-[#ffe496] cursor-pointer transition-colors"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -124,8 +131,8 @@ export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
                         </div>
 
                         <span className="text-[11px] font-bold text-[#ffe496] inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>نشط الآن</span>
+                          {state === 'mastered' ? <Crown className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                          <span>{STATUS_LABEL[state]}</span>
                         </span>
                       </button>
                     </li>
@@ -133,7 +140,7 @@ export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
                     <li key={hadith.id}>
                       <div
                         data-testid={`nawawi-hadith-${hadith.order}`}
-                        data-hadith-status="upcoming"
+                        data-hadith-status={state}
                         className="w-full text-right rounded-xl border border-[#989ec2]/12 bg-[#121528]/60 px-3.5 py-2 flex items-center justify-between gap-2.5 opacity-65 select-none"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -152,7 +159,7 @@ export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
 
                         <span className="text-[11px] text-[#989ec2] inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
                           <Lock className="w-3 h-3 opacity-75 shrink-0" />
-                          <span>قريباً</span>
+                          <span>{STATUS_LABEL[state]}</span>
                         </span>
                       </div>
                     </li>

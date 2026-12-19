@@ -1,10 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, Loader2, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
-import { HADITH_STAGES, HadithStage } from '../data/hadithJibril';
-import { getHadith, JIBRIL_HADITH_ID } from '../content/registry';
+import { HADITH_STAGES } from '../data/hadithJibril';
+import { getHadith, getHadithCards, JIBRIL_HADITH_ID } from '../content/registry';
+import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
 
-/** Full vocalized text from the content registry (Jibril is reviewed, always present). */
-const FULL_HADITH_TEXT = getHadith(JIBRIL_HADITH_ID)?.text ?? '';
+interface ReaderSection {
+  id: string;
+  order: number;
+  title: string;
+  text: string;
+  done: boolean;
+}
 import { formatHadithText, UserProgress } from '../logic/lessonEngine';
 import {
   buildWeightedWordTimings,
@@ -26,7 +32,9 @@ interface FullHadithViewProps {
   onVoiceActivityChange?: (active: boolean) => void;
   onSwitchToFreeVoice: () => void;
   onBackToPath: () => void;
-  onPracticeStage: (stage: HadithStage) => void;
+  onPracticeStage: () => void;
+  /** Hadith to read (default: Jibril). */
+  hadithId?: string;
 }
 
 type FontScale = 'sm' | 'md' | 'lg';
@@ -38,7 +46,13 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
   onSwitchToFreeVoice,
   onBackToPath,
   onPracticeStage,
+  hadithId = JIBRIL_HADITH_ID,
 }) => {
+  const hadith = getHadith(hadithId, CLIENT_CONTENT_OPTIONS) ?? getHadith(JIBRIL_HADITH_ID);
+  const FULL_HADITH_TEXT = hadith?.text ?? '';
+  const isJibril = hadith?.id === JIBRIL_HADITH_ID;
+  // Jibril keeps its 7 stage sections; other hadiths are shown by their cards.
+  const sectionLabel = isJibril ? 'المرحلة' : 'المقطع';
   const [fontScale, setFontScale] = useState<FontScale>('md');
   const [highlightMastered, setHighlightMastered] = useState<boolean>(true);
   const [voiceState, setVoiceState] = useState<VoicePlaybackState>({
@@ -70,7 +84,21 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
     };
   }, [onVoiceActivityChange]);
 
-  const coreStages = HADITH_STAGES.filter((s) => !s.isMasterReview);
+  const coreStages: ReaderSection[] = isJibril
+    ? HADITH_STAGES.filter((s) => !s.isMasterReview).map((s) => ({
+        id: s.id,
+        order: s.order,
+        title: s.title,
+        text: s.text,
+        done: progress.completedStageIds.includes(s.id),
+      }))
+    : getHadithCards(hadith?.id ?? JIBRIL_HADITH_ID, CLIENT_CONTENT_OPTIONS).map((c) => ({
+        id: c.id,
+        order: c.order,
+        title: c.topicCue,
+        text: c.text,
+        done: (progress.flashcardStates?.[c.id]?.reps ?? 0) > 0,
+      }));
 
   const fontSizeClass =
     fontScale === 'sm'
@@ -259,7 +287,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
       <article className="bg-[#181b30] border border-[#f2b857]/20 rounded-2xl p-6 sm:p-10">
         <header className="border-b border-[#f2b857]/15 pb-5 mb-7">
           <p className="text-xs font-semibold text-[#f2b857] mb-1.5">
-            صحيح مسلم · حديث جبريل عليه السلام
+            {hadith ? `الحديث ${toArabicDigits(hadith.order)} · ${hadith.title}` : ''}
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-[#faeccb]">
             النص الكامل للحديث الشريف
@@ -280,7 +308,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
             const fullTracked = scopeKey === 'full-hadith';
             return highlightMastered ? (
               coreStages.map((stage, idx) => {
-                const isMastered = progress.completedStageIds.includes(stage.id);
+                const isMastered = stage.done;
                 const stageWords = splitArabicWords(
                   formatHadithText(stage.text, progress.tashkeelEnabled)
                 );
@@ -372,11 +400,11 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
         {/* Stage breakdown quick-practice bar */}
         <section className="mt-10 pt-6 border-t border-[#f2b857]/15">
           <h2 className="text-sm font-bold text-[#faeccb] mb-4">
-            مقاطع الحديث ({toArabicDigits(coreStages.length)} مراحل)
+            مقاطع الحديث ({toArabicDigits(coreStages.length)} {isJibril ? 'مراحل' : 'مقاطع'})
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {coreStages.map((stage) => {
-              const done = progress.completedStageIds.includes(stage.id);
+              const done = stage.done;
               const isStagePlaying =
                 (voiceState.status === 'playing' || voiceState.status === 'loading') &&
                 voiceState.activeKey === stage.id;
@@ -387,7 +415,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 text-xs text-[#989ec2]">
-                      <span>المرحلة {toArabicDigits(stage.order)}</span>
+                      <span>{sectionLabel} {toArabicDigits(stage.order)}</span>
                       {done && (
                         <>
                           <span aria-hidden="true">·</span>
@@ -419,7 +447,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onPracticeStage(stage)}
+                      onClick={() => onPracticeStage()}
                       className="px-3 py-2 rounded-lg bg-[#181b30] border border-[#f2b857]/25 hover:border-[#f2b857] text-[#faeccb] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5 text-[#f2b857]" />

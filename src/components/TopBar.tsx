@@ -1,7 +1,6 @@
 import React from 'react';
-import { HADITH_STAGES } from '../data/hadithJibril';
 import type { UserProgress } from '../logic/lessonEngine';
-import { formatTopMasterySummary } from '../logic/manuscriptMap';
+import { computeOverallProgress } from '../logic/manuscriptMap';
 import type { AppView } from '../logic/viewRouting';
 
 interface TopBarProps {
@@ -15,7 +14,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   progress,
   onNavigate,
 }) => {
-  const mastery = formatTopMasterySummary(progress, HADITH_STAGES.length);
+  // Overall count across the path: learned and mastered out of 42.
+  const mastery = computeOverallProgress(progress);
 
   return (
     <header className="sticky top-0 z-30 bg-[#181b30]/92 backdrop-blur-md border-b border-[#f2b857]/20">

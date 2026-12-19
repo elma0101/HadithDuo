@@ -6,14 +6,20 @@
  * Callers decide whether drafts are visible: the client passes `import.meta.env.DEV`,
  * the server passes `process.env.NODE_ENV !== 'production'`. The default hides drafts.
  */
+import nawawi1 from './hadiths/nawawi-1.json';
 import nawawi2 from './hadiths/nawawi-2.json';
+import nawawi16 from './hadiths/nawawi-16.json';
 import { resolveChainBossLinks, resolveHadithCards } from './exerciseGenerator';
 import type { ChainBossLink, HadithContent, HadithFlashcard } from './types';
 
 export const JIBRIL_HADITH_ID = 'nawawi-2';
 
 /** Raw content of every registered hadith, in Nawawi order. */
-export const ALL_HADITH_CONTENT: readonly HadithContent[] = [nawawi2 as HadithContent].sort(
+export const ALL_HADITH_CONTENT: readonly HadithContent[] = [
+  nawawi1 as HadithContent,
+  nawawi2 as HadithContent,
+  nawawi16 as HadithContent,
+].sort(
   (a, b) => a.order - b.order
 );
 

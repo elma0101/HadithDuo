@@ -8,13 +8,20 @@ export function parseAppViewFromHash(hash: string): AppView {
   if (normalized === '#/settings' || normalized === '#settings') {
     return 'settings';
   }
-  if (normalized === '#/reader' || normalized === '#reader') {
+  if (normalized === '#/reader' || normalized === '#reader' || normalized.startsWith('#/reader/')) {
     return 'reader';
   }
   return 'hero';
 }
 
-export function getHashForView(view: AppView): string {
+/** Hadith of the reader view: `#/reader/<id>`; plain `#/reader` opens Jibril (null here). */
+export function parseReaderHadithId(hash: string): string | null {
+  const match = /^#\/reader\/(nawawi-\d{1,2})$/i.exec(hash.trim().split('?')[0]);
+  return match ? match[1].toLowerCase() : null;
+}
+
+export function getHashForView(view: AppView, readerHadithId?: string | null): string {
+  if (view === 'reader' && readerHadithId) return `#/reader/${readerHadithId}`;
   switch (view) {
     case 'stages':
       return '#/stages';

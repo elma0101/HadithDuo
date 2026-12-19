@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
-import { getChainBossLinks, JIBRIL_HADITH_ID } from '../content/registry';
+import { getChainBossLinks, getHadith, JIBRIL_HADITH_ID } from '../content/registry';
 import { HADITH_STAGES } from '../data/hadithJibril';
 import { formatHadithText, UserProgress } from '../logic/lessonEngine';
 import { computeHadithMasteryMetrics, toArabicDigits } from '../logic/manuscriptMap';
@@ -34,7 +34,7 @@ import {
 
 interface ChainBossPlayerProps {
   /** Hadith whose Chain Boss links are recited (default: Jibril). */
-  hadithId?: string;
+  hadithId?: string | null;
   progress: UserProgress;
   onComplete: (fluencyPct: number) => void;
   onVoiceActivityChange?: (active: boolean) => void;
@@ -47,7 +47,7 @@ interface ChainBossPlayerProps {
 type LinkFluencyRating = 'forgot' | 'hard' | 'fluent';
 
 export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
-  hadithId = JIBRIL_HADITH_ID,
+  hadithId: hadithIdProp,
   progress,
   onComplete,
   onVoiceActivityChange,
@@ -72,6 +72,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
 
   const completionDispatchedRef = useRef(false);
 
+  const hadithId = hadithIdProp ?? JIBRIL_HADITH_ID;
   const links = useMemo(() => getChainBossLinks(hadithId, CLIENT_CONTENT_OPTIONS), [hadithId]);
   const currentLink = links[activeIndex] ?? links[0];
 
@@ -197,9 +198,14 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   };
 
   const masteryAfter = useMemo(
-    () => computeHadithMasteryMetrics(progress, HADITH_STAGES),
-    [progress]
+    () =>
+      computeHadithMasteryMetrics(progress, HADITH_STAGES, {
+        hadithId,
+        contentOptions: CLIENT_CONTENT_OPTIONS,
+      }),
+    [progress, hadithId]
   );
+  const hadithTitle = getHadith(hadithId, CLIENT_CONTENT_OPTIONS)?.title ?? '';
 
   if (phase === 'celebrate') {
     return (
@@ -216,17 +222,14 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
 
             <div className="space-y-2">
               <span className="text-xs font-bold text-[#ffe496]">
-                ختام حديث جبريل عليه السلام · التسميع المتصل
+                {hadithTitle} · التسميع المتصل
               </span>
               <h1 className="font-hadith text-2xl sm:text-3xl font-bold text-[#faeccb]">
                 أتممتَ التسميع المتصل للحديث كاملاً!
               </h1>
               <p className="text-xs sm:text-sm text-[#b4bad6] leading-relaxed">
-                سردت المقاطع السبعة مترابطةً من أوّلها إلى آخرها، وتجاوز إتقانك عتبة{' '}
-                <span className="text-[#ffe496] font-bold tabular-nums">
-                  {toArabicDigits(90)}٪
-                </span>{' '}
-                ليُفتح لك الحديث التالي في المسار.
+                سردت مقاطع الحديث ({toArabicDigits(links.length)}) مترابطةً من أوّلها إلى آخرها،
+                فاكتمل حفظه ويُفتح لك الحديث التالي في المسار.
               </p>
             </div>
 

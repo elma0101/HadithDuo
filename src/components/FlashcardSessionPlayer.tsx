@@ -1849,6 +1849,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                     />
 
                     {cardStep === 'tier3_blind' &&
+                      currentItem.hadithId === JIBRIL_HADITH_ID &&
                       progress.typingChallengeEnabled &&
                       onOpenTypingChallenge && (
                         <button

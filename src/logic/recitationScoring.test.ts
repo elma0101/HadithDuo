@@ -507,3 +507,14 @@ test('ambience is muted while recording and restored afterwards', async () => {
   assert.equal(computeAmbienceTarget({ ...base, isRecording: false }).targetGain, AMBIENCE_NORMAL_GAIN);
   assert.equal(computeAmbienceTarget({ ...base, soundEnabled: false, isRecording: true }).active, false);
 });
+
+test('early stop on a repeated word: the spoken word matches its first occurrence', async () => {
+  const { getCard } = await import('../content/registry');
+  // #1 card 3 «فَمَنْ كَانَتْ هِجْرَتُهُ إلَى اللَّهِ وَرَسُولِهِ فَهِجْرَتُهُ إلَى اللَّهِ وَرَسُولِهِ،» has «إلى» twice.
+  const c3 = getCard('nawawi-1-c3', { includeDrafts: true })!;
+  const result = assessRecitation({ referenceText: c3.text, transcript: 'فمن كانت هجرته إلى' });
+  assert.deepEqual(
+    result.words.map((w) => w.status),
+    ['correct', 'correct', 'correct', 'correct', 'missing', 'missing', 'missing', 'missing', 'missing', 'missing']
+  );
+});
