@@ -62,18 +62,26 @@ Tests are pure and never call the network (no Gemini, no Edge TTS).
 
 ## Adding a hadith
 
-1. **Source file:** copy the verified vocalized text from your chosen edition into `content-sources/nawawi-<n>.md` (format and rules in [`content-sources/README.md`](content-sources/README.md)). Never type a hadith from memory.
-2. **Draft:** `npm run content:draft -- nawawi-<n>`. The text is checked first: Latin letters, digits, tatweel, invisible characters and unbalanced «» or ( ) block the draft. Then the cards are split and the explanations drafted:
-   - **With `GEMINI_API_KEY`:** the model proposes the card boundaries **as word indices only** (code slices your text, so the wording can never change) and drafts topic cues, meanings and comprehension questions. Its answer is checked and retried up to 2 times.
-   - **Without a key, or if the AI keeps failing:** rule-based splits, with the explanation fields left empty.
+The flow: **source file → `content:draft` → review screen → mark reviewed.** No tool ever changes the hadith text: the AI only proposes where cards start (as word positions) and drafts explanations, which you review.
+
+1. **Source file.** Copy the verified vocalized text from your chosen edition into `content-sources/nawawi-<n>.md` (format and rules in [`content-sources/README.md`](content-sources/README.md)), or paste it in the review screen. Never type a hadith from memory.
+2. **Draft.** `npm run content:draft -- nawawi-<n>` (or the "draft" button in the review screen). The text is checked first: Latin letters, digits, tatweel, invisible characters and unbalanced «» or ( ) block the draft; low tashkeel, mixed honorific spellings and repeated words are warnings.
+   - **With `GEMINI_API_KEY`:** the model proposes the card boundaries **as word indices only** (code slices your text) and drafts topic cues, meanings and comprehension questions. Its answer is checked and retried up to 2 times.
+   - **Without a key, or if the AI keeps failing:** rule-based splits, with the explanation fields left empty for you to write.
    - An existing draft is replaced only with `--overwrite`; a reviewed file is never overwritten. `--all-sources` drafts every source file that has no JSON yet.
-3. **Review:** check and complete the draft, then set `"reviewStatus": "reviewed"`, `"reviewedAt"` and `"edition"`. (A review screen in the dev app is coming next.)
+3. **Review.** Run `npm run dev` and open [`http://localhost:3000/#/review`](http://localhost:3000/#/review) (dev builds only; the API answers loopback requests only):
+   - click the gap between two words to add or remove a card boundary;
+   - edit the metadata (title, narrator, `source`, `edition`) and every card field; regenerate one field with the AI; "another variant" picks a different fill-blank word, word-order grouping and distractors;
+   - **preview** each card's exercises and the Chain Boss exactly as a learner sees them (nothing is saved to progress);
+   - approve each card, then **mark reviewed**. That needs zero errors and every card approved; it sets `reviewedAt` and removes the approval flags.
+   - A reviewed hadith opens read-only. "Reopen" turns it back into a draft; changing its cards then affects learners who already study it.
+4. The hadith now appears on the learner path (dev builds show drafts too; production builds ship reviewed hadiths only).
 
 Other content commands:
 - `npm run content:status`: a table of all 42 hadiths (no source / source only / draft / reviewed, cards, Chain Boss, errors, warnings). Exits with an error only on validator errors.
 - `npm run content:index`: regenerates `src/content/hadithFiles.generated.ts` (the registry's import list). The file writer does this automatically when it creates a file, and a test fails if it's out of date.
 
-Drafts are visible in `npm run dev` only and are stripped from production builds. In drafts, empty explanation fields are warnings ("incomplete draft"); in reviewed files they are errors.
+Drafts are visible in `npm run dev` only and are stripped from production builds, like the review screen and the dev content API. In drafts, empty explanation fields are warnings ("incomplete draft"); in reviewed files they are errors.
 
 ## Project structure
 
@@ -93,6 +101,8 @@ src/content/             Hadith content
 content-sources/         The owner's verified source texts (never bundled)
 server/contentDrafting.ts  AI drafting (Gemini) with checks, retries and rule-based fallback
 server/contentPipeline.ts  Source → checks → draft → file; status of all 42
+server/devContent.ts       Dev-only content API used by the review screen
+src/review/              Dev-only review screen (#/review)
 scripts/content-*.ts     npm run content:draft / content:status / content:index
 src/data/                Jibril's stage lessons (hadithJibril.ts) and the 42-hadith library metadata (nawawiForty.ts)
 src/logic/               Pure, testable engines (no React)

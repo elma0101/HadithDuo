@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { Type } from '@google/genai';
-import { enqueueGeminiTask, geminiClient, geminiTtsClient } from './server/gemini.ts';
+import { enqueueGeminiTask, geminiClient, geminiTtsClient, withGeminiRetries } from './server/gemini.ts';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import {
   alignTranscribedTimestamps,
@@ -237,6 +237,21 @@ async function startServer() {
   const app = express();
   // Registered before the global JSON parser: this route reads its own raw audio body (8 MB max).
   registerRecitationRoutes(app, { provider: transcriptionProvider });
+  // Dev-only content review API (own 1 MB JSON parser, loopback only). Never in production.
+  if (process.env.NODE_ENV !== 'production') {
+    const { registerDevContentRoutes } = await import('./server/devContent.ts');
+    const { createGeminiDraftingProvider } = await import('./server/contentDrafting.ts');
+    registerDevContentRoutes(app, {
+      provider: ai
+        ? createGeminiDraftingProvider({
+            ai,
+            enqueue: enqueueGeminiTask,
+            retry: withGeminiRetries,
+            model: process.env.GEMINI_DRAFT_MODEL?.trim() || undefined,
+          })
+        : null,
+    });
+  }
   app.use(express.json({ limit: '32kb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {

@@ -17,9 +17,29 @@ function stripDraftHadiths(): Plugin {
   };
 }
 
+/**
+ * Dev server: a change to a hadith JSON file (or the generated import list) sends a custom
+ * event instead of a hot update. The learner app reloads on it; the review screen, which
+ * writes these files itself through the dev API, keeps its state.
+ */
+function hadithContentChanges(): Plugin {
+  const contentDir = path.resolve(__dirname, 'src/content/hadiths') + path.sep;
+  const indexFile = path.resolve(__dirname, 'src/content/hadithFiles.generated.ts');
+  return {
+    name: 'hadith-content-changes',
+    apply: 'serve',
+    handleHotUpdate({file, server}) {
+      const resolved = path.resolve(file);
+      if (!resolved.startsWith(contentDir) && resolved !== indexFile) return;
+      server.ws.send({type: 'custom', event: 'hadithduo:content-changed', data: {file: path.basename(resolved)}});
+      return [];
+    },
+  };
+}
+
 export default defineConfig(() => {
   return {
-    plugins: [stripDraftHadiths(), react(), tailwindcss()],
+    plugins: [stripDraftHadiths(), hadithContentChanges(), react(), tailwindcss()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

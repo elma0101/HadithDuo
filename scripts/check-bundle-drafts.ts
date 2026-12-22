@@ -1,17 +1,14 @@
 /**
- * CI guard: the production bundle (dist/) must not contain any draft hadith.
- * Run after `npm run build`: `npx tsx scripts/check-bundle-drafts.ts`.
+ * CI guard on the production bundle (dist/): no draft hadith, no dev review screen and no
+ * dev content API. Run after `npm run build`: `npx tsx scripts/check-bundle-drafts.ts`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 const hadithDir = path.join('src', 'content', 'hadiths');
 const assetsDir = path.join('dist', 'assets');
-const bundle = fs
-  .readdirSync(assetsDir)
-  .filter((f) => f.endsWith('.js'))
-  .map((f) => fs.readFileSync(path.join(assetsDir, f), 'utf8'))
-  .join('\n');
+const jsFiles = fs.readdirSync(assetsDir).filter((f) => f.endsWith('.js'));
+const bundle = jsFiles.map((f) => fs.readFileSync(path.join(assetsDir, f), 'utf8')).join('\n');
 
 const leaks: string[] = [];
 let drafts = 0;
@@ -26,8 +23,23 @@ for (const file of fs.readdirSync(hadithDir).filter((f) => f.endsWith('.json')))
     if (bundle.includes(card.id) || bundle.includes(card.text)) leaks.push(`${file}: draft card ${card.id} found in dist/`);
   }
 }
+// The review screen (#/review) and its API client exist in dev builds only.
+const DEV_ONLY_MARKERS = [
+  '/api/dev/content', // review API client
+  'شاشة مراجعة المحتوى', // review screen banner
+  'review-mark-reviewed', // review screen action
+  'معاينة كما يراها المتعلم', // learner preview banner
+];
+for (const marker of DEV_ONLY_MARKERS) {
+  if (bundle.includes(marker)) leaks.push(`dev-only review code found in dist/: «${marker}»`);
+}
+const reviewChunk = jsFiles.find((f) => /review/i.test(f));
+if (reviewChunk) leaks.push(`dev-only review chunk in dist/: ${reviewChunk}`);
+
 if (leaks.length > 0) {
   console.error(leaks.join('\n'));
   process.exit(1);
 }
-console.log(`OK: ${drafts} draft hadith(s) kept out of the production bundle; reviewed hadiths present.`);
+console.log(
+  `OK: ${drafts} draft hadith(s) kept out of the production bundle; reviewed hadiths present; no review screen or dev API.`
+);

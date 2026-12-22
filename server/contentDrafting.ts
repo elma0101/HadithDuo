@@ -36,10 +36,27 @@ export interface DraftingRequest {
   feedback?: string[];
 }
 
+export type RegenerableField = 'topicCue' | 'meaning' | 'comprehension';
+
+export interface RegenerateRequest {
+  hadithId: string;
+  title: string;
+  narrator: string;
+  cardIndex: number;
+  cardCount: number;
+  /** Words of this card only (context for the explanation, never returned). */
+  cardWords: string[];
+  fields: RegenerableField[];
+  current: DraftCardFields;
+  feedback?: string[];
+}
+
 export interface DraftingProvider {
   readonly name: string;
   /** Returns the model's parsed JSON answer (checked by the caller). */
   draft(request: DraftingRequest): Promise<unknown>;
+  /** Redrafts some explanation fields of one card (parsed JSON, checked by the caller). */
+  regenerate?(request: RegenerateRequest): Promise<unknown>;
 }
 
 export interface DraftCardFields {
@@ -120,6 +137,36 @@ export function buildDraftingPrompt(request: DraftingRequest): string {
   return lines.join('\n');
 }
 
+/** Prompt to redraft some explanation fields of one card. */
+export function buildRegeneratePrompt(request: RegenerateRequest): string {
+  const lines = [
+    'You help prepare memorization flashcards for one hadith of al-Arbaʿīn al-Nawawiyya.',
+    `Hadith #${request.hadithId.replace('nawawi-', '')} — title: «${request.title}» — narrator: ${request.narrator}.`,
+    `Card ${request.cardIndex + 1} of ${request.cardCount}, whose words are: ${request.cardWords.join(' ')}`,
+    `Current explanations (to improve, not to copy): ${JSON.stringify(request.current)}`,
+    '',
+    `Write NEW values only for: ${request.fields.join(', ')}.`,
+    `- "topicCue": at most ${MAX_TOPIC_CUE_WORDS} words naming what the card is about, without quoting its words.`,
+    `- "meaning": one line, at most ${MAX_MEANING_WORDS} words, faithful to the well-known classical explanations of al-Arbaʿīn (e.g. Ibn Daqīq al-ʿĪd, Ibn Rajab). No rulings, no fatwas, no new interpretations.`,
+    '- "comprehension": a question testing the MEANING of the card, the correct answer and exactly 3 distractors (plausible to someone who did not understand, clearly wrong to someone who did).',
+    'Modern standard Arabic in your own words. NEVER write or quote hadith or Quran text, NEVER attribute a saying to the Prophet ﷺ or a Companion, no quotation marks «» in answers or distractors.',
+    'Return only the JSON object described by the response schema.',
+  ];
+  if (request.feedback && request.feedback.length > 0) {
+    lines.push('', 'Your previous answer was rejected for these exact reasons; fix them:', ...request.feedback.map((f) => `- ${f}`));
+  }
+  return lines.join('\n');
+}
+
+function regenerateSchema(fields: RegenerableField[]) {
+  const card = DRAFT_RESPONSE_SCHEMA.properties.cards.items;
+  return {
+    type: 'OBJECT',
+    properties: Object.fromEntries(fields.map((f) => [f, card.properties[f]])),
+    required: fields,
+  };
+}
+
 interface GeminiLikeClient {
   models: { generateContent(request: unknown): Promise<{ text?: string | null }> };
 }
@@ -144,6 +191,17 @@ export function createGeminiDraftingProvider(params: {
           return JSON.parse((response.text ?? '').trim() || '{}');
         })
       ),
+    regenerate: (request) =>
+      enqueue(() =>
+        retry(async () => {
+          const response = await ai.models.generateContent({
+            model,
+            contents: buildRegeneratePrompt(request),
+            config: { responseMimeType: 'application/json', responseSchema: regenerateSchema(request.fields), temperature: 0.7 },
+          });
+          return JSON.parse((response.text ?? '').trim() || '{}');
+        })
+      ),
   };
 }
 
@@ -155,6 +213,38 @@ const isString = (v: unknown): v is string => typeof v === 'string' && v.trim().
 const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 /** Signs that a distractor quotes or attributes a saying (rule 2). */
 const ATTRIBUTION = /[«»"]|قال\s+(رسول\s+الله|النبي)|عن\s+النبي|صلى\s+الله\s+عليه|ﷺ/;
+/** Quoting in explanations (cue, meaning, question): quotation marks or «قال رسول الله / النبي». */
+const QUOTING = /[«»"]|قال\s+(رسول\s+الله|النبي)/;
+
+/** Checks the explanation fields of one card (all fields, or only `fields`). */
+export function checkCardFields(
+  c: Partial<DraftCardFields> | undefined,
+  at: string,
+  fields: RegenerableField[] = ['topicCue', 'meaning', 'comprehension']
+): string[] {
+  const errors: string[] = [];
+  if (fields.includes('topicCue')) {
+    if (!isString(c?.topicCue)) errors.push(`${at}: "topicCue" is empty`);
+    else if (wordCount(c.topicCue) > MAX_TOPIC_CUE_WORDS) errors.push(`${at}: "topicCue" has more than ${MAX_TOPIC_CUE_WORDS} words`);
+    else if (QUOTING.test(c.topicCue)) errors.push(`${at}: "topicCue" must not quote text`);
+  }
+  if (fields.includes('meaning')) {
+    if (!isString(c?.meaning)) errors.push(`${at}: "meaning" is empty`);
+    else if (wordCount(c.meaning) > MAX_MEANING_WORDS) errors.push(`${at}: "meaning" has more than ${MAX_MEANING_WORDS} words`);
+    else if (QUOTING.test(c.meaning)) errors.push(`${at}: "meaning" must be in your own words, without quoting text`);
+  }
+  if (fields.includes('comprehension')) {
+    const comp = c?.comprehension;
+    if (!comp || !isString(comp.question) || !isString(comp.correct)) errors.push(`${at}: comprehension needs a question and a correct answer`);
+    else if (QUOTING.test(comp.question)) errors.push(`${at}: the question must not quote text`);
+    else if (!Array.isArray(comp.distractors) || comp.distractors.length !== 3 || !comp.distractors.every(isString)) {
+      errors.push(`${at}: comprehension needs exactly 3 non-empty distractors`);
+    } else if ([comp.correct, ...comp.distractors].some((d) => ATTRIBUTION.test(d))) {
+      errors.push(`${at}: answers and distractors must not quote text or attribute sayings to the Prophet ﷺ or a Companion`);
+    }
+  }
+  return errors;
+}
 
 /** Structural checks of a model answer. Messages are sent back to the model on retry. */
 export function checkDraftAnswer(raw: unknown, words: number): { ok: true; value: DraftAnswer } | { ok: false; errors: string[] } {
@@ -184,20 +274,7 @@ export function checkDraftAnswer(raw: unknown, words: number): { ok: true; value
     if (Array.isArray(b) && cards.length !== b.length) {
       errors.push(`there are ${b.length} boundaries but ${cards.length} cards; they must match`);
     }
-    cards.forEach((c, i) => {
-      const at = `card ${i + 1}`;
-      if (!isString(c?.topicCue)) errors.push(`${at}: "topicCue" is empty`);
-      else if (wordCount(c.topicCue) > MAX_TOPIC_CUE_WORDS) errors.push(`${at}: "topicCue" has more than ${MAX_TOPIC_CUE_WORDS} words`);
-      if (!isString(c?.meaning)) errors.push(`${at}: "meaning" is empty`);
-      else if (wordCount(c.meaning) > MAX_MEANING_WORDS) errors.push(`${at}: "meaning" has more than ${MAX_MEANING_WORDS} words`);
-      const comp = c?.comprehension;
-      if (!comp || !isString(comp.question) || !isString(comp.correct)) errors.push(`${at}: comprehension needs a question and a correct answer`);
-      else if (!Array.isArray(comp.distractors) || comp.distractors.length !== 3 || !comp.distractors.every(isString)) {
-        errors.push(`${at}: comprehension needs exactly 3 non-empty distractors`);
-      } else if ([comp.correct, ...comp.distractors].some((d) => ATTRIBUTION.test(d))) {
-        errors.push(`${at}: answers and distractors must not quote text or attribute sayings to the Prophet ﷺ or a Companion`);
-      }
-    });
+    cards.forEach((c, i) => errors.push(...checkCardFields(c, `card ${i + 1}`)));
   }
   return errors.length > 0 ? { ok: false, errors } : { ok: true, value: answer as DraftAnswer };
 }
@@ -324,4 +401,63 @@ export async function draftHadith(
     return { hadith, usedAi: true, attempts: attempt, rejectedBecause: [] };
   }
   return fallback(1 + MAX_DRAFT_RETRIES, feedback);
+}
+
+/**
+ * Redrafts the chosen explanation fields of ONE card with the AI (checked, up to 2 retries).
+ * Everything else, including every text, is left exactly as it was.
+ */
+export async function regenerateCardFields(
+  hadith: HadithContent,
+  cardIndex: number,
+  fields: RegenerableField[],
+  provider: DraftingProvider,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
+): Promise<{ hadith: HadithContent; attempts: number } | { error: string[] }> {
+  const card = hadith.cards[cardIndex];
+  if (!card) return { error: [`no card at index ${cardIndex}`] };
+  if (!provider.regenerate) return { error: ['this provider cannot regenerate fields'] };
+  const meta = NAWAWI_FORTY_HADITHS.find((h) => h.id === hadith.id);
+  let feedback: string[] = [];
+  for (let attempt = 1; attempt <= 1 + MAX_DRAFT_RETRIES; attempt++) {
+    let raw: unknown;
+    try {
+      raw = await provider.regenerate({
+        hadithId: hadith.id,
+        title: meta?.title ?? hadith.title,
+        narrator: meta?.narrator ?? hadith.narrator,
+        cardIndex,
+        cardCount: hadith.cards.length,
+        cardWords: splitDisplayWords(card.text),
+        fields,
+        current: { topicCue: card.topicCue, meaning: card.meaning, comprehension: card.comprehension },
+        feedback,
+      });
+    } catch (err) {
+      feedback = [`the request failed: ${(err as Error).message}`];
+      const wait = rateLimitDelayMs(err);
+      if (wait !== null && attempt <= MAX_DRAFT_RETRIES) await sleep(Math.min(wait, MAX_RATE_LIMIT_WAIT_MS));
+      continue;
+    }
+    const errors = checkCardFields(raw as Partial<DraftCardFields>, `card ${cardIndex + 1}`, fields);
+    if (errors.length > 0) {
+      feedback = errors;
+      continue;
+    }
+    const answer = raw as Partial<DraftCardFields>;
+    const updated: CardContent = { ...card, approved: false };
+    if (fields.includes('topicCue')) updated.topicCue = answer.topicCue!.trim();
+    if (fields.includes('meaning')) updated.meaning = answer.meaning!.trim();
+    if (fields.includes('comprehension')) {
+      const comp = answer.comprehension!;
+      updated.comprehension = {
+        question: comp.question.trim(),
+        correct: comp.correct.trim(),
+        distractors: [comp.distractors[0].trim(), comp.distractors[1].trim(), comp.distractors[2].trim()],
+      };
+    }
+    const cards = hadith.cards.map((c, i) => (i === cardIndex ? updated : c));
+    return { hadith: { ...hadith, cards }, attempts: attempt };
+  }
+  return { error: feedback };
 }
