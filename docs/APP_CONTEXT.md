@@ -48,8 +48,8 @@
 | Recitation | Blind transcription via Gemini (`gemini-transcribe-1`, `server/recitation.ts`) + deterministic scoring in TypeScript |
 | Content | One JSON file per hadith in `src/content/hadiths/`, an explicit-import registry, a validator and an exercise generator (§3) |
 | Persistence | Browser `localStorage` only (key `hadithduo_v5_state`, migrated from `hadithduo_v4_state`). No database, no auth, no sync. |
-| Tests | Node test runner via `tsx`: `npm test` runs every `*.test.ts` under `src/` and `server/` — **153 tests**, none touching the network (`lessonEngine` 28, `dates` 14, `recitationScoring` 38, `server/recitation` 15, `content` 17, `exerciseGenerator` 16, `progress` 17, `path` 8). No UI/E2E tests. |
-| CI | GitHub Actions on every push and PR to `main`: `npm ci`, `lint` (`tsc --noEmit`), `test`, `build`, and a smoke test of the production server without any API key. |
+| Tests | Node test runner via `tsx`: `npm test` runs every `*.test.ts` under `src/` and `server/` — **155 tests**, none touching the network (`lessonEngine` 28, `dates` 14, `recitationScoring` 39, `server/recitation` 15, `content` 18, `exerciseGenerator` 16, `progress` 17, `path` 8). No UI/E2E tests. |
+| CI | GitHub Actions on every push and PR to `main`: `npm ci`, `lint` (`tsc --noEmit`), `test`, `build`, a check that no draft hadith is in the production bundle, and a smoke test of the production server without any API key. |
 | Tooling | npm only (`package-lock.json`), Node ≥ 22 (`.nvmrc` = 22). |
 
 ### Directory map
@@ -103,6 +103,7 @@ src/hooks/useRecitationRecorder.ts   Microphone recording (web backend, swappabl
   "chainBossOverride": null                           // optional custom links
 }
 ```
+- **Drafts never ship:** in `vite build`, the `strip-draft-hadiths` plugin (`src/content/stripDrafts.ts`) replaces every non-reviewed file by `null`, so draft text is not in the production bundle (checked in CI by `scripts/check-bundle-drafts.ts`).
 - **Registry** (`registry.ts`) imports every file explicitly (works in Vite, the `tsx` server and tests); a test fails if a file is missing from it. Callers decide draft visibility: the client passes `import.meta.env.DEV`, the server `NODE_ENV !== 'production'`.
 - **Validator** (`validate.ts`, run by `npm test`): card texts joined equal `text` exactly (whitespace-normalized only), unique ids, card ids prefixed by the hadith id (Jibril's legacy `jibril-c*` ids are the documented exception), `order` ↔ `volume` ↔ file name, review fields, 3 distinct distractors, Chain Boss override covering every card once. Messages name file and field.
 
@@ -188,7 +189,7 @@ XP, daily **streak** (consecutive local calendar days, `computeNextStreak`), hea
 - Shown as «سمّع بصوتك» whenever the passage is hidden: new-card recitation step, tier 2, tier 3, each Chain Boss link. Hidden when `/api/health` reports `recitationAvailable: false` (no API key); every failure falls back to reveal + self-rating.
 - `POST /api/recitation/assess?targetType=card|chainLink&targetId=<cardId>|<hadithId>:<linkOrder>&mode=full|after_anchor` with a raw audio body (client converts to 16 kHz WAV; ≤ 120 s, ≤ 8 MB, 20 requests/min/IP). The server resolves the reference text from the registry (drafts in dev only).
 - **Blind transcription:** the model never receives the reference text; default model `gemini-transcribe-1` (override `GEMINI_TRANSCRIBE_MODEL`), chosen by live evaluation because it keeps the learner's word order.
-- **Deterministic scoring:** word alignment (correct / minor / self-corrected / substituted / missing / order / optional honorific), score 0–100, grades ممتاز / جيد جدًا / جيد / متوسط / ضعيف, up to 3 weak points; `no_speech` and `wrong_passage` special results. Words only (no tashkeel/tajwid). The grade caps the self-rating.
+- **Deterministic scoring:** word alignment with affine gaps (correct / minor / self-corrected / substituted / missing / order / optional honorific), score 0–100, grades ممتاز / جيد جدًا / جيد / متوسط / ضعيف, up to 3 weak points; `no_speech` and `wrong_passage` special results. Words only (no tashkeel/tajwid). The grade caps the self-rating.
 - Privacy: recordings are processed in memory and never stored; transcripts are never logged.
 - Free-tier Gemini allows 3 transcriptions per minute.
 
@@ -222,13 +223,12 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 - Hadith Jibril fully learnable (plus stage lessons, typing tiers, Chain Boss); #1 and #16 as dev-only drafts.
 - 42-node path by volume, focus card per hadith, library, reader per hadith, overall top-bar count.
 - Natural Arabic TTS, word highlighting, voice recitation grading with weak points.
-- 153 unit tests and CI on every push.
+- 155 unit tests and CI on every push (CI also checks that no draft hadith is in the production bundle).
 
 ### ⚠️ Partially implemented
 - **Content:** 1 reviewed hadith, 2 drafts awaiting review, 39 without content.
 - **Hearts** are decorative; Chain Boss score floor (75) makes failing nearly impossible.
-- Recitation grading checks words, not tashkeel or tajwid; free-tier rate limit; swapped words inside very well-known formulas may be "autocorrected" by the transcriber; a recitation that stops in the middle of «رضي الله عنه» can be credited one later «الله» (alignment skips optional honorific words cheaply).
-- Draft JSON is bundled in production builds (hidden by visibility rules, not stripped).
+- Recitation grading checks words, not tashkeel or tajwid; free-tier rate limit; swapped words inside very well-known formulas may be "autocorrected" by the transcriber.
 
 ### ❌ Not implemented
 - Accounts, cloud sync, backend database; draft-authoring script and review screen (Phase 2); bundled audio and Capacitor apps (Phase 3); reminders and daily goals (Phase 4); translations; human reciter audio; E2E tests; ESLint/Prettier.

@@ -198,6 +198,13 @@ type AlignOp =
 const EPS = 1e-9;
 const OPTIONAL_GAP_COST = 0.1;
 const GAP_COST = 1;
+/**
+ * Extra cost for OPENING a run of skipped (or extra) words (affine gaps, Gotoh). It makes
+ * the aligner keep matches contiguous instead of splitting a gap to reuse a spoken word
+ * further on — e.g. a recitation stopped after «رضي الله» must not have that «الله»
+ * credited to a later «رسول الله». Must exceed GAP_COST − OPTIONAL_GAP_COST (0.9).
+ */
+const GAP_OPEN_COST = 1;
 const SWAP_BASE_COST = 0.6;
 
 function substitutionCost(r: ReferenceToken, t: TranscriptToken): number {
@@ -233,71 +240,108 @@ function swapCost(
   return SWAP_BASE_COST + 0.5 * (1 - simA) + 0.5 * (1 - simB);
 }
 
+/**
+ * Global alignment with affine gaps (Gotoh): three DP layers for alignments that end in a
+ * match/substitution/swap (M), a skipped reference word (D) or an extra spoken word (I).
+ * On exact ties a skip is preferred, so a spoken word pairs with the EARLIEST equal
+ * reference word (a learner who stops early on a repeated word).
+ */
 function alignTokens(ref: ReferenceToken[], hyp: TranscriptToken[]): AlignOp[] {
   const n = ref.length;
   const m = hyp.length;
-  const cost: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
-  // 0 = diagonal, 1 = deletion (up), 2 = insertion (left), 3 = swap
-  const back: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  const INF = Number.POSITIVE_INFINITY;
+  type Layer = 0 | 1 | 2; // 0 = M, 1 = D, 2 = I
+  const grid = () => Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(INF));
+  const cost: [number[][], number[][], number[][]] = [grid(), grid(), grid()];
+  // Back-pointers: the layer we came from (and, for M, whether the step was a swap).
+  const from: [number[][], number[][], number[][]] = [grid(), grid(), grid()];
+  const swapStep: boolean[][] = Array.from({ length: n + 1 }, () => new Array<boolean>(m + 1).fill(false));
 
+  /** Best layer at a cell, ties broken D → M → I. */
+  const bestOf = (i: number, j: number, extra: [number, number, number] = [0, 0, 0]) => {
+    let layer: Layer = 1;
+    let value = cost[1][i][j] + extra[1];
+    if (cost[0][i][j] + extra[0] < value - EPS) {
+      layer = 0;
+      value = cost[0][i][j] + extra[0];
+    }
+    if (cost[2][i][j] + extra[2] < value - EPS) {
+      layer = 2;
+      value = cost[2][i][j] + extra[2];
+    }
+    return { layer, value };
+  };
+
+  cost[0][0][0] = 0;
   for (let i = 1; i <= n; i++) {
-    cost[i][0] = cost[i - 1][0] + deletionCost(ref[i - 1]);
-    back[i][0] = 1;
+    cost[1][i][0] = (i === 1 ? GAP_OPEN_COST : cost[1][i - 1][0]) + deletionCost(ref[i - 1]);
+    from[1][i][0] = i === 1 ? 0 : 1;
   }
   for (let j = 1; j <= m; j++) {
-    cost[0][j] = cost[0][j - 1] + insertionCost(hyp[j - 1]);
-    back[0][j] = 2;
+    cost[2][0][j] = (j === 1 ? GAP_OPEN_COST : cost[2][0][j - 1]) + insertionCost(hyp[j - 1]);
+    from[2][0][j] = j === 1 ? 0 : 2;
   }
 
   for (let i = 1; i <= n; i++) {
     for (let j = 1; j <= m; j++) {
-      // On exact ties, prefer skipping the reference word over matching it here: the
-      // traceback then pairs a spoken word with the EARLIEST equal reference word. When a
-      // word repeats (e.g. «إلى» twice) and the learner stopped early, that is the right one.
-      let best = cost[i - 1][j] + deletionCost(ref[i - 1]);
-      let move = 1;
-      const diag = cost[i - 1][j - 1] + substitutionCost(ref[i - 1], hyp[j - 1]);
-      if (diag < best - EPS) {
-        best = diag;
-        move = 0;
-      }
+      // D: skip reference word i (opening a run costs GAP_OPEN_COST).
+      const d = bestOf(i - 1, j, [GAP_OPEN_COST, 0, GAP_OPEN_COST]);
+      cost[1][i][j] = d.value + deletionCost(ref[i - 1]);
+      from[1][i][j] = d.layer;
+
+      // I: extra spoken word j.
+      const ins = bestOf(i, j - 1, [GAP_OPEN_COST, GAP_OPEN_COST, 0]);
+      cost[2][i][j] = ins.value + insertionCost(hyp[j - 1]);
+      from[2][i][j] = ins.layer;
+
+      // M: match / substitution, or an adjacent transposition.
+      const diag = bestOf(i - 1, j - 1);
+      let best = diag.value + substitutionCost(ref[i - 1], hyp[j - 1]);
+      let bestFrom: Layer = diag.layer;
+      let isSwap = false;
       if (i >= 2 && j >= 2) {
         const sc = swapCost(ref[i - 2], ref[i - 1], hyp[j - 2], hyp[j - 1]);
-        if (sc !== null && cost[i - 2][j - 2] + sc < best - EPS) {
-          best = cost[i - 2][j - 2] + sc;
-          move = 3;
+        if (sc !== null) {
+          const before = bestOf(i - 2, j - 2);
+          if (before.value + sc < best - EPS) {
+            best = before.value + sc;
+            bestFrom = before.layer;
+            isSwap = true;
+          }
         }
       }
-      const ins = cost[i][j - 1] + insertionCost(hyp[j - 1]);
-      if (ins < best - EPS) {
-        best = ins;
-        move = 2;
-      }
-      cost[i][j] = best;
-      back[i][j] = move;
+      cost[0][i][j] = best;
+      from[0][i][j] = bestFrom;
+      swapStep[i][j] = isSwap;
     }
   }
 
   const ops: AlignOp[] = [];
   let i = n;
   let j = m;
+  let layer: Layer = bestOf(n, m).layer;
   while (i > 0 || j > 0) {
-    const move = i === 0 ? 2 : j === 0 ? 1 : back[i][j];
-    if (move === 0) {
-      ops.push({ kind: 'match', r: ref[i - 1], t: hyp[j - 1] });
-      i -= 1;
-      j -= 1;
-    } else if (move === 3) {
-      ops.push({ kind: 'swap', r1: ref[i - 2], r2: ref[i - 1], t1: hyp[j - 2], t2: hyp[j - 1] });
-      i -= 2;
-      j -= 2;
-    } else if (move === 1) {
+    if (i === 0) layer = 2;
+    else if (j === 0) layer = 1;
+    const prev = from[layer][i][j] as Layer;
+    if (layer === 0) {
+      if (swapStep[i][j]) {
+        ops.push({ kind: 'swap', r1: ref[i - 2], r2: ref[i - 1], t1: hyp[j - 2], t2: hyp[j - 1] });
+        i -= 2;
+        j -= 2;
+      } else {
+        ops.push({ kind: 'match', r: ref[i - 1], t: hyp[j - 1] });
+        i -= 1;
+        j -= 1;
+      }
+    } else if (layer === 1) {
       ops.push({ kind: 'del', r: ref[i - 1] });
       i -= 1;
     } else {
       ops.push({ kind: 'ins', t: hyp[j - 1] });
       j -= 1;
     }
+    layer = prev;
   }
   return ops.reverse();
 }
