@@ -214,7 +214,14 @@ XP, daily **streak** (consecutive local calendar days, `computeNextStreak`), hea
 - `resolveAudioSpan(text)` (`src/logic/audioSpan.ts`) maps any spoken text (card, Chain Boss link, weak point, Jibril stage, reader) to a hadith and word range, ignoring tashkeel and punctuation; the player seeks to the span and stops before the next word (rAF + timeupdate guard), highlighting with the span's timings.
 - Playback order: bundled span → (dev builds only) `/api/tts` → «الصوت غير متاح لهذا المقطع.». The Gemini voice source and the voice picker are dev-only (one bundled voice).
 
-### Dev TTS (`server.ts`, `server/edgeTts.ts`)
+### Server modes (`server/app.ts`)
+- Production: only `GET /api/health`, `POST /api/recitation/assess`, `GET /privacy` (+ the web app unless `API_ONLY=1`). TTS and dev content routes exist in development only.
+- CORS on `/api/*`: Capacitor origins + `ALLOWED_ORIGINS`, other cross-origin requests 403.
+- Recitation limits: 20/min per IP and `RECITATION_DAILY_LIMIT` (60) per day per anonymous device id (`X-Device-Id`, a UUID made on first launch; in memory, resets on restart; refused requests don't count). Over the limit: 429 with an Arabic message, the app falls back to self-rating.
+- `Dockerfile` (Node 22, `npm ci`, build, `npm start`, `PORT` from env); deployment notes in the README.
+- `/privacy`: recordings processed in memory and never stored, no transcripts kept, progress on device, no accounts/ads/analytics/tracking, anonymous device id for the daily limit only; contact email placeholder for the owner.
+
+### Dev TTS (`server/ttsRoutes.ts`, `server/edgeTts.ts`)
 - `POST /api/tts` → MP3 (free neural Edge voices, default) or WAV (Gemini, needs `GEMINI_API_KEY`). `POST /api/tts/timestamps` → word timings for highlighting. In-memory + disk cache (`.cache/tts`).
 
 ### Voice recitation grading (`server/recitation.ts`, `src/logic/recitationScoring.ts`)

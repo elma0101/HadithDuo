@@ -38,8 +38,50 @@ Copy `.env.example` to `.env` to set them. All are optional.
 | `VITE_API_BASE_URL` | _(empty)_ | Build-time address of the API. Empty on the web (same-origin `/api/...`); set to the hosted API for mobile builds. |
 | `GEMINI_DRAFT_MODEL` | `gemini-3.7-flash` | Model used by `npm run content:draft` to draft card splits (word indices only) and explanations. Chosen by a live comparison: first-time valid answers, with meanings closest to the classical commentaries (Ibn Daqīq al-ʿĪd, Ibn Rajab). |
 | `GEMINI_TRANSCRIBE_MODEL` | `gemini-transcribe-1` | Model used for blind recitation transcription (chosen because it does not "autocorrect" the learner's word order). |
+| `RECITATION_DAILY_LIMIT` | `60` | Recitations per anonymous device per day (in memory, resets when the server restarts). |
+| `ALLOWED_ORIGINS` | _(empty)_ | Extra browser origins allowed to call the API, comma-separated. The Capacitor origins are always allowed. |
+| `API_ONLY` | _(unset)_ | `1` in production: serve the API and `/privacy` only, not the web app. |
+| `TRUST_PROXY` | _(unset)_ | Express `trust proxy` (e.g. `1` on Cloud Run) so per-IP limits see the client IP. |
 | `PORT` | `3000` | Port of the Express server, in development and production. |
 | `DISABLE_HMR` | _(unset)_ | Set to `true` to turn off hot reloading and file watching (useful in hosted editors such as AI Studio). |
+
+## Server modes
+
+- **Development** (`npm run dev`): everything, including the live TTS routes (`/api/tts`, `/api/tts/timestamps`) and the dev content API.
+- **Production** (`npm start`, `NODE_ENV=production`): only `GET /api/health`, `POST /api/recitation/assess` and `GET /privacy` (the privacy policy), plus the built web app unless `API_ONLY=1`. The live TTS routes are **not registered**: the app plays its bundled audio.
+- **CORS** on `/api/*`: the Capacitor origins (`capacitor://localhost`, `https://localhost`, `http://localhost`) and `ALLOWED_ORIGINS`; other cross-origin requests get 403. Same-origin requests (the web app on this server) are unaffected.
+- **Limits** on recitations: 20 per minute per IP, and `RECITATION_DAILY_LIMIT` (60) per day per anonymous device id. The app makes a random UUID on first launch and sends it as `X-Device-Id`; over the limit it gets a 429 with an Arabic message and continues with self-rating. The daily counts are in memory and reset when the server restarts; requests without a device id are limited per IP only.
+
+## Deploying the API
+
+The mobile app talks to one server only: this API, for voice recitation grading. Everything else works offline. You choose the host and hold the keys; nothing in the repository deploys anything.
+
+1. **Build the image** (from a clone with the Git LFS files pulled):
+   ```bash
+   docker build -t hadithduo .
+   ```
+2. **Run it locally** to check:
+   ```bash
+   docker run --rm -p 8080:8080 -e API_ONLY=1 -e GEMINI_API_KEY=your-key hadithduo
+   curl http://localhost:8080/api/health   # {"ok":true,"recitationAvailable":true}
+   ```
+   With `--env-file`, write the values **without quotes**: Docker keeps quotes as part of the value (unlike `dotenv`).
+3. **Deploy to a container host**, for example Google Cloud Run:
+   - push the image to a registry (`gcloud builds submit --tag REGION-docker.pkg.dev/PROJECT/REPO/hadithduo`), or let Cloud Run build from source;
+   - create the service from the image with the environment variables below; Cloud Run sets `PORT` itself;
+   - keep `GEMINI_API_KEY` in a secret manager (e.g. `--set-secrets GEMINI_API_KEY=gemini-key:latest`), never in the image;
+   - one small instance is enough to start; note that the daily device limit is per instance and resets when an instance restarts.
+4. **Environment variables:**
+
+   | Variable | Value |
+   |---|---|
+   | `GEMINI_API_KEY` | required for recitation grading (secret) |
+   | `GEMINI_TRANSCRIBE_MODEL` | optional, default `gemini-transcribe-1` |
+   | `RECITATION_DAILY_LIMIT` | optional, default `60` |
+   | `ALLOWED_ORIGINS` | optional: a hosted web app's origin, if any |
+   | `API_ONLY` | `1` for an API-only service |
+   | `TRUST_PROXY` | `1` on Cloud Run and most load balancers |
+5. Put the service URL in `.env.mobile` (`VITE_API_BASE_URL=https://…`) before `npm run build:mobile`, and use `https://…/privacy` as the privacy policy URL in the stores.
 
 ## Checks
 
@@ -98,7 +140,11 @@ Every text the app speaks is a run of consecutive words of one hadith, so the ap
 ## Project structure
 
 ```
-server.ts                Express server: dev TTS, word timestamps, recitation route, serves the app
+server.ts                Starts the server (configuration from the environment)
+server/app.ts            The Express app: production routes, CORS, limits, dev-only routes
+server/ttsRoutes.ts      Dev-only live TTS routes (/api/tts, /api/tts/timestamps)
+server/cors.ts, privacy.ts  CORS for the app origins; the /privacy page
+Dockerfile               Container image of the server (API_ONLY=1 for the API only)
 server/edgeTts.ts        Edge neural TTS (dev /api/tts and npm run audio:render)
 scripts/render-audio.ts  npm run audio:render
 public/audio/            Bundled hadith audio + word timings + manifest (MP3s in Git LFS)
