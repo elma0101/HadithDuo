@@ -39,6 +39,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: No draft hadith in the production bundle
+        run: npx tsx scripts/check-bundle-drafts.ts
+
       # No secrets: the server must start and answer without GEMINI_API_KEY.
       - name: Smoke test the production server
         run: |

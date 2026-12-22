@@ -1,7 +1,7 @@
 # HadithDuo — Complete App Context
 
 > Purpose of this document: give a specification / decision agent a complete, accurate picture of what HadithDuo is today, how it works, and where its limits are, so that next steps and tasks can be planned.
-> Snapshot date: 2026-12-19 · Phase 0 baseline (branch `chore/phase-0-baseline`, based on `main` @ `0e3551b`).
+> Snapshot date: 2026-12-19 · End of Phase 1 (multi-hadith core) · branch `feat/phase-1c-path-library-hadiths`, based on `main` @ `6d42e80`.
 > All facts below were verified against the source code. File paths are relative to the repo root.
 
 ---
@@ -10,21 +10,31 @@
 
 **HadithDuo** is a Duolingo-style web app for memorizing prophetic hadith **word-for-word in Arabic**.
 
-- **End objective (owner's goal):** a complete and convenient hadith memorization app in Duolingo style.
-- **Current scope:** one fully learnable hadith — **Hadith Jibril** (Nawawi's 40, #2, narrated by ʿUmar ibn al-Khaṭṭāb). The other 39 Nawawi hadiths appear in the UI as a locked library / roadmap only.
-- **Audience & language:** Arabic speakers (or Arabic readers). The UI is 100% Arabic, RTL (`<html lang="ar" dir="rtl">`), Arabic-Indic digits throughout.
+- **End objective (owner's goal):** a complete and convenient hadith memorization app in Duolingo style, covering the **42 hadiths of al-Arbaʿīn al-Nawawiyya**.
+- **Current scope:** the engine runs any number of hadiths from JSON content files. Three exist:
+  - **#2 Hadith Jibril** — `reviewed`, fully learnable in every build (plus Jibril-only extras: stage lessons, typing tiers, reinforcement drill);
+  - **#1 «إنما الأعمال بالنيات»** and **#16 «لا تغضب»** — `draft`, visible in **dev builds only** until the owner reviews them.
+  The other hadiths appear as "coming soon" in the path and library.
+- **Audience & language:** Arabic speakers. The UI is 100% Arabic, RTL (`<html lang="ar" dir="rtl">`), Arabic-Indic digits throughout. No translation fields.
 - **Platform:** responsive web app (desktop + mobile browser). No native app, no PWA/offline mode, no accounts.
-- **Origin:** generated/bootstrapped in Google AI Studio. Package name `hadithduo` (v0.1.0); `metadata.json` and the `DISABLE_HMR` switch in `vite.config.ts` are kept on purpose so the project can still be opened in AI Studio. Setup instructions are in `README.md`.
+- **Origin:** bootstrapped in Google AI Studio. Package `hadithduo` (v0.1.0); `metadata.json` and the `DISABLE_HMR` switch are kept so it can still be opened there. Setup: `README.md`.
 
-### Core pedagogical ideas already implemented
-1. **Chunking** — the hadith is split into short passages and cards.
-2. **Spaced repetition** (SM-2/FSRS-inspired) with a daily new-card limit.
-3. **Fading cues / desirable difficulty** — first-letter cues progressively removed until blind recall.
-4. **Silent confidence telemetry** — response time, hints and mistakes silently downgrade over-optimistic self-ratings.
-5. **Adaptive step-down** — after repeated misses an exercise gets easier (hint → 2 choices / guided cloze) instead of locking the learner out.
-6. **Interleaved review** — missed exercises are scheduled to reappear in later stages; "cold recall" of a previous passage is embedded in later tiers.
-7. **Honest mastery** — mastery % is capped per tier; 90%+ requires clean blind recall or passing the Chain Boss.
-8. **Audio-first** — every passage can be listened to with natural Arabic TTS and word-by-word highlighting.
+### Product rules decided by the owner (Phase 1)
+1. **Flashcard spaced repetition is the only main learning loop.** New hadiths get flashcards only; stage lessons, typing tiers and the reinforcement drill are Jibril-only extras.
+2. **Arabic-speaking audience, Arabic UI.**
+3. **Only `reviewed` content reaches learners;** drafts appear only in dev builds.
+4. **Mastery never blocks progress.** 90% mastery is only the «رُتبة الإتقان» badge.
+5. **Scope is the 42 hadiths of al-Arbaʿīn al-Nawawiyya.**
+
+### Core pedagogical ideas
+1. **Chunking** — each hadith is split into short cards (8–20 words, at clause boundaries).
+2. **Spaced repetition** (SM-2/FSRS-inspired) on real calendar days, with a daily new-card limit (3 / 5 / 8).
+3. **Fading cues** — tier 1 new-card trail → tier 2 anchor words → tier 3 blind recall.
+4. **Silent confidence telemetry** — slow or assisted recall silently downgrades over-optimistic ratings for scheduling.
+5. **Generated warm-ups** — fill-blank, word order and spot-bridge exercises are built from each card's text.
+6. **Honest mastery** — 90%+ needs blind recall / the Chain Boss; it is a badge, never a gate.
+7. **Audio-first** — natural Arabic TTS with word-by-word highlighting.
+8. **Voice recitation grading** — the learner can recite aloud; a blind transcript is graded word by word (§6).
 
 ---
 
@@ -32,248 +42,205 @@
 
 | Area | Choice |
 |---|---|
-| Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, `motion` (animations), `lucide-react` (icons) |
+| Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, `motion`, `lucide-react` |
 | Backend | Express 4 (`server.ts`), run with `tsx` in dev (`npm run dev`) and production (`npm start` = `tsx server.ts --production`) |
-| TTS | `msedge-tts` (Microsoft Edge neural voices, free) + optional `@google/genai` (Gemini TTS) |
-| Persistence | Browser `localStorage` only (key `hadithduo_v4_state`). No database, no auth, no sync. |
-| Content | Hand-authored TypeScript data files in `src/data/` (no CMS, no runtime AI generation of content) |
-| Tests | Node built-in test runner via `tsx`: `npm test` runs every `*.test.ts` under `src/` and `server/` — 92 tests, all passing (`lessonEngine.test.ts` 28, `dates.test.ts` 14, `recitationScoring.test.ts` 37, `server/recitation.test.ts` 13), none touching the network. No UI/E2E tests (but components carry many `data-testid` attributes). |
-| CI | GitHub Actions (`.github/workflows/ci.yml`) on every push and on PRs to `main`: `npm ci`, `npm run lint` (`tsc --noEmit`), `npm test`, `npm run build`, then a smoke test of the production server (`/api/health` 200, `/` serves the HTML) without any API key. |
+| TTS | `msedge-tts` (Microsoft Edge neural voices, free) + optional Gemini TTS (`@google/genai`) |
+| Recitation | Blind transcription via Gemini (`gemini-transcribe-1`, `server/recitation.ts`) + deterministic scoring in TypeScript |
+| Content | One JSON file per hadith in `src/content/hadiths/`, an explicit-import registry, a validator and an exercise generator (§3) |
+| Persistence | Browser `localStorage` only (key `hadithduo_v5_state`, migrated from `hadithduo_v4_state`). No database, no auth, no sync. |
+| Tests | Node test runner via `tsx`: `npm test` runs every `*.test.ts` under `src/` and `server/` — **155 tests**, none touching the network (`lessonEngine` 28, `dates` 14, `recitationScoring` 39, `server/recitation` 15, `content` 18, `exerciseGenerator` 16, `progress` 17, `path` 8). No UI/E2E tests. |
+| CI | GitHub Actions on every push and PR to `main`: `npm ci`, `lint` (`tsc --noEmit`), `test`, `build`, a check that no draft hadith is in the production bundle, and a smoke test of the production server without any API key. |
 | Tooling | npm only (`package-lock.json`), Node ≥ 22 (`.nvmrc` = 22). |
-| Size | ~15k lines of TS/TSX. Largest: `LessonPlayer.tsx` (2.1k), `FlashcardSessionPlayer.tsx` (1.9k). |
-
-### Run
-- `npm install`, then `npm run dev` → Express + Vite middleware on `http://localhost:3000`.
-- `npm run build` → `dist/`; `npm start` serves `dist/` statically plus the API from the same Express server (port `PORT`, default 3000).
-- `GEMINI_API_KEY` is **optional**; the default neural voice works without any key.
 
 ### Directory map
 ```
-server.ts                      Express server: TTS + word-timestamp API, serves the SPA
-src/App.tsx                    Root state machine (views, active players, progress persistence)
+server.ts                      Express server: TTS, word timestamps, recitation route, serves the SPA
+server/recitation.ts           POST /api/recitation/assess (blind transcription + scoring)
+scripts/eval-recitation.ts     Opt-in live evaluation of recitation grading
+src/App.tsx                    Root state machine (views, players, progress load/save, unlock rules)
+src/content/
+  hadiths/nawawi-<n>.json      One file per hadith (nawawi-1 draft, nawawi-2 reviewed, nawawi-16 draft)
+  types.ts                     JSON schema + resolved card / Chain Boss link types
+  registry.ts                  listHadiths / getHadith / getCard / getHadithForCard / getHadithCards / getChainBossLinks
+  validate.ts                  Content validator (run on every file by npm test)
+  exerciseGenerator.ts         Deterministic warm-ups and Chain Boss links from card text
+  distractorWords.json         Fixed distractor list (203 vocalized words + 30 neutral phrases)
+  clientContent.ts             Draft visibility for the browser (import.meta.env.DEV)
 src/data/
-  hadithJibril.ts              Canonical hadith text + 7 stages with 33 exercises
-  hadithFlashcards.ts          9 flashcards (each with 4 warm-up exercises) + 7 Chain Boss links
-  nawawiForty.ts               Metadata for all 40 Nawawi hadiths (title, narrator, volume, isAvailableNow)
-  welcomeHadith.ts             Splash-screen hadith ("مَنْ يُرِدِ اللَّهُ بِهِ خَيْرًا يُفَقِّهْهُ فِي الدِّينِ")
+  hadithJibril.ts              Jibril's 7 stages / 33 exercises (stage lessons & typing tiers only)
+  hadithFlashcards.ts          Thin adapter over the registry for Jibril (legacy imports)
+  nawawiForty.ts               Metadata of all 42 Nawawi hadiths (title, narrator, volume)
 src/logic/                     Pure, testable engines (no React)
-  lessonEngine.ts              UserProgress model, lesson sessions, answer evaluation, progress reducers
-  flashcardEngine.ts           Spaced-repetition scheduler, daily queue, card tiers, confidence telemetry
-  mnemonicEngine.ts            4-tier fading-cue typing recall, Arabic normalization, cold recall
-  manuscriptMap.ts             Aggregated mastery metrics, Chain Boss eligibility, path nodes, reinforcement drill
-  dates.ts                     Local calendar dates (`getLocalDateIso`, calendar-day differences)
-  wordTimestamps.ts            Word timing alignment for audio highlighting
-  speechPrompt.ts              Voice / voice-source options
-  viewRouting.ts               Hash routing helpers
-  progressGauge.ts, pixelHeroScene.ts, ambienceControl.ts, hoverClassifier.ts   UI helpers
-src/components/                Screens and players (see §4)
-src/utils/                     voicePlayer (TTS client + caching), sound (SFX), fajrAmbience (Web Audio soundscape), fullscreen, hover sounds
+  lessonEngine.ts              UserProgress v5 types, lesson sessions, progress reducers, streak, schedule day
+  flashcardEngine.ts           Scheduler, multi-hadith daily queue, card tiers, trail steps
+  hadithProgress.ts            Unlock / learned / mastered-badge rules (pure)
+  progressStorage.ts           v5 load/save, v4 → v5 migration, sanitizing
+  manuscriptMap.ts             Per-hadith mastery metrics, Chain Boss eligibility, path model, session summary
+  recitationScoring.ts         Word alignment, scores, grades, weak points
+  arabicText.ts                Shared Arabic normalization (client + server)
+  mnemonicEngine.ts, dates.ts, wordTimestamps.ts, viewRouting.ts, ...
+src/components/                Screens and players (§4)
+src/hooks/useRecitationRecorder.ts   Microphone recording (web backend, swappable)
 ```
 
 ---
 
 ## 3. Content model
 
-### 3.1 Canonical text & integrity guarantee
-`CANONICAL_HADITH_TEXT` (`src/data/hadithJibril.ts`) is the single source of truth, fully vocalized (with tashkeel).
-The text is segmented **three independent ways**, and tests verify that each segmentation re-joined equals the canonical text exactly (no word lost or altered):
-- `verifyCanonicalHadithIntegrity()` — stages
-- `verifyFlashcardDeckCanonicalIntegrity()` — flashcards
-- `verifyChainBossCanonicalIntegrity()` — chain links
+### 3.1 One JSON file per hadith (`src/content/hadiths/<id>.json`)
+```jsonc
+{
+  "id": "nawawi-1", "order": 1, "volume": 1,           // volume 1..4 (4 = #31–#42)
+  "title": "...", "narrator": "...", "source": "...",  // source = takhrij line
+  "text": "...",                                       // full vocalized text: single source of truth
+  "reviewStatus": "draft" | "reviewed", "reviewedAt": null | "YYYY-MM-DD",
+  "cards": [{
+    "id": "nawawi-1-c1", "text": "...",                // exact consecutive slice of "text"
+    "topicCue": "...", "meaning": "...", "anchorWordCount": 2,   // optional, default 2
+    "comprehension": { "question": "...", "correct": "...", "distractors": ["...", "...", "..."] },
+    "overrides": {}                                    // optional hand-written warm-ups (win over generated)
+  }],
+  "chainBossOverride": null                           // optional custom links
+}
+```
+- **Drafts never ship:** in `vite build`, the `strip-draft-hadiths` plugin (`src/content/stripDrafts.ts`) replaces every non-reviewed file by `null`, so draft text is not in the production bundle (checked in CI by `scripts/check-bundle-drafts.ts`).
+- **Registry** (`registry.ts`) imports every file explicitly (works in Vite, the `tsx` server and tests); a test fails if a file is missing from it. Callers decide draft visibility: the client passes `import.meta.env.DEV`, the server `NODE_ENV !== 'production'`.
+- **Validator** (`validate.ts`, run by `npm test`): card texts joined equal `text` exactly (whitespace-normalized only), unique ids, card ids prefixed by the hadith id (Jibril's legacy `jibril-c*` ids are the documented exception), `order` ↔ `volume` ↔ file name, review fields, 3 distinct distractors, Chain Boss override covering every card once. Messages name file and field.
 
-### 3.2 Stages (`HADITH_STAGES`, 7)
-| # | Title | Subtitle | XP reward |
-|---|---|---|---|
-| 1 | مقدم السائل الغريب | الراوي ووصف الرجل وهيئة جلوسه | 25 |
-| 2 | أركان الإسلام | السؤال الأول وتعجّب الصحابة | 30 |
-| 3 | أركان الإيمان | الستة التي يقوم عليها الاعتقاد | 25 |
-| 4 | حقيقة الإحسان | أعلى مراتب الدين ومراقبة الله | 20 |
-| 5 | الساعة وأماراتها | علم الساعة وعلامات قربها | 30 |
-| 6 | ختام الحديث ومعلم الأمة | انصراف السائل وبيان حقيقته | 25 |
-| 7 | التسميع الشامل للحديث | مراجعة جامعة (master review, `isMasterReview: true`) | 50 |
+### 3.2 Generated warm-ups (`exerciseGenerator.ts`)
+Deterministic (seeded by card id) and stable (each card depends only on its own hadith and the fixed list):
+- **Fill blank:** a long meaningful word; never honorifics (صلى الله عليه وسلم، رضي الله عنه، عليه السلام) or particles; 3 distractors of similar length, from the same hadith first, then the fixed list.
+- **Word order:** 4–6 groups cut at punctuation first, honorifics kept whole; cards under 4 words get none; plus a 2-option step-down cloze.
+- **Spot bridge:** answer = the next card's opening (3–4 words); none on the last card or in single-card hadiths.
+- **Chain Boss links:** one per card, merging cards under 6 words; fewer than 3 links → no Chain Boss.
+The flashcard trail skips steps a card does not have and shows only its own steps.
 
-**Exercises:** 33 total — 10 `comprehension`, 8 `fill_blank`, 8 `word_order`, 6 `match_pairs`, 1 `complete_reply`.
-Every exercise has: `instruction`, `hint`, `explanation`, and a `cognitivePhase` ∈ `encoding` (الفهم العام) → `recall` (التذكّر في السياق) → `reconstruction` (تركيب المقاطع) → `synthesis` (التثبيت والربط). `word_order` exercises also carry a `stepDownCloze` (2-option fallback).
+### 3.3 Current content
+| # | Title | Status | Cards | Chain Boss | Notes |
+|---|---|---|---|---|---|
+| 1 | إنما الأعمال بالنيات | draft | 4 | 4 links (generated) | text from sunnah.com, words cross-checked with Arabic Wikisource |
+| 2 | حديث جبريل عليه السلام | reviewed | 9 (`jibril-c1…c9`) | 7 links (override) | all warm-ups hand-written (`overrides`); identical to the pre-JSON app (snapshot test) |
+| 16 | لا تغضب | draft | 2 | none | text from sunnah.com, words cross-checked with Arabic Wikisource |
 
-### 3.3 Flashcards (`HADITH_JIBRIL_FLASHCARDS`, 9)
-Cards `jibril-c1` … `jibril-c9`, each with a `topicCue` (e.g. "راوي الحديث ومطلع المجلس", "السؤال عن الإسلام وأركانه الخمسة", "انصراف السائل وبيان أنه جبريل"), the card text, `anchorWordCount: 2`, and **4 warm-up exercises**: comprehension, fill-blank, word-order (with step-down cloze), and **spot-bridge** (identify the clause that links to the next one).
-Each card has `hadithId: 'nawawi-2'` — the data model anticipates multiple hadiths.
+Jibril also keeps its **7 stages / 33 exercises** in `src/data/hadithJibril.ts` for the stage lessons and typing tiers.
 
-### 3.4 Chain Boss links (`CHAIN_BOSS_LINKS`, 7)
-7 ordered passages (card 1–3 merged into link 1, then one card per link) with a title and an `anchorOpening` (first words shown as a cue).
-
-### 3.5 Nawawi library (`nawawiForty.ts`)
-40 entries (id, order, title, narrator, `isAvailableNow`), grouped into 4 thematic volumes of 10. Only #2 is `isAvailableNow: true`. **No text or exercises exist for the other 39.**
-
-### 3.6 Content gaps worth noting
-- No translation (e.g. English/French), no word-by-word glossary, no sharh/explanation beyond per-exercise `explanation` strings.
-- No source/grading metadata (takhrij) beyond the welcome hadith.
-- All content is hand-written in TS; adding a hadith today means writing ~1.5k lines of data by hand.
+### 3.4 How to add a hadith
+1. Create `src/content/hadiths/nawawi-<n>.json` with the exact vocalized text (never written from memory), `reviewStatus: "draft"`.
+2. Split it into cards at clause boundaries; write topic cues, meanings and comprehension questions.
+3. Import it in `src/content/registry.ts`.
+4. Run `npm test` (validator + generator checks). The title/narrator must match `src/data/nawawiForty.ts`.
+5. The owner reviews, then sets `reviewStatus: "reviewed"` and `reviewedAt`.
 
 ---
 
-## 4. Screens & user flows (what the user actually sees)
+## 4. Screens & user flows
 
-Routing is a hand-rolled state machine in `App.tsx`. Base views are hash-routed: `#/` (hero), `#/stages`, `#/settings`, `#/reader`. Full-screen "players" overlay the base views. `?autostart=1` skips the splash and opens today's session directly.
+Routing is a state machine in `App.tsx`. Hash views: `#/` (hero), `#/stages`, `#/settings`, `#/reader`, `#/reader/<id>` (`#/reader` alone opens Jibril). Players overlay the views. `?autostart=1` opens today's session directly.
 
-1. **Intro splash** (`IntroHadithSplash`) — animated welcome hadith with dust-particle canvas; shown on every load.
-2. **Hero / start screen** (`FullScreenHeroMenu` + `PixelIlmHeroScene`) — calligraphic title, pixel-art night scene (lantern, twinkling stars, dust motes), "start" CTA (label changes if the user has already started). First click attempts desktop fullscreen.
-3. **Journey map / path** (`MemorizationPath`, `#/stages`) — main hub:
-   - **Winding path** of 7 hadith nodes (Nawawi #2, 1, 3, 4, 5, 6, 7). Only Hadith Jibril is active; the next node shows "next_unlocked" once mastery ≥ 90%, the rest are locked. Node glow/color reflects mastery (slate → cream → amber → gold).
-   - **Focus card** for the active hadith with 3 metrics: **accuracy**, **retention**, **mastery** (%).
-   - **Daily queue summary** (due reviews + new cards) and the main CTA **"ابدأ جلسة اليوم"** (start today's session) or "مراجعة التثبيت اليومية" after mastery.
-   - **Chain Boss** button (locked with per-passage readiness status until unlocked).
-   - **Typing challenge** button (only if enabled in settings) → opens the recommended stage at the recommended mnemonic tier.
-   - **Nawawi library drawer** (`NawawiLibraryDrawer`) — browse all 40 hadiths by volume (locked except #2).
-4. **Daily flashcard session** (`FlashcardSessionPlayer`) — the **primary learning loop**:
-   - **New card (tier 1)** goes through a 6-step trail: **Listen** (الاستماع) → **Meaning** MCQ (المعنى) → **Fill blank** (الفراغ) → **Word order** (الترتيب) → **Spot-bridge** (الربط) → **Recitation / reveal** (التسميع).
-   - **Tier 2 review** — "anchor" mode: only the first words are shown; recite the rest (optionally an oral bridge plays the opening).
-   - **Tier 3 review** — "blind" mode: only the topic cue; recite entirely from memory.
-   - After revealing, the user self-rates **Again / Hard / Good / Easy** (keys 1–4, Arabic digits too). "Again" re-inserts the card 3 positions later at a lower tier. Telemetry (time, hints, mistakes) may silently downgrade the rating.
-   - Session summary with XP earned. Keyboard shortcuts: 1–4, Enter, Space.
-5. **Lesson player** (`LessonPlayer`) — stage-based lessons, two modes:
-   - **Quiz lesson** (legacy stage flow): optional **preview** (listen to the passage with word-by-word highlighting), then the stage's exercises with **5 hearts**, **combo** bonus, retry-on-miss, hints after 1 miss, step-down after 2 misses; then a summary (accuracy, XP, "90% gate" messaging, reinforcement CTA).
-   - **Mnemonic tier run** (`MnemonicRecallExercise`): tier 1 starts with a meaning phase, then typing recall of the passage with fading cues; optional **cold recall** of a previous passage; per-tier summary (accuracy, mastery awarded, cold-recall accuracy) and buttons to launch the next tier / next stage.
-   - **Reinforcement drill**: auto-built 4-exercise lesson targeting scheduled reviews and the weakest stage.
-6. **Chain Boss** (`ChainBossPlayer`) — recite all 7 links in sequence. For each link: see the anchor opening → recite mentally/aloud → reveal → rate **Forgot / Hard / Fluent**. "Forgot" hides and repeats the link. Ends with a celebration screen.
-7. **Full hadith reader** (`FullHadithView`, `#/reader`) — whole hadith with TTS playback and **word-by-word illumination** (unread / active / read), tashkeel toggle, CTA to practice.
-8. **Settings** (`SettingsView`, `#/settings`) — sound on/off, auto-read voice, Fajr ambience, tashkeel on/off, typing challenge on/off, voice choice (3 voices) and voice source (neural / Gemini), **"simulate next day"** (dev/testing aid for spaced repetition, shows current simulated day), **reset progress** (keeps preferences).
-9. **Top bar** (`TopBar`) — logo, navigation, compact mastery badge (e.g. "٤٥٪ • ٣/٩").
-
-### Ambient / feel
-- **Fajr ambience**: procedurally generated dawn soundscape (Web Audio: soft air + distant bird chirps), auto-ducked while the voice speaks.
-- SFX for correct / wrong / tap / complete; hover sounds on all buttons (shimmer on "start" buttons).
-- Dark manuscript/night aesthetic (navy `#14172b`, cream `#faeccb`, gold `#f2b857`), cloud backdrop, Arabic calligraphic fonts.
+1. **Intro splash** and **hero** screen (pixel-art scene, start CTA).
+2. **Path** (`MemorizationPath`, `#/stages`):
+   - **Winding path of all 42 hadiths** in Nawawi order (#1 → #42), grouped under the 4 volume headings. Node states: locked, learning (current), learned, learned + mastered badge (gold crown), "coming soon" (no content in this build).
+   - **Focus card** for the selected hadith (tap a learning/learned node; default the current one): its accuracy / retention / mastery, what it still needs to unlock the next hadith, its **Chain Boss** button when it has one, «اقرأ الحديث كاملًا», and — only when Jibril is selected — the typing challenge.
+   - One **daily session CTA** «ابدأ جلسة اليوم» (the session spans all hadiths).
+   - **Library drawer**: 42 entries by volume with their state.
+3. **Daily flashcard session** (`FlashcardSessionPlayer`) — the main loop:
+   - Due reviews from every learning/learned hadith first (most overdue first), then new cards of the current hadith.
+   - New card trail: Listen → Meaning → Fill blank → Word order → Spot bridge → Recitation (steps a card lacks are skipped). Tier 2: anchor words; tier 3: topic only.
+   - Review cards show their hadith title. Self-rating Again/Hard/Good/Easy (keys 1–4), capped by a voice-recitation grade when one was recorded.
+   - The summary says what the current hadith still needs (Chain Boss, or the number of tier-2 reviews left).
+4. **Chain Boss** (`ChainBossPlayer`) for the selected hadith: recite each link from its opening, reveal, rate Forgot / Hard / Fluent; optional voice recitation per link.
+5. **Lesson player** (Jibril only): stage quizzes, typing tiers with fading cues, reinforcement drill.
+6. **Reader** (`FullHadithView`, `#/reader/<id>`): full text with TTS and word highlighting; Jibril by stages, other hadiths by cards.
+7. **Settings**: sound, auto-read, Fajr ambience, tashkeel, typing challenge, voice and voice source, **«عدد المقاطع الجديدة يوميًا»** (3 / 5 / 8), reset progress, and — **dev builds only** — "simulate next day".
+8. **Top bar**: navigation and the overall count «N/٤٢ محفوظ · M برُتبة الإتقان».
 
 ---
 
 ## 5. Learning engines — exact rules
 
-### 5.1 Lesson sessions (`lessonEngine.ts`)
-- Stages unlock sequentially (stage N requires stage N-1 completed).
-- Session: queue = stage exercises + up to 2 **scheduled review** exercises from earlier stages.
-- Correct: +10 XP, +5 bonus when combo ≥ 3. Wrong: combo reset, −1 heart (floor 0 — **hearts never block the user**), exercise re-queued at the end.
-- Adaptive view per exercise: miss 1 → hint shown; miss ≥ 2 → step-down (2-choice for MCQ/match, guided cloze for word order) and the exercise is **deferred** → scheduled to reappear in the next stage.
-- Word order gives partial-credit feedback (locked vs misplaced slots).
-- Answer comparison ignores tashkeel and extra whitespace.
-- Accuracy = unique correct / (unique correct + mistakes).
-- Stage completion grants `earnedXp + stage.xpReward` and sets tier-1 passage mastery to `25 × accuracy`.
+### 5.1 Spaced repetition (`flashcardEngine.ts`)
+- **Today** = the learner's local calendar day (`isoDateToDayNumber(getLocalDateIso())`) + a **dev-only** day offset. `dueDay` / `lastRatedDay` are day numbers (days since 1970-01-01).
+- **Daily queue** (`buildDailyFlashcardQueue`): due cards of every `learning` and `learned` hadith, most overdue first; then unseen cards of the **current hadith** in card order, up to `dailyNewCards` (3, 5 or 8, shared across hadiths). Extra practice (3 earliest-due cards) when nothing is left.
+- Card tiers 1 → 3 (good/easy promote, again demotes). Intervals: Again → today · Hard → 1 day or ×1.25 · Good → 1 → 3 → ×2.3 (min 7) · Easy → 3 → 6 → ×2.8 (min 10).
+- **Silent confidence:** hesitant (> 14 s, a hint or a mistake) downgrades Good/Easy to Hard for scheduling.
+- `tier2PlusPassed`: set once a card shown at tier 2+ is rated good/easy by the learner (used by the unlock rule).
 
-### 5.2 Spaced repetition (`flashcardEngine.ts`)
-- **Daily new-card limit: 3.** Daily queue = all due cards (`dueDay ≤ currentDay`) + up to 3 unseen cards. If nothing is due, "extra practice" offers the 3 earliest-due practiced cards.
-- Days are a **simulated integer counter** (`currentDay`), advanced via Settings — not wall-clock based (the streak, however, uses the learner's real **local** calendar date, see §7).
-- Card tiers 1 → 3 (good/easy promote one tier; again demotes one tier).
-- Intervals: Again → same day, stability 0.4, ease −0.2 · Hard → 1 day or ×1.25 · Good → 1 → 3 → ×2.3 (min 7) · Easy → 3 → 6 → ×2.8 (min 10). Ease factor bounded 1.3–2.8.
-- **Silent confidence:** confident < 5 s with no hints/mistakes (+0.5 stability bonus); hesitant > 14 s or any hint/mistake → a Good/Easy rating is downgraded to Hard.
-- XP per rating: again 2, hard 8, good 12, easy 18.
-- Card mastery contribution: tier 1 → 32%; tier 2 → 68–78%; tier 3 → 85% (or 92–100% when stability/interval ≥ 3 days).
+### 5.2 Unlock and mastery rules (`hadithProgress.ts`)
+- **Current hadith:** the first in path order whose status is `learning`. New cards come only from it.
+- **Learned:** every card introduced, **and** the Chain Boss passed (hadiths with one), **or** every card recalled once at tier 2+ with good/easy (hadiths without one). The next locked hadith then becomes `learning` (`unlockedAt` set).
+- **Mastered badge:** a learned hadith reaching **90%** mastery gets `masteredAt`. Never a gate (`MASTERY_BADGE_THRESHOLD`).
+- Mastery / retention / accuracy are **per hadith**: Jibril = max(flashcards, stage lessons); others = flashcards only. With a Chain Boss, flashcard mastery stays < 90% until it is passed.
+- **Chain Boss unlock:** every link ≥ 70% mastery. **Pass:** score ≥ 70.
 
-### 5.3 Mnemonic typing tiers (`mnemonicEngine.ts`)
-| Tier | Cues | Max mastery |
-|---|---|---|
-| 1 | ~35% of words (longest first) blanked with first-letter stub | 25% |
-| 2 | ~all words as first-letter stubs | 55% |
-| 3 | blanks everywhere; first letter only at clause starts (clauses split on punctuation or every 6 words) | 75% |
-| 4 | fully blank, no cues | 100% |
+### 5.3 Jibril-only extras (`lessonEngine.ts`, `mnemonicEngine.ts`)
+Stage quizzes (hearts, combo, adaptive step-down, deferred reviews), 4 typing tiers with an honesty cap (tier 4 clean pass → 90–100%), cold recall, reinforcement drill — unchanged.
 
-- Typing is forgiving: strips tashkeel, tatweel, punctuation; normalizes alef/hamza variants; per-letter hint button reveals letters.
-- Accuracy = 100 − hint penalty − mistake penalty (floor 15%).
-- **Tier 4 "honesty cap":** clean pass (accuracy ≥ 88% and ≤ 2 hints) → 90–100% mastery; otherwise capped at 85%.
-- **Cold recall:** tiers include a blank-recall of a fixed snippet from an earlier stage (mapping hard-coded per stage order).
-- Tier XP: 20 / 35 / 50 / 80 (clean) or 40.
-- Passage color: slate (0) → cream (≤ 30%) → amber → gold (≥ 90% + clean tier 4).
-
-### 5.4 Aggregated mastery (`manuscriptMap.ts`)
-- Overall **mastery = max(flashcard-deck mastery, stage/tier mastery)**; **retention** and **accuracy** computed similarly with penalties for overdue cards and pending scheduled reviews.
-- Without the Chain Boss, flashcard-deck mastery is capped at 88%; stage mastery is capped at 89% unless all passages cleared tier 4 cleanly.
-- **Chain Boss unlock:** all 7 passages ≥ 70% mastery (per passage = max of its cards' average and its stage mastery).
-- **Chain Boss pass:** score ≥ 70 (score = average of fluent 100 / hard 78 / forgot-then-recovered 70, floor 75 → effectively always passes once completed). Passing pushes overall mastery to ≥ 92% and grants +60 XP (+20 otherwise).
-- **Next hadith unlock threshold: 90% mastery** (`MASTERY_UNLOCK_THRESHOLD`) — currently only changes the path node visual; there is no next hadith to open.
-- Recommendation engine picks the first unstarted passage, else the lowest-tier passage without clean tier 4.
-
-### 5.5 Gamification summary
-XP (many sources), daily **streak** (consecutive local calendar days, one shared rule `computeNextStreak`), hearts (cosmetic, non-blocking), combo, mastery %, colored scroll passages, boss fight, path nodes. **Not present:** leagues/leaderboards, achievements/badges, daily goal selection, gems/shop, streak freeze, notifications/reminders, social features.
+### 5.4 Gamification
+XP, daily **streak** (consecutive local calendar days, `computeNextStreak`), hearts (cosmetic), mastery %, path node states, the mastered badge, Chain Boss. **Not present:** leagues, achievements, daily goals, streak freeze, reminders, social features.
 
 ---
 
-## 6. Audio system
+## 6. Audio & recitation
 
-### Server API (`server.ts`)
-- `GET /api/health` — readiness flags.
-- `POST /api/tts` `{ text ≤ 2500 chars, voiceName, styleMode: 'hadith'|'prompt'|'word', voiceSource: 'neural'|'gemini' }` → MP3 (neural) or WAV (Gemini).
-- `POST /api/tts/timestamps` → `{ words: [{word, startSec, endSec}], source, cached }`.
-- **Neural (default, free, unlimited):** Edge voices `ar-SA-HamedNeural` (Charon), `ar-AE-HamdanNeural` (Fenrir), `ar-JO-TaimNeural` (Puck), with fallback to Hamed. Word timings come from native WordBoundary metadata.
-- **Gemini (optional):** Gemini TTS model with style prompts per mode; serialized queue (400 ms spacing) + retries on 500/503; timestamps obtained by asking a Gemini transcription model to align audio to the reference words. 429 → user-facing suggestion to switch to the free voice.
-- Caching: in-memory LRU-ish (250 entries) + disk cache `.cache/tts/<sha256>.{mp3,wav,json}`; HTTP `Cache-Control: max-age=86400`.
+### TTS (`server.ts`)
+- `POST /api/tts` → MP3 (free neural Edge voices, default) or WAV (Gemini, needs `GEMINI_API_KEY`). `POST /api/tts/timestamps` → word timings for highlighting. In-memory + disk cache (`.cache/tts`).
 
-### Client (`src/utils/voicePlayer.ts`)
-Fetches audio + timestamps, caches small clips (≤ 450 KB) in localStorage, exposes playback state for word highlighting, and handles stop/ducking.
-
-### Notable limitation
-Audio is **synthetic TTS**, not a human reciter; no recording of the user's own voice, no speech recognition / pronunciation checking. "Recite" steps rely on honest self-rating.
+### Voice recitation grading (`server/recitation.ts`, `src/logic/recitationScoring.ts`)
+- Shown as «سمّع بصوتك» whenever the passage is hidden: new-card recitation step, tier 2, tier 3, each Chain Boss link. Hidden when `/api/health` reports `recitationAvailable: false` (no API key); every failure falls back to reveal + self-rating.
+- `POST /api/recitation/assess?targetType=card|chainLink&targetId=<cardId>|<hadithId>:<linkOrder>&mode=full|after_anchor` with a raw audio body (client converts to 16 kHz WAV; ≤ 120 s, ≤ 8 MB, 20 requests/min/IP). The server resolves the reference text from the registry (drafts in dev only).
+- **Blind transcription:** the model never receives the reference text; default model `gemini-transcribe-1` (override `GEMINI_TRANSCRIBE_MODEL`), chosen by live evaluation because it keeps the learner's word order.
+- **Deterministic scoring:** word alignment with affine gaps (correct / minor / self-corrected / substituted / missing / order / optional honorific), score 0–100, grades ممتاز / جيد جدًا / جيد / متوسط / ضعيف, up to 3 weak points; `no_speech` and `wrong_passage` special results. Words only (no tashkeel/tajwid). The grade caps the self-rating.
+- Privacy: recordings are processed in memory and never stored; transcripts are never logged.
+- Free-tier Gemini allows 3 transcriptions per minute.
 
 ---
 
-## 7. State & persistence
+## 7. State & persistence (progress v5)
 
-`UserProgress` (`src/logic/lessonEngine.ts`) — single object saved to `localStorage['hadithduo_v4_state']` on every change, validated/sanitized on load:
+Saved to `localStorage['hadithduo_v5_state']`. Load order: v5 → else migrate `hadithduo_v4_state` (left in storage as a safety copy) → else fresh. Every field is sanitized; bad data never crashes the app.
 
 ```ts
-completedStageIds, xp, streakDays, lastPracticedDate,
-bestAccuracyByStage, passageProgressByStage (per-stage tier mastery/accuracy, tier4CleanPassed, coldRecallAccuracy),
-scheduledReviews (deferred exercise ids → target stage),
-currentDay, newCardsIntroducedDay, newCardsIntroducedCount,
-flashcardStates (per card: tier, stability, interval, dueDay, reps, lapses, ease, last rating/confidence),
-chainBossPassed, chainBossBestScore,
+version: 5,
+flashcardStates: Record<cardId, { tier, stabilityDays, intervalDays, dueDay, reps, lapses, lastRatedDay, easeFactor,
+                                  lastRating?, lastConfidence?, lastRecitationScore?, lastRecitationGrade?, weakWordIndices?, tier2PlusPassed? }>,
+hadithStates: Record<hadithId, { status: 'locked'|'learning'|'learned', unlockedAt, learnedAt,
+                                 chainBossPassed, chainBossBestScore, masteredAt }>,
+newCardsIntroducedDay, newCardsIntroducedCount, dailyNewCards: 3|5|8, dayOffset (dev only),
+xp, streakDays, lastPracticedDate,
+completedStageIds, bestAccuracyByStage, passageProgressByStage, scheduledReviews,   // Jibril stage lessons
 preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voiceSource, fajrAmbienceEnabled, tashkeelEnabled
 ```
-
-Dates: `lastPracticedDate` and "today" are the device's **local** calendar date (`getLocalDateIso()` in `src/logic/dates.ts`; previously the UTC date, which counted a learner in UTC+3 practising at 1 a.m. on the previous day). The streak rule (`computeNextStreak` in `lessonEngine.ts`) compares calendar days, so time zones and daylight saving cannot shift it.
-
-Implications: progress is per-browser, lost on clearing storage, not shareable across devices, no analytics, and the whole model is implicitly single-hadith (flashcard ids, stage ids, chain boss flags are global, not keyed by hadith).
+- **v4 → v5:** Jibril keeps every card state, its stage / tier / passage progress, its Chain Boss result, XP, streak and preferences; simulated days become real dates (`dueDay → today + (dueDay − currentDay)`). Jibril starts `learning`; the unlock rules mark it `learned` if complete, which unlocks the next hadith (#1 in a dev build).
+- Dates are the device's **local** calendar date (`getLocalDateIso()`); streak and schedule compare calendar days.
+- Progress is per-browser, lost on clearing storage, not synced.
 
 ---
 
 ## 8. What is implemented vs. not
 
 ### ✅ Implemented and working
-- Full learning experience for **Hadith Jibril**: 7 stages / 33 exercises, 9 flashcards / 36 warm-ups, 4-tier typing recall, cold recall, Chain Boss.
-- Spaced repetition with daily queue, card tiers, confidence telemetry.
-- Adaptive difficulty, scheduled interleaved reviews, reinforcement drill.
-- Mastery / retention / accuracy metrics, recommendations, unlock rules.
-- Natural Arabic TTS (free) + optional Gemini TTS, word-level highlighting, caching.
-- Full hadith reader, settings, tashkeel toggle, ambience & SFX, polished themed UI, keyboard shortcuts.
-- Unit tests (92 passing: data integrity, engines, dates/streak, recitation scoring and route) and CI on every push.
+- Multi-hadith engine: JSON content, registry, validator, generated warm-ups, per-hadith progress, unlock rules, one daily session across hadiths, real-date scheduling.
+- Hadith Jibril fully learnable (plus stage lessons, typing tiers, Chain Boss); #1 and #16 as dev-only drafts.
+- 42-node path by volume, focus card per hadith, library, reader per hadith, overall top-bar count.
+- Natural Arabic TTS, word highlighting, voice recitation grading with weak points.
+- 155 unit tests and CI on every push (CI also checks that no draft hadith is in the production bundle).
 
-### ⚠️ Partially implemented / placeholders
-- **Multi-hadith:** Nawawi 40 library and winding path exist visually; 39 hadiths have metadata only. Engines import Jibril data directly; progress model not keyed by hadith.
-- **Day simulation** instead of real calendar scheduling for spaced repetition.
-- **Hearts** are decorative (never block); Chain Boss score floor makes failing nearly impossible.
-- **Typing challenge** hidden behind a settings toggle.
-- Two parallel progress systems (stage/tier vs flashcards) merged only in `manuscriptMap.ts`.
+### ⚠️ Partially implemented
+- **Content:** 1 reviewed hadith, 2 drafts awaiting review, 39 without content.
+- **Hearts** are decorative; Chain Boss score floor (75) makes failing nearly impossible.
+- Recitation grading checks words, not tashkeel or tajwid; free-tier rate limit; swapped words inside very well-known formulas may be "autocorrected" by the transcriber.
 
 ### ❌ Not implemented
-- User accounts, cloud sync, multi-device, backend database.
-- Content pipeline/CMS or tooling to author new hadiths (data is hand-coded TS).
-- Translations / multilingual UI (Arabic only), meaning glossary, sharh.
-- Human recitation audio, speech recognition / recitation verification.
-- Notifications / reminders, daily goals, achievements, leaderboards, social/sharing.
-- PWA / offline support, native mobile apps.
-- Onboarding (level test, goal setting), analytics, accessibility audit.
-- E2E/UI tests; linting/formatting beyond the TypeScript type-check (no ESLint/Prettier).
+- Accounts, cloud sync, backend database; draft-authoring script and review screen (Phase 2); bundled audio and Capacitor apps (Phase 3); reminders and daily goals (Phase 4); translations; human reciter audio; E2E tests; ESLint/Prettier.
 
 ---
 
 ## 9. Open questions for the specification / decision agent
 
-1. **Scaling content:** how to go from 1 to 40+ hadiths — data schema per hadith, authoring tool, AI-assisted generation with human review, or import format (JSON/CMS)?
-2. **Which learning loop is primary?** Flashcards (current main CTA), stage lessons, or typing tiers — unify or keep three modes?
-3. **Progress model refactor:** key everything by `hadithId`; define cross-hadith review queue and unlock rules (90% threshold?).
-4. **Real-time scheduling:** move from simulated days to real dates; notifications.
-5. **Accounts & sync:** stay local-first or add auth + backend (which stack/hosting)?
-6. **Audience & language:** Arabic-only or add translated UI/meanings for non-Arabic speakers?
-7. **Recitation verification:** add speech recognition (e.g. Gemini/Whisper) to grade spoken recitation instead of self-rating?
-8. **Audio quality:** keep TTS or add human reciter recordings?
-9. **Gamification depth:** leagues, achievements, streak freeze, daily goals?
-10. **Platform:** PWA/offline first, or native mobile (React Native/Capacitor)?
-11. **Quality baseline:** README, test script and CI now exist (phase 0); add E2E tests and break up the two 2k-line player components before scaling?
+1. **Content pipeline:** draft script + review screen to produce the remaining 39 hadiths (Phase 2)?
+2. **Source of record for texts:** which printed/digital edition is canonical when sources differ (e.g. #16 takhrij «رواه البخاري» vs «رواه البخاري ومسلم»)?
+3. **Accounts & sync:** stay local-first or add auth + backend?
+4. **Audio:** keep TTS or add human recitation; bundle audio for offline (Phase 3)?
+5. **Recitation:** paid transcription tier, or another provider (Whisper) for the free tier limit?
+6. **Gamification depth:** achievements, streak freeze, daily goals, reminders (Phase 4)?
+7. **Quality:** E2E tests; split the two ~2k-line player components before more features?

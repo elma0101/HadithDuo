@@ -507,3 +507,26 @@ test('ambience is muted while recording and restored afterwards', async () => {
   assert.equal(computeAmbienceTarget({ ...base, isRecording: false }).targetGain, AMBIENCE_NORMAL_GAIN);
   assert.equal(computeAmbienceTarget({ ...base, soundEnabled: false, isRecording: true }).active, false);
 });
+
+test('early stop on a repeated word: the spoken word matches its first occurrence', async () => {
+  const { getCard } = await import('../content/registry');
+  // #1 card 3 «فَمَنْ كَانَتْ هِجْرَتُهُ إلَى اللَّهِ وَرَسُولِهِ فَهِجْرَتُهُ إلَى اللَّهِ وَرَسُولِهِ،» has «إلى» twice.
+  const c3 = getCard('nawawi-1-c3', { includeDrafts: true })!;
+  const result = assessRecitation({ referenceText: c3.text, transcript: 'فمن كانت هجرته إلى' });
+  assert.deepEqual(
+    result.words.map((w) => w.status),
+    ['correct', 'correct', 'correct', 'correct', 'missing', 'missing', 'missing', 'missing', 'missing', 'missing']
+  );
+});
+
+test('stopping inside «رضي الله عنه» never credits that «الله» to a later word (affine gaps)', async () => {
+  const { getCard } = await import('../content/registry');
+  // #1 card 1: «عَنْ أَمِيرِ الْمُؤْمِنِينَ أَبِي حَفْصٍ عُمَرَ بْنِ الْخَطَّابِ رَضِيَ اللهُ عَنْهُ قَالَ: سَمِعْتُ رَسُولَ اللَّهِ …»
+  const c1 = getCard('nawawi-1-c1', { includeDrafts: true })!;
+  const result = assessRecitation({ referenceText: c1.text, transcript: 'عن أمير المؤمنين أبي حفص عمر بن الخطاب رضي الله' });
+  const rasulAllah = result.words.findIndex((w, i) => i > 11 && w.reference.startsWith('اللَّهِ'));
+  assert.equal(result.words[rasulAllah].status, 'missing', '«رسول الله» was not recited');
+  for (const w of result.words.slice(11)) assert.ok(w.status === 'missing' || w.status === 'optional_skipped', w.reference);
+  // 8 of the 13 scored words (honorifics excluded)
+  assert.equal(result.score, Math.round((8 / 13) * 100));
+});

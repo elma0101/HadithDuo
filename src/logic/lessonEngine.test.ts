@@ -91,10 +91,10 @@ import {
   buildLivingScrollPassages,
   buildManuscriptChapters,
   buildReinforcementDrillStage,
-  buildWindingHadithNodes,
+  buildHadithPathNodes,
   computeChainBossEligibility,
   computeHadithMasteryMetrics,
-  formatTopMasterySummary,
+  computeOverallProgress,
   getChapterCtaLabel,
   getStageOpeningExcerpt,
   MASTERY_BADGE_THRESHOLD,
@@ -668,10 +668,11 @@ test('manuscriptMap computes 42-Hadith thematic volumes, honest <90% caps until 
   assert.equal(midMetrics.currentPassageOrder, 4);
   assert.ok(midMetrics.masteryPct < 90);
 
-  const mastery = formatTopMasterySummary(sampleProgress, HADITH_STAGES.length);
-  assert.equal(mastery.masteryPercent, midMetrics.masteryPct);
-  assert.equal(mastery.blindClearedCount, 0);
-  assert.ok(mastery.fullText.includes('٠/٧'));
+  // The top bar now counts hadiths learned / mastered out of 42.
+  const overall = computeOverallProgress(sampleProgress);
+  assert.equal(overall.learnedCount, 0);
+  assert.equal(overall.masteredCount, 0);
+  assert.ok(overall.fullText.includes('٠/٤٢'));
 
   // Hard Honesty Cap: Even if all 7 stages complete Tier 1–3 cleanly, overall mastery stays < 90% until Tier 4 Blind Recall passes!
   let progressWithTiers1To3 = { ...INITIAL_USER_PROGRESS };
@@ -947,12 +948,13 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   // The dev-only offset reaches the same day without waiting
   assert.equal(getScheduleDay(advanceDevDayOffset(p, 1), '2026-12-09'), D1 + 1);
 
-  // Winding path starts with Hadith Jibril active and scales ring/glow honestly
-  const nodesMid = buildWindingHadithNodes(p);
-  assert.equal(nodesMid[0].hadith.order, 2);
-  assert.equal(nodesMid[0].status, 'active');
-  assert.ok(nodesMid[0].masteryPct > 0 && nodesMid[0].masteryPct < 90);
-  assert.equal(nodesMid[1].status, 'locked');
+  // The path (Nawawi order #1 → #42) shows Jibril learning and scales ring/glow honestly
+  const jibrilNode = (progress: typeof p) =>
+    buildHadithPathNodes(applyProgressionRules(progress, { todayIso: '2026-12-12' }))[1];
+  const nodesMid = jibrilNode(p);
+  assert.equal(nodesMid.hadith.order, 2);
+  assert.equal(nodesMid.state, 'learning');
+  assert.ok(nodesMid.masteryPct > 0 && nodesMid.masteryPct < 90);
 
   // Tier 3 across all 9 cards unlocks the Chain Boss (>=70% per passage), while overall Mastery stays < 90 until Chain Boss passes
   let beforeChainBoss = { ...INITIAL_USER_PROGRESS };
@@ -963,9 +965,9 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   const eligibilityReady = computeChainBossEligibility(beforeChainBoss);
   assert.equal(eligibilityReady.unlocked, true);
   assert.equal(eligibilityReady.readyCount, 7);
-  const nodesBeforeBoss = buildWindingHadithNodes(beforeChainBoss);
-  assert.ok(nodesBeforeBoss[0].masteryPct < 90);
-  assert.equal(nodesBeforeBoss[1].status, 'locked');
+  const nodesBeforeBoss = jibrilNode(beforeChainBoss);
+  assert.ok(nodesBeforeBoss.masteryPct < 90);
+  assert.equal(nodesBeforeBoss.state, 'learning');
 
   // Passing the Chain Boss makes Jibril learned (unlocking the next node) and, at >= 90%, earns the gold badge
   const afterChainBoss = applyProgressionRules(
@@ -974,11 +976,12 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   );
   assert.equal(afterChainBoss.hadithStates['nawawi-2'].chainBossPassed, true);
   assert.equal(afterChainBoss.hadithStates['nawawi-2'].status, 'learned');
-  const nodesFull = buildWindingHadithNodes(afterChainBoss);
-  assert.ok(nodesFull[0].masteryPct >= 90);
-  assert.equal(nodesFull[0].colorTier, 'gold');
-  assert.equal(nodesFull[0].status, 'mastered');
-  assert.equal(nodesFull[1].status, 'next_unlocked');
+  const nodesFull = jibrilNode(afterChainBoss);
+  assert.ok(nodesFull.masteryPct >= 90);
+  assert.equal(nodesFull.colorTier, 'gold');
+  assert.equal(nodesFull.state, 'mastered');
+  assert.equal(computeOverallProgress(afterChainBoss).learnedCount, 1);
+  assert.equal(computeOverallProgress(afterChainBoss).masteredCount, 1);
 });
 
 test('hoverClassifier recognizes new title and daily session CTA buttons as hoverStart', () => {

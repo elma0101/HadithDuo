@@ -29,6 +29,7 @@ import {
   getHashForView,
   parseAppViewFromHash,
   parseInitialAppView,
+  parseReaderHadithId,
   type AppView,
 } from './logic/viewRouting';
 import { TopBar } from './components/TopBar';
@@ -114,7 +115,12 @@ export default function App() {
     skipPreview: boolean;
     scheduledExercises: ReturnType<typeof getDueScheduledExercises>;
   } | null>(null);
-  const [activeChainBoss, setActiveChainBoss] = useState(false);
+  /** Hadith whose Chain Boss is being recited (null = none). */
+  const [activeChainBoss, setActiveChainBoss] = useState<string | null>(null);
+  /** Hadith shown by the reader (`#/reader/<id>`; null = Jibril). */
+  const [readerHadithId, setReaderHadithId] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? parseReaderHadithId(window.location.hash) : null
+  );
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -138,11 +144,12 @@ export default function App() {
   useEffect(() => {
     const onHashChange = () => {
       const nextView = parseAppViewFromHash(window.location.hash);
+      setReaderHadithId(parseReaderHadithId(window.location.hash));
       stopVoicePlayback();
       setIsVoiceActive(false);
       setActiveLesson(null);
       setActiveFlashcardSession(null);
-      setActiveChainBoss(false);
+      setActiveChainBoss(null);
       setActiveView(nextView);
     };
     window.addEventListener('hashchange', onHashChange);
@@ -206,16 +213,17 @@ export default function App() {
 
   const activeStage = getActiveStage(progress.completedStageIds);
 
-  const navigateToView = (view: AppView) => {
+  const navigateToView = (view: AppView, readerId: string | null = null) => {
     setHasUserInteracted(true);
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveLesson(null);
     setActiveFlashcardSession(null);
-    setActiveChainBoss(false);
+    setActiveChainBoss(null);
     setActiveView(view);
     if (typeof window !== 'undefined') {
-      const targetHash = getHashForView(view);
+      setReaderHadithId(view === 'reader' ? readerId : null);
+      const targetHash = getHashForView(view, readerId);
       if (window.location.hash !== targetHash) {
         window.location.hash = targetHash;
       }
@@ -228,7 +236,7 @@ export default function App() {
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveLesson(null);
-    setActiveChainBoss(false);
+    setActiveChainBoss(null);
     setActiveView('stages');
     if (typeof window !== 'undefined' && window.location.hash !== '#/stages') {
       window.history.replaceState(null, '', '#/stages');
@@ -253,13 +261,13 @@ export default function App() {
     );
   };
 
-  const handleStartChainBoss = () => {
+  const handleStartChainBoss = (hadithId: string = JIBRIL_HADITH_ID) => {
     setHasUserInteracted(true);
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveLesson(null);
     setActiveFlashcardSession(null);
-    setActiveChainBoss(true);
+    setActiveChainBoss(hadithId);
     setActiveView('stages');
     if (typeof window !== 'undefined' && window.location.hash !== '#/stages') {
       window.history.replaceState(null, '', '#/stages');
@@ -268,7 +276,8 @@ export default function App() {
 
   const handleChainBossComplete = (fluencyPct: number) => {
     const todayIso = getLocalDateIso();
-    updateProgress((prev) => recordChainBossCompletion(prev, fluencyPct, todayIso, JIBRIL_HADITH_ID));
+    const hadithId = activeChainBoss ?? JIBRIL_HADITH_ID;
+    updateProgress((prev) => recordChainBossCompletion(prev, fluencyPct, todayIso, hadithId));
   };
 
   const handleStartStage = (
@@ -393,7 +402,7 @@ export default function App() {
     setIsVoiceActive(false);
     setActiveFlashcardSession(null);
     setActiveLesson(null);
-    setActiveChainBoss(false);
+    setActiveChainBoss(null);
     setProgress((prev) =>
       createFreshProgress(loadOptions(), {
       soundEnabled: prev.soundEnabled,
@@ -420,6 +429,7 @@ export default function App() {
       <>
         <ChainBossPlayer
           progress={progress}
+          hadithId={activeChainBoss}
           onComplete={handleChainBossComplete}
           onVoiceActivityChange={setIsVoiceActive}
           onRecitationRecordingChange={setIsRecitationRecording}
@@ -551,6 +561,7 @@ export default function App() {
             activeStage={activeStage}
             onStartDailySession={handleStartDailySession}
             onStartChainBoss={handleStartChainBoss}
+            onOpenReader={(hadithId) => navigateToView('reader', hadithId)}
             onStartTypingChallenge={(stage, tier) =>
               handleStartStage(stage, tier > 1, tier)
             }
@@ -577,6 +588,7 @@ export default function App() {
             onVoiceActivityChange={setIsVoiceActive}
             onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
             onBackToPath={() => navigateToView('stages')}
+            hadithId={readerHadithId ?? JIBRIL_HADITH_ID}
             onPracticeStage={() => handleStartDailySession(false)}
           />
         )}

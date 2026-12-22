@@ -111,9 +111,18 @@ function buildCases(card: HadithFlashcard): EvalCase[] {
     swapIdx += 1;
   }
   const half = Math.floor(words.length / 2);
-  // A clearly different passage: 4 cards further in the registry (any hadith), never itself.
-  const ownIndex = ALL_CARDS.findIndex((c) => c.id === card.id);
-  const otherCard = ALL_CARDS[(ownIndex + 4) % ALL_CARDS.length] ?? ALL_CARDS.find((c) => c.id !== card.id)!;
+  // A clearly different passage: the card (another hadith first) sharing the fewest words.
+  // Passages can overlap a lot (e.g. #1 and Jibril both open with ʿUmar's isnad).
+  const ownWords = new Set(splitDisplayWords(card.text).map((w) => normalizeArabicForTyping(w)));
+  const overlap = (c: HadithFlashcard) => {
+    const words = splitDisplayWords(c.text).map((w) => normalizeArabicForTyping(w));
+    return words.filter((w) => ownWords.has(w)).length / Math.max(1, words.length);
+  };
+  const otherCards = ALL_CARDS.filter((c) => c.id !== card.id && splitDisplayWords(c.text).length >= 6);
+  const pool = otherCards.some((c) => c.hadithId !== card.hadithId)
+    ? otherCards.filter((c) => c.hadithId !== card.hadithId)
+    : otherCards;
+  const otherCard = [...pool].sort((a, b) => overlap(a) - overlap(b) || a.id.localeCompare(b.id))[0];
 
   const skipped = words.filter((_, i) => i !== skipIdx);
   const swapped = [...words];

@@ -17,7 +17,7 @@ import {
   type ProgressionContext,
 } from './hadithProgress';
 import { getLocalDateIso } from './dates';
-import { NAWAWI_FORTY_HADITHS, NawawiHadithEntry } from '../data/nawawiForty';
+import { NAWAWI_FORTY_HADITHS, NAWAWI_THEMATIC_VOLUMES, NawawiHadithEntry } from '../data/nawawiForty';
 import { formatHadithText, getScheduleDay, isStageUnlocked, UserProgress } from './lessonEngine';
 import {
   buildDailyFlashcardQueue,
@@ -489,61 +489,113 @@ export function computeHadithMasteryMetrics(
   };
 }
 
-export type WindingHadithNodeStatus = 'active' | 'mastered' | 'next_unlocked' | 'locked';
+/** Node states of the learning path (mastered = learned + the «رُتبة الإتقان» badge). */
+export type PathNodeState = 'locked' | 'learning' | 'learned' | 'mastered' | 'coming_soon';
 
-export interface WindingHadithNode {
+export interface PathNode {
   hadith: NawawiHadithEntry;
-  pathIndex: number;
-  status: WindingHadithNodeStatus;
+  state: PathNodeState;
+  /** The current hadith (new cards come from it). */
+  isCurrent: boolean;
+  /** Its content exists in this build (reviewed, or a draft in dev). */
+  isAvailable: boolean;
+  /** Learning or learned: can be selected in the focus card. */
+  isSelectable: boolean;
+  hasChainBoss: boolean;
   masteryPct: number;
   accuracyPct: number;
   retentionPct: number;
   colorTier: ScrollMasteryColor;
   glowIntensity: number;
-  isUnlockThresholdMet: boolean;
 }
 
-const WINDING_PATH_HADITH_ORDERS = [2, 1, 3, 4, 5, 6, 7];
+export interface PathVolume {
+  volume: number;
+  title: string;
+  rangeLabel: string;
+  nodes: PathNode[];
+}
 
-export function buildWindingHadithNodes(progress: UserProgress): WindingHadithNode[] {
-  const mastery = computeHadithMasteryMetrics(progress, HADITH_STAGES);
-  const byOrder = new Map(NAWAWI_FORTY_HADITHS.map((h) => [h.order, h]));
-  const selected = WINDING_PATH_HADITH_ORDERS.map((order) => byOrder.get(order)).filter(
-    (h): h is NawawiHadithEntry => Boolean(h)
-  );
+/** The whole path in Nawawi order (#1 → #42), built from the registry and `hadithStates`. */
+export function buildHadithPathNodes(progress: UserProgress, ctx: SessionContext = {}): PathNode[] {
+  const contentOptions = ctx.contentOptions ?? {};
+  const pathIds = getPathHadithIds(contentOptions);
+  const available = new Set(pathIds);
+  const currentId = getCurrentHadithId(progress, pathIds);
+  const today = getScheduleDay(progress, ctx.todayIso);
 
-  const jibrilState = getHadithState(progress, JIBRIL_HADITH_ID);
-  const isJibrilMastered = Boolean(jibrilState.masteredAt);
-  return selected.map((hadith, idx) => {
-    if (hadith.isAvailableNow) {
-      const colorTier = getPassageScrollColorTier(mastery.masteryPct, isJibrilMastered);
-      return {
-        hadith,
-        pathIndex: idx,
-        status: isJibrilMastered ? 'mastered' : 'active',
-        masteryPct: mastery.masteryPct,
-        accuracyPct: mastery.accuracyPct,
-        retentionPct: mastery.retentionPct,
-        colorTier,
-        glowIntensity: Math.max(0.08, Math.min(1, mastery.masteryPct / 100)),
-        isUnlockThresholdMet: mastery.isMasteryBadgeEarned,
-      };
-    }
-
-    // The next hadith opens when Jibril is learned (mastery is only a badge).
-    const isImmediateNext = idx === 1 && jibrilState.status === 'learned';
-    return {
+  return NAWAWI_FORTY_HADITHS.map((hadith) => {
+    const base = {
       hadith,
-      pathIndex: idx,
-      status: isImmediateNext ? 'next_unlocked' : 'locked',
+      isCurrent: hadith.id === currentId,
       masteryPct: 0,
       accuracyPct: 0,
       retentionPct: 0,
-      colorTier: isImmediateNext ? 'cream' : 'slate',
-      glowIntensity: isImmediateNext ? 0.28 : 0,
-      isUnlockThresholdMet: false,
+      glowIntensity: 0,
+      colorTier: 'slate' as ScrollMasteryColor,
+    };
+    if (!available.has(hadith.id)) {
+      return { ...base, state: 'coming_soon', isAvailable: false, isSelectable: false, hasChainBoss: false };
+    }
+    const status = getHadithState(progress, hadith.id);
+    const state: PathNodeState =
+      status.status === 'learned' ? (status.masteredAt ? 'mastered' : 'learned') : status.status;
+    const hasChainBoss = getChainBossLinks(hadith.id, contentOptions).length > 0;
+    if (state === 'locked') {
+      return { ...base, state, isAvailable: true, isSelectable: false, hasChainBoss };
+    }
+    const metrics = computeHadithMasteryMetrics(progress, HADITH_STAGES, {
+      hadithId: hadith.id,
+      today,
+      contentOptions,
+    });
+    return {
+      ...base,
+      state,
+      isAvailable: true,
+      isSelectable: true,
+      hasChainBoss,
+      masteryPct: metrics.masteryPct,
+      accuracyPct: metrics.accuracyPct,
+      retentionPct: metrics.retentionPct,
+      colorTier: state === 'mastered' ? 'gold' : getPassageScrollColorTier(metrics.masteryPct, false),
+      glowIntensity: Math.max(0.08, Math.min(1, metrics.masteryPct / 100)),
     };
   });
+}
+
+/** Path nodes grouped by the 4 thematic volumes. */
+export function groupPathByVolume(nodes: PathNode[]): PathVolume[] {
+  return NAWAWI_THEMATIC_VOLUMES.map((volume) => ({
+    volume: volume.volume,
+    title: volume.title,
+    rangeLabel: volume.rangeLabel,
+    nodes: nodes.filter((n) => n.hadith.volume === volume.volume),
+  }));
+}
+
+export interface OverallProgressSummary {
+  learnedCount: number;
+  masteredCount: number;
+  total: number;
+  compactText: string;
+  fullText: string;
+}
+
+/** Overall count for the top bar: learned and mastered out of 42. */
+export function computeOverallProgress(progress: UserProgress): OverallProgressSummary {
+  const states = NAWAWI_FORTY_HADITHS.map((h) => progress.hadithStates?.[h.id]);
+  const learnedCount = states.filter((s) => s?.status === 'learned').length;
+  const masteredCount = states.filter((s) => s?.status === 'learned' && s.masteredAt).length;
+  const total = NAWAWI_FORTY_HADITHS.length;
+  const totalAr = toArabicDigits(total);
+  return {
+    learnedCount,
+    masteredCount,
+    total,
+    compactText: `${toArabicDigits(learnedCount)}/${totalAr} · ${toArabicDigits(masteredCount)}★`,
+    fullText: `${toArabicDigits(learnedCount)}/${totalAr} محفوظ · ${toArabicDigits(masteredCount)} برُتبة الإتقان · ${toArabicDigits(progress.xp)} نقطة`,
+  };
 }
 
 export interface SessionContext {
@@ -661,42 +713,3 @@ export function buildReinforcementDrillStage(
   };
 }
 
-export interface MasterySummaryMetrics {
-  completedCount: number;
-  blindClearedCount: number;
-  totalCount: number;
-  masteryPercent: number;
-  xp: number;
-  compactText: string;
-  fullText: string;
-}
-
-export function formatTopMasterySummary(
-  progress: UserProgress,
-  totalStages: number,
-  stages: HadithStage[] = HADITH_STAGES
-): MasterySummaryMetrics {
-  const metrics = computeHadithMasteryMetrics(progress, stages);
-  const pctAr = toArabicDigits(metrics.masteryPct);
-  const practicedAr = toArabicDigits(
-    metrics.flashcardsPracticedCount > 0
-      ? metrics.flashcardsMasteredCount
-      : metrics.blindClearedCount
-  );
-  const denomCount =
-    metrics.flashcardsPracticedCount > 0 || metrics.completedCount === 0
-      ? metrics.flashcardsTotalCount
-      : totalStages;
-  const totalAr = toArabicDigits(denomCount);
-  const xpAr = toArabicDigits(progress.xp);
-
-  return {
-    completedCount: metrics.completedCount,
-    blindClearedCount: metrics.blindClearedCount,
-    totalCount: denomCount,
-    masteryPercent: metrics.masteryPct,
-    xp: progress.xp,
-    compactText: `${pctAr}٪ • ${practicedAr}/${totalAr}`,
-    fullText: `${pctAr}٪ إتقان • ${practicedAr}/${totalAr} بطاقات متقنة • ${xpAr} نقطة`,
-  };
-}

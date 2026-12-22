@@ -1,24 +1,33 @@
 import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
+  CheckCircle2,
   ChevronDown,
   Crown,
   Flame,
+  Hourglass,
   Keyboard,
   Link2,
   Lock,
   Play,
+  ScrollText,
   Sparkles,
 } from 'lucide-react';
 import { HADITH_STAGES, HadithStage } from '../data/hadithJibril';
+import { JIBRIL_HADITH_ID } from '../content/registry';
 import { UserProgress } from '../logic/lessonEngine';
+import { getHadithRequirement } from '../logic/hadithProgress';
 import {
-  buildWindingHadithNodes,
+  buildHadithPathNodes,
+  computeChainBossEligibility,
   computeHadithMasteryMetrics,
+  createProgressionContext,
   getDailySessionSummaryForProgress,
+  groupPathByVolume,
+  MASTERY_BADGE_THRESHOLD,
+  type PathNode,
   type SessionContext,
   toArabicDigits,
-  WindingHadithNode,
 } from '../logic/manuscriptMap';
 import { MnemonicTier, ScrollMasteryColor } from '../logic/mnemonicEngine';
 import { NawawiLibraryDrawer } from './NawawiLibraryDrawer';
@@ -31,11 +40,20 @@ interface MemorizationPathProps {
   sessionContext: SessionContext;
   activeStage: HadithStage;
   onStartDailySession: (allowExtraPractice?: boolean) => void;
-  onStartChainBoss: () => void;
+  onStartChainBoss: (hadithId: string) => void;
   onStartTypingChallenge: (stage: HadithStage, tier: MnemonicTier) => void;
+  onOpenReader: (hadithId: string) => void;
 }
 
 const WINDING_X_OFFSET_PX = [0, 74, 108, 36, -68, -104, -34];
+
+const NODE_STATE_LABEL: Record<PathNode['state'], string> = {
+  learning: 'قيد الحفظ',
+  learned: 'محفوظ',
+  mastered: 'برُتبة الإتقان',
+  locked: 'مقفل',
+  coming_soon: 'قريبًا',
+};
 
 const RING_STROKE_BY_COLOR: Record<ScrollMasteryColor, string> = {
   slate: '#5c6487',
@@ -45,10 +63,11 @@ const RING_STROKE_BY_COLOR: Record<ScrollMasteryColor, string> = {
 };
 
 const HadithRingMedallion: React.FC<{
-  node: WindingHadithNode;
+  node: PathNode;
+  isSelected: boolean;
   onClick?: () => void;
-}> = ({ node, onClick }) => {
-  const isInteractive = node.hadith.isAvailableNow;
+}> = ({ node, isSelected, onClick }) => {
+  const isInteractive = node.isSelectable;
   const sizePx = isInteractive ? 92 : 74;
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
@@ -63,15 +82,10 @@ const HadithRingMedallion: React.FC<{
   const tickX2 = 50 + (radius + 4) * Math.cos(angle90);
   const tickY2 = 50 + (radius + 4) * Math.sin(angle90);
 
-  const glowAlpha =
-    node.status === 'locked'
-      ? 0
-      : node.status === 'next_unlocked'
-      ? 0.18
-      : Number((0.08 + node.glowIntensity * 0.42).toFixed(2));
+  const glowAlpha = isInteractive ? Number((0.08 + node.glowIntensity * 0.42).toFixed(2)) : 0;
 
   const innerCoreStyle: React.CSSProperties =
-    node.status === 'locked'
+    !isInteractive
       ? {
           background: 'radial-gradient(circle, rgba(28,32,56,0.92) 0%, rgba(16,19,36,0.96) 100%)',
         }
@@ -146,31 +160,31 @@ const HadithRingMedallion: React.FC<{
           style={innerCoreStyle}
           className={`relative rounded-full flex flex-col items-center justify-center border transition-all ${
             isInteractive
-              ? 'w-[70px] h-[70px] border-[#f2b857]/60 group-hover:border-[#ffe496]'
-              : node.status === 'next_unlocked'
-              ? 'w-[56px] h-[56px] border-[#f2b857]/40'
+              ? `w-[70px] h-[70px] group-hover:border-[#ffe496] ${
+                  isSelected ? 'border-[#ffe496] shadow-[0_0_18px_rgba(255,228,150,0.45)]' : 'border-[#f2b857]/60'
+                }`
+              : node.state === 'locked'
+              ? 'w-[56px] h-[56px] border-[#f2b857]/30'
               : 'w-[56px] h-[56px] border-[#989ec2]/20'
           }`}
         >
-          {isInteractive ? (
-            node.isUnlockThresholdMet ? (
-              <Crown className="w-6 h-6 text-[#ffe496] drop-shadow-[0_0_8px_rgba(255,228,150,0.75)]" />
-            ) : (
-              <Sparkles className="w-5 h-5 text-[#f2b857]" />
-            )
+          {node.state === 'mastered' ? (
+            <Crown className="w-6 h-6 text-[#ffe496] drop-shadow-[0_0_8px_rgba(255,228,150,0.75)]" />
+          ) : node.state === 'learned' ? (
+            <CheckCircle2 className="w-5 h-5 text-[#f2b857]" />
+          ) : node.state === 'learning' ? (
+            <Sparkles className="w-5 h-5 text-[#f2b857]" />
+          ) : node.state === 'locked' ? (
+            <Lock className="w-4 h-4 text-[#b9a77e]" />
           ) : (
-            <Lock
-              className={`w-4 h-4 ${
-                node.status === 'next_unlocked' ? 'text-[#f2b857]/80' : 'text-[#7e85a8]'
-              }`}
-            />
+            <Hourglass className="w-4 h-4 text-[#7e85a8]" />
           )}
           <span
             className={`text-[10px] font-bold tabular-nums mt-0.5 ${
               isInteractive
                 ? 'text-[#faeccb]'
-                : node.status === 'next_unlocked'
-                ? 'text-[#f2d89f]'
+                : node.state === 'locked'
+                ? 'text-[#e8d5a8]'
                 : 'text-[#8990b5]'
             }`}
           >
@@ -185,7 +199,7 @@ const HadithRingMedallion: React.FC<{
           className={`text-xs sm:text-sm font-bold leading-snug ${
             isInteractive
               ? 'text-[#faeccb]'
-              : node.status === 'next_unlocked'
+              : node.state === 'locked'
               ? 'text-[#e8d5a8]'
               : 'text-[#8990b5]'
           }`}
@@ -194,10 +208,10 @@ const HadithRingMedallion: React.FC<{
         </div>
         <div className="text-[11px] text-[#989ec2] mt-0.5 tabular-nums">
           {isInteractive
-            ? `${toArabicDigits(clampedPct)}٪ إتقان · متاح الآن`
-            : node.status === 'next_unlocked'
-            ? 'مفتوح التقدم · محتواه قريباً'
-            : 'يُفتح عند ٩٠٪ إتقان'}
+            ? `${NODE_STATE_LABEL[node.state]} · ${toArabicDigits(clampedPct)}٪ إتقان`
+            : node.state === 'locked'
+            ? 'يُفتح بعد حفظ ما قبله'
+            : 'قريبًا'}
         </div>
       </div>
     </div>
@@ -208,8 +222,10 @@ const HadithRingMedallion: React.FC<{
       <button
         type="button"
         data-testid={`winding-hadith-node-${node.hadith.order}`}
+        data-node-status={node.state}
         data-color-tier={node.colorTier}
         data-mastery-pct={node.masteryPct}
+        aria-pressed={isSelected}
         onClick={onClick}
         className="group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffe496] rounded-2xl p-1.5 transition-transform hover:scale-[1.03]"
       >
@@ -221,8 +237,8 @@ const HadithRingMedallion: React.FC<{
   return (
     <div
       data-testid={`winding-hadith-node-${node.hadith.order}`}
-      data-node-status={node.status}
-      className="opacity-75 p-1.5"
+      data-node-status={node.state}
+      className={`p-1.5 ${node.state === 'locked' ? 'opacity-85' : 'opacity-60'}`}
     >
       {content}
     </div>
@@ -235,27 +251,49 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
   onStartDailySession,
   onStartChainBoss,
   onStartTypingChallenge,
+  onOpenReader,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { contentOptions, todayIso } = sessionContext;
+
+  const pathNodes = useMemo(
+    () => buildHadithPathNodes(progress, { contentOptions, todayIso }),
+    [progress, contentOptions, todayIso]
+  );
+  const volumes = useMemo(() => groupPathByVolume(pathNodes), [pathNodes]);
+
+  // Focus card: the tapped hadith, else the current one, else the first selectable one.
+  const selectedNode =
+    pathNodes.find((n) => n.hadith.id === selectedId && n.isSelectable) ??
+    pathNodes.find((n) => n.isCurrent) ??
+    pathNodes.find((n) => n.isSelectable) ??
+    pathNodes.find((n) => n.hadith.id === JIBRIL_HADITH_ID)!;
+  const selectedHadithId = selectedNode.hadith.id;
+  const isJibrilSelected = selectedHadithId === JIBRIL_HADITH_ID;
 
   const mastery = useMemo(
-    () => computeHadithMasteryMetrics(progress, HADITH_STAGES),
-    [progress]
+    () => computeHadithMasteryMetrics(progress, HADITH_STAGES, { hadithId: selectedHadithId, contentOptions }),
+    [progress, selectedHadithId, contentOptions]
   );
-
-  const windingNodes = useMemo(
-    () => buildWindingHadithNodes(progress),
-    [progress]
+  const chainBoss = useMemo(
+    () => computeChainBossEligibility(progress, HADITH_STAGES, selectedHadithId, contentOptions),
+    [progress, selectedHadithId, contentOptions]
   );
-
+  const requirement = useMemo(
+    () =>
+      selectedNode.state === 'learning'
+        ? getHadithRequirement(progress, selectedHadithId, createProgressionContext({ contentOptions, todayIso }))
+        : null,
+    [progress, selectedHadithId, selectedNode.state, contentOptions, todayIso]
+  );
   const dailySummary = useMemo(
-    () => getDailySessionSummaryForProgress(progress, false, sessionContext),
-    // sessionContext is rebuilt every render; its content only changes with the day.
-    [progress, sessionContext.todayIso]
+    () => getDailySessionSummaryForProgress(progress, false, { contentOptions, todayIso }),
+    [progress, contentOptions, todayIso]
   );
-
-  const activeNode = windingNodes[0];
   const hasAnyDueOrNew = dailySummary.items.length > 0;
+
+  let pathIndex = -1;
 
   return (
     <main
@@ -287,12 +325,12 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
             onClick={() => setDrawerOpen(true)}
             className="px-3.5 py-2 rounded-xl border border-[#f2b857]/35 bg-[#1f2340] hover:border-[#ffe496] hover:bg-[#262b4d] text-xs sm:text-sm font-semibold text-[#faeccb] inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0"
           >
-            <span>عرض كل الأربعين ({toArabicDigits(40)})</span>
+            <span>عرض كل الأحاديث ({toArabicDigits(pathNodes.length)})</span>
             <ChevronDown className="w-4 h-4 text-[#f2b857] shrink-0" />
           </button>
         </section>
 
-        {/* Scrollable Inner Canvas: Active Focus Card + Winding Whole-Hadith Progression Path */}
+        {/* Scrollable Inner Canvas: Focus Card + Winding Path grouped by volume */}
         <section
           aria-label="مسار الأحاديث المتدرّج"
           data-testid="winding-hadith-path-panel"
@@ -300,15 +338,18 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
         >
           <div className="manuscript-scroll flex-1 overflow-y-auto px-4 sm:px-8 py-5 sm:py-6">
             <div className="max-w-4xl mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,18.5rem)_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
-              {/* Floating Focus Card beside Active Hadith Node */}
+              {/* Focus card of the selected hadith */}
               <aside
                 data-testid="active-hadith-focus-card"
-                aria-label="بطاقة التركيز للحديث النشط"
+                data-hadith-id={selectedHadithId}
+                aria-label="بطاقة التركيز للحديث المختار"
                 className="lg:sticky lg:top-2 rounded-2xl border border-[#f2b857]/42 bg-[#14172b]/94 p-5 space-y-4 shadow-[0_18px_46px_rgba(5,7,16,0.72),inset_0_0_24px_rgba(242,184,87,0.07)]"
               >
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#f2b857]">
-                    <span>الحديث الثاني · متاح الآن</span>
+                    <span data-testid="focus-hadith-state">
+                      الحديث {toArabicDigits(selectedNode.hadith.order)} · {NODE_STATE_LABEL[selectedNode.state]}
+                    </span>
                     <span className="inline-flex items-center gap-1 tabular-nums text-[#faeccb]/90">
                       <Flame className="w-3.5 h-3.5 text-[#f2b857]" />
                       سلسلة {toArabicDigits(progress.streakDays)}
@@ -319,16 +360,16 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                     data-testid="manuscript-hadith-title"
                     className="font-hadith text-2xl font-bold text-[#faeccb] leading-snug"
                   >
-                    {activeNode.hadith.title}
+                    {selectedNode.hadith.title}
                   </h2>
 
                   <p className="text-xs text-[#b4bad6]">
                     {toArabicDigits(mastery.flashcardsPracticedCount)} من{' '}
-                    {toArabicDigits(mastery.flashcardsTotalCount)} بطاقات في الذاكرة
+                    {toArabicDigits(mastery.flashcardsTotalCount)} مقاطع في الذاكرة
                   </p>
                 </div>
 
-                {/* Honest 3-Metric Strip */}
+                {/* Honest 3-Metric Strip (selected hadith) */}
                 <div
                   data-testid="mastery-metrics-grid"
                   className="grid grid-cols-3 gap-2 pt-3 pb-3 border-y border-[#f2b857]/15 text-center"
@@ -367,7 +408,7 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                   </div>
                 </div>
 
-                {/* Daily Pacing Summary */}
+                {/* Daily Pacing Summary (one session across hadiths) + what the selected hadith needs */}
                 <div
                   data-testid="daily-queue-summary"
                   className="text-xs text-[#b4bad6] space-y-1 tabular-nums"
@@ -382,20 +423,25 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                       )}
                       {dailySummary.dueCount > 0 && dailySummary.newCount > 0 && ' + '}
                       {dailySummary.newCount > 0 && (
-                        <span>{toArabicDigits(dailySummary.newCount)} بطاقات جديدة</span>
+                        <span>{toArabicDigits(dailySummary.newCount)} مقاطع جديدة</span>
                       )}
                     </p>
                   ) : (
-                    <p className="text-[#f2d89f]">
-                      أتممت حصّة اليوم الهادئة! يمكنك المراجعة الإضافية أو محاكاة مرور يوم من الإعدادات.
-                    </p>
+                    <p className="text-[#f2d89f]">أتممت حصّة اليوم الهادئة! يمكنك المراجعة الإضافية.</p>
                   )}
-                  <p className="text-[11px] text-[#989ec2]">
-                    الهدف لفتح الحديث التالي: {toArabicDigits(90)}٪ إتقان بالتسميع الخالص
+                  <p data-testid="focus-hadith-requirement" className="text-[11px] text-[#989ec2]">
+                    {requirement
+                      ? requirement.missing === 'new_cards'
+                        ? `للانتقال إلى الحديث التالي: تعرّف على ${toArabicDigits(requirement.unseenCardCount)} من المقاطع الجديدة${requirement.hasChainBoss ? ' ثم التسميع المتصل' : ''}.`
+                        : requirement.missing === 'chain_boss'
+                        ? 'للانتقال إلى الحديث التالي: أتمّ التسميع المتصل للحديث كاملًا.'
+                        : `للانتقال إلى الحديث التالي: راجع ${toArabicDigits(requirement.reviewsRemaining)} من المقاطع بنجاح بالمفاتيح أو غيبًا.`
+                      : selectedNode.state === 'mastered'
+                      ? 'محفوظ ونِلتَ رُتبة الإتقان.'
+                      : `محفوظ · رُتبة الإتقان عند ${toArabicDigits(MASTERY_BADGE_THRESHOLD)}٪.`}
                   </p>
                 </div>
 
-                {/* Single Primary Burnished-Gold CTA + Chain Boss Unlock */}
                 <div className="space-y-2.5 pt-1">
                   <button
                     type="button"
@@ -408,42 +454,45 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                     <span>{hasAnyDueOrNew ? 'ابدأ جلسة اليوم' : 'مراجعة إضافية سريعة'}</span>
                   </button>
 
-                  {mastery.isChainBossUnlocked ? (
-                    <button
-                      type="button"
-                      data-testid="launch-chain-boss-btn"
-                      data-hover-sound="start"
-                      onClick={onStartChainBoss}
-                      className={`w-full px-4 py-3 rounded-xl border font-bold text-xs sm:text-sm inline-flex items-center justify-between gap-2 cursor-pointer transition-all ${
-                        mastery.isChainBossPassed
-                          ? 'border-emerald-400/45 bg-[#152824]/85 text-emerald-100 hover:border-emerald-300'
-                          : 'border-[#ffe496]/65 bg-gradient-to-l from-[#262040] to-[#1b1f3b] text-[#ffe496] shadow-[0_0_20px_rgba(242,184,87,0.2)] hover:border-[#fff0a8]'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Link2 className="w-4 h-4 text-[#ffe496] shrink-0" />
-                        <span>التسميع المتصل · الحديث كاملاً</span>
-                      </span>
-                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-[#121528]/80 border border-[#f2b857]/30">
-                        {mastery.isChainBossPassed ? 'مُنجز' : 'مفتوح الآن'}
-                      </span>
-                    </button>
-                  ) : (
-                    <div
-                      data-testid="chain-boss-lock-status"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#989ec2]/20 bg-[#171b33]/75 text-[11px] text-[#989ec2] flex items-center justify-between gap-2 tabular-nums"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 text-[#7e85a8] shrink-0" />
-                        <span>التسميع المتصل (يُفتح عند ٧٠٪ لكل مقطع)</span>
-                      </span>
-                      <span className="font-bold text-[#b4bad6] shrink-0">
-                        {toArabicDigits(mastery.chainBossReadyPassagesCount)}/{toArabicDigits(7)}
-                      </span>
-                    </div>
-                  )}
+                  {/* Chain Boss of the selected hadith (only hadiths with 3+ links have one) */}
+                  {selectedNode.hasChainBoss &&
+                    (chainBoss.unlocked ? (
+                      <button
+                        type="button"
+                        data-testid="launch-chain-boss-btn"
+                        data-hover-sound="start"
+                        onClick={() => onStartChainBoss(selectedHadithId)}
+                        className={`w-full px-4 py-3 rounded-xl border font-bold text-xs sm:text-sm inline-flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                          chainBoss.passed
+                            ? 'border-emerald-400/45 bg-[#152824]/85 text-emerald-100 hover:border-emerald-300'
+                            : 'border-[#ffe496]/65 bg-gradient-to-l from-[#262040] to-[#1b1f3b] text-[#ffe496] shadow-[0_0_20px_rgba(242,184,87,0.2)] hover:border-[#fff0a8]'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Link2 className="w-4 h-4 text-[#ffe496] shrink-0" />
+                          <span>التسميع المتصل · الحديث كاملاً</span>
+                        </span>
+                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-[#121528]/80 border border-[#f2b857]/30">
+                          {chainBoss.passed ? 'مُنجز' : 'مفتوح الآن'}
+                        </span>
+                      </button>
+                    ) : (
+                      <div
+                        data-testid="chain-boss-lock-status"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#989ec2]/20 bg-[#171b33]/75 text-[11px] text-[#989ec2] flex items-center justify-between gap-2 tabular-nums"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 text-[#7e85a8] shrink-0" />
+                          <span>التسميع المتصل (يُفتح عند ٧٠٪ لكل مقطع)</span>
+                        </span>
+                        <span className="font-bold text-[#b4bad6] shrink-0">
+                          {toArabicDigits(chainBoss.readyCount)}/{toArabicDigits(chainBoss.totalLinks)}
+                        </span>
+                      </div>
+                    ))}
 
-                  {progress.typingChallengeEnabled && (
+                  {/* Jibril-only extras (stage lessons and typing tiers stay Jibril-only) */}
+                  {isJibrilSelected && progress.typingChallengeEnabled && (
                     <button
                       type="button"
                       data-testid="launch-typing-challenge-btn"
@@ -459,69 +508,74 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                       <span>وضع تحدي الكتابة للمتقنين</span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    data-testid="open-hadith-reader-btn"
+                    onClick={() => onOpenReader(selectedHadithId)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-[#f2b857]/25 bg-[#171b33] hover:border-[#ffe496] text-xs font-semibold text-[#faeccb] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <ScrollText className="w-4 h-4 text-[#f2b857] shrink-0" />
+                    <span>اقرأ الحديث كاملًا</span>
+                  </button>
                 </div>
               </aside>
 
-              {/* Duolingo-style Whole-Hadith Winding Progression Path */}
-              <div
-                data-testid="winding-path-nodes"
-                className="relative flex flex-col items-center py-1 space-y-3 sm:space-y-4"
-              >
-                {windingNodes.map((node, index) => {
-                  const offsetPx = WINDING_X_OFFSET_PX[index % WINDING_X_OFFSET_PX.length];
-                  const nextOffsetPx =
-                    index < windingNodes.length - 1
-                      ? WINDING_X_OFFSET_PX[(index + 1) % WINDING_X_OFFSET_PX.length]
-                      : offsetPx;
-                  const isFirstActive = node.hadith.isAvailableNow;
-
-                  return (
-                    <div
-                      key={node.hadith.id}
-                      className="relative w-full flex flex-col items-center"
-                    >
-                      <div
-                        className="relative z-10 transition-transform winding-node-offset"
-                        style={
-                          {
-                            '--winding-x': `${offsetPx}px`,
-                          } as React.CSSProperties
-                        }
-                      >
-                        <HadithRingMedallion
-                          node={node}
-                          onClick={
-                            isFirstActive
-                              ? () => onStartDailySession(!hasAnyDueOrNew)
-                              : undefined
-                          }
-                        />
-                      </div>
-
-                      {/* Graceful SVG Winding Path Connector to Next Whole Hadith */}
-                      {index < windingNodes.length - 1 && (
-                        <svg
-                          aria-hidden="true"
-                          viewBox="-160 0 320 56"
-                          className="w-[150px] sm:w-[320px] h-8 sm:h-9 -my-1.5 pointer-events-none overflow-visible"
-                        >
-                          <path
-                            d={`M ${offsetPx} 4 C ${offsetPx} 28, ${nextOffsetPx} 28, ${nextOffsetPx} 52`}
-                            fill="none"
-                            stroke={
-                              node.isUnlockThresholdMet
-                                ? '#f2b857'
-                                : 'rgba(152, 158, 194, 0.28)'
-                            }
-                            strokeWidth="3"
-                            strokeDasharray={node.isUnlockThresholdMet ? undefined : '6 7'}
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                      )}
+              {/* Duolingo-style winding path, grouped by the 4 volumes */}
+              <div data-testid="winding-path-nodes" className="relative flex flex-col items-center py-1 gap-2">
+                {volumes.map((volume) => (
+                  <section
+                    key={volume.volume}
+                    data-testid={`path-volume-${volume.volume}`}
+                    aria-label={volume.title}
+                    className="w-full flex flex-col items-center space-y-3 sm:space-y-4"
+                  >
+                    <div className="w-full flex items-center gap-3 pt-2">
+                      <span className="h-px flex-1 bg-[#f2b857]/20" />
+                      <span className="text-[11px] sm:text-xs font-bold text-[#f2b857] whitespace-nowrap">
+                        {volume.title}
+                      </span>
+                      <span className="text-[11px] text-[#989ec2] tabular-nums">{volume.rangeLabel}</span>
+                      <span className="h-px flex-1 bg-[#f2b857]/20" />
                     </div>
-                  );
-                })}
+                    {volume.nodes.map((node, i) => {
+                      pathIndex += 1;
+                      const offsetPx = WINDING_X_OFFSET_PX[pathIndex % WINDING_X_OFFSET_PX.length];
+                      const nextOffsetPx = WINDING_X_OFFSET_PX[(pathIndex + 1) % WINDING_X_OFFSET_PX.length];
+                      const isPathDone = node.state === 'learned' || node.state === 'mastered';
+                      return (
+                        <div key={node.hadith.id} className="relative w-full flex flex-col items-center">
+                          <div
+                            className="relative z-10 transition-transform winding-node-offset"
+                            style={{ '--winding-x': `${offsetPx}px` } as React.CSSProperties}
+                          >
+                            <HadithRingMedallion
+                              node={node}
+                              isSelected={node.hadith.id === selectedHadithId}
+                              onClick={node.isSelectable ? () => setSelectedId(node.hadith.id) : undefined}
+                            />
+                          </div>
+                          {i < volume.nodes.length - 1 && (
+                            <svg
+                              aria-hidden="true"
+                              viewBox="-160 0 320 56"
+                              className="w-[150px] sm:w-[320px] h-8 sm:h-9 -my-1.5 pointer-events-none overflow-visible"
+                            >
+                              <path
+                                d={`M ${offsetPx} 4 C ${offsetPx} 28, ${nextOffsetPx} 28, ${nextOffsetPx} 52`}
+                                fill="none"
+                                stroke={isPathDone ? '#f2b857' : 'rgba(152, 158, 194, 0.28)'}
+                                strokeWidth="3"
+                                strokeDasharray={isPathDone ? undefined : '6 7'}
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </section>
+                ))}
               </div>
             </div>
           </div>
@@ -530,10 +584,12 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
 
       <NawawiLibraryDrawer
         open={drawerOpen}
-        masteryPct={mastery.masteryPct}
-        isMasteryBadgeEarned={mastery.isMasteryBadgeEarned}
+        nodes={pathNodes}
         onClose={() => setDrawerOpen(false)}
-        onSelectActiveHadith={() => setDrawerOpen(false)}
+        onSelectHadith={(hadithId) => {
+          setSelectedId(hadithId);
+          setDrawerOpen(false);
+        }}
       />
     </main>
   );

@@ -194,3 +194,15 @@ test('the flashcard trail skips warm-up steps a card does not have', () => {
   assert.equal(getNextTrailStep(partial, 'ex3_word_order'), 'ex5_mnemonic');
   assert.equal(getNextTrailStep(full, 'ex1_meaning'), 'ex2_fill_blank');
 });
+
+test('production builds replace non-reviewed hadith files with null (strip-draft-hadiths)', async () => {
+  const { stripDraftHadithSource } = await import('./stripDrafts');
+  const file = (name: string) => path.join(HADITHS_DIR, name);
+  const read = (name: string) => fs.readFileSync(file(name), 'utf8');
+  assert.equal(stripDraftHadithSource(file('nawawi-16.json'), read('nawawi-16.json')), 'null');
+  assert.equal(stripDraftHadithSource(file('nawawi-1.json'), read('nawawi-1.json')), 'null');
+  assert.equal(stripDraftHadithSource(file('nawawi-2.json'), read('nawawi-2.json')), null, 'reviewed kept');
+  assert.equal(stripDraftHadithSource(`${file('nawawi-16.json')}?import`, read('nawawi-16.json')), 'null');
+  assert.equal(stripDraftHadithSource('/app/src/content/distractorWords.json', '{"words":[]}'), null);
+  assert.equal(stripDraftHadithSource(file('broken.json'), '{not json'), null);
+});

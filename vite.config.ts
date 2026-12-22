@@ -1,11 +1,25 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+import {stripDraftHadithSource} from './src/content/stripDrafts';
+
+/** Production builds ship reviewed hadiths only: draft JSON files become `null`. */
+function stripDraftHadiths(): Plugin {
+  return {
+    name: 'strip-draft-hadiths',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      const replacement = stripDraftHadithSource(id, code);
+      return replacement === null ? null : {code: replacement, map: null};
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [stripDraftHadiths(), react(), tailwindcss()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

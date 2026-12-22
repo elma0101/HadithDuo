@@ -310,3 +310,30 @@ test('fallback: provider failure → 502, timeout → 504, both flagged', async 
     }
   );
 });
+
+test('recitation targets for draft hadiths resolve in dev only (cards and chain links)', () => {
+  const dev = { includeDrafts: true };
+  const card16 = resolveRecitationTarget('card', 'nawawi-16-c2', dev);
+  assert.ok(card16?.referenceText.includes('تَغْضَبْ'));
+  assert.equal(resolveRecitationTarget('card', 'nawawi-16-c2'), null, 'drafts hidden in production');
+  assert.equal(resolveRecitationTarget('card', 'nawawi-1-c1', dev)?.anchorWordCount, 2);
+  const link = resolveRecitationTarget('chainLink', 'nawawi-1:2', dev);
+  assert.ok(link?.referenceText.startsWith('«إنَّمَا'));
+  assert.equal(link?.anchorWordCount, 3); // «إنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ...»
+  assert.equal(resolveRecitationTarget('chainLink', 'nawawi-1:2'), null);
+  assert.equal(resolveRecitationTarget('chainLink', 'nawawi-16:1', dev), null, '#16 has no Chain Boss');
+});
+
+test('the route assesses a draft card in dev builds', async () => {
+  const provider = mockProvider('قال لا تغضب فردد مرارا قال لا تغضب');
+  await withServer({ provider, includeDrafts: true }, async (base) => {
+    const res = await assess(base, 'targetType=card&targetId=nawawi-16-c2&mode=full', makeWav(1500));
+    const body = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.grade, 'excellent');
+  });
+  await withServer({ provider, includeDrafts: false }, async (base) => {
+    const res = await assess(base, 'targetType=card&targetId=nawawi-16-c2&mode=full', makeWav(1500));
+    assert.equal(res.status, 404);
+  });
+});
