@@ -5,7 +5,8 @@ import type { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import { enqueueGeminiTask, geminiClient, geminiTtsClient } from './server/gemini.ts';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import {
   alignTranscribedTimestamps,
@@ -41,7 +42,6 @@ interface CachedAudioEntry {
 
 const audioCache = new Map<string, CachedAudioEntry>();
 const timestampsCache = new Map<string, WordTiming[]>();
-let geminiQueueChain: Promise<void> = Promise.resolve();
 
 function ensureDiskCacheDir() {
   try {
@@ -56,36 +56,9 @@ function getDiskCachePath(cacheKey: string, ext: 'mp3' | 'wav' | 'json'): string
   return path.join(DISK_CACHE_DIR, `${hash}.${ext}`);
 }
 
-function getApiKey(): string | undefined {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key || key === 'MY_GEMINI_API_KEY') return undefined;
-  return key;
-}
-
-const apiKey = getApiKey();
-const ai = apiKey
-  ? new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'hadithduo',
-        },
-      },
-    })
-  : null;
-
-// speechMetadata and speechConfig require v1beta on SDK >= 2.29.1
-const ttsAi = apiKey
-  ? new GoogleGenAI({
-      apiKey,
-      apiVersion: 'v1beta',
-      httpOptions: {
-        headers: {
-          'User-Agent': 'hadithduo',
-        },
-      },
-    })
-  : null;
+// Gemini clients and the serialized request queue are shared (server/gemini.ts).
+const ai = geminiClient;
+const ttsAi = geminiTtsClient;
 
 function getSpeechStyle(styleMode: string, voiceName: string): string {
   if (voiceName === 'Fenrir') {
@@ -249,14 +222,6 @@ function setCachedTimestamps(key: string, timings: WordTiming[]) {
   }
 }
 
-function enqueueGeminiTask<T>(task: () => Promise<T>): Promise<T> {
-  const run = geminiQueueChain.then(task, task);
-  geminiQueueChain = run.then(
-    () => new Promise((r) => setTimeout(r, 400)),
-    () => new Promise((r) => setTimeout(r, 400))
-  );
-  return run;
-}
 
 // Blind speech-to-text for recitation assessment (same Gemini client + serialized queue).
 const transcriptionProvider: TranscriptionProvider | null = ai

@@ -34,6 +34,7 @@ Copy `.env.example` to `.env` to set them. All are optional.
 | Variable | Default | Purpose |
 |---|---|---|
 | `GEMINI_API_KEY` | _(empty)_ | Enables the optional Gemini cloud voice **and voice recitation grading** («سمّع بصوتك»). The default Arabic voice (Microsoft Edge neural TTS) is free and needs no key. |
+| `GEMINI_DRAFT_MODEL` | `gemini-3.7-flash` | Model used by `npm run content:draft` to draft card splits (word indices only) and explanations. Chosen by a live comparison: first-time valid answers, with meanings closest to the classical commentaries (Ibn Daqīq al-ʿĪd, Ibn Rajab). |
 | `GEMINI_TRANSCRIBE_MODEL` | `gemini-transcribe-1` | Model used for blind recitation transcription (chosen because it does not "autocorrect" the learner's word order). |
 | `PORT` | `3000` | Port of the Express server, in development and production. |
 | `DISABLE_HMR` | _(unset)_ | Set to `true` to turn off hot reloading and file watching (useful in hosted editors such as AI Studio). |
@@ -61,11 +62,18 @@ Tests are pure and never call the network (no Gemini, no Edge TTS).
 
 ## Adding a hadith
 
-1. Create `src/content/hadiths/nawawi-<n>.json` (format in `src/content/types.ts`, examples in the same folder). `text` must be the exact vocalized text from a trusted edition, never typed from memory. Start with `"reviewStatus": "draft"`.
-2. Split the text into cards at clause boundaries (about 8–20 words each). Card texts joined with spaces must equal `text` exactly. Write a topic cue, a one-line meaning and a comprehension question with 3 distractors for each card.
-3. Import the file in `src/content/registry.ts`. Its title and narrator must match `src/data/nawawiForty.ts`.
-4. Run `npm test`. The validator names any problem by file and field. The fill-blank, word-order and spot-bridge exercises and the Chain Boss are generated automatically; add an `overrides` entry to a card only to hand-write one.
-5. Drafts are visible in `npm run dev` only. After review, set `"reviewStatus": "reviewed"` and `"reviewedAt": "YYYY-MM-DD"` to publish.
+1. **Source file:** copy the verified vocalized text from your chosen edition into `content-sources/nawawi-<n>.md` (format and rules in [`content-sources/README.md`](content-sources/README.md)). Never type a hadith from memory.
+2. **Draft:** `npm run content:draft -- nawawi-<n>`. The text is checked first: Latin letters, digits, tatweel, invisible characters and unbalanced «» or ( ) block the draft. Then the cards are split and the explanations drafted:
+   - **With `GEMINI_API_KEY`:** the model proposes the card boundaries **as word indices only** (code slices your text, so the wording can never change) and drafts topic cues, meanings and comprehension questions. Its answer is checked and retried up to 2 times.
+   - **Without a key, or if the AI keeps failing:** rule-based splits, with the explanation fields left empty.
+   - An existing draft is replaced only with `--overwrite`; a reviewed file is never overwritten. `--all-sources` drafts every source file that has no JSON yet.
+3. **Review:** check and complete the draft, then set `"reviewStatus": "reviewed"`, `"reviewedAt"` and `"edition"`. (A review screen in the dev app is coming next.)
+
+Other content commands:
+- `npm run content:status`: a table of all 42 hadiths (no source / source only / draft / reviewed, cards, Chain Boss, errors, warnings). Exits with an error only on validator errors.
+- `npm run content:index`: regenerates `src/content/hadithFiles.generated.ts` (the registry's import list). The file writer does this automatically when it creates a file, and a test fails if it's out of date.
+
+Drafts are visible in `npm run dev` only and are stripped from production builds. In drafts, empty explanation fields are warnings ("incomplete draft"); in reviewed files they are errors.
 
 ## Project structure
 
@@ -76,8 +84,16 @@ src/App.tsx              Root state machine (views, players, progress load/save,
 src/content/             Hadith content
   hadiths/*.json           One file per hadith (the single source of truth)
   registry.ts              Lists hadiths and resolves cards (drafts in dev only)
-  validate.ts              Content validator (run by npm test)
+  validate.ts              Content validator: errors and warnings (run by npm test)
   exerciseGenerator.ts     Generated warm-ups and Chain Boss links
+  textChecks.ts            Source-text checks (errors block drafting, warnings inform)
+  cardSplitter.ts          Rule-based card boundaries (word indices)
+  writeHadithFile.ts       The one JSON writer (stable key order, atomic write)
+  style.json               Project conventions (honorific style: not chosen yet)
+content-sources/         The owner's verified source texts (never bundled)
+server/contentDrafting.ts  AI drafting (Gemini) with checks, retries and rule-based fallback
+server/contentPipeline.ts  Source → checks → draft → file; status of all 42
+scripts/content-*.ts     npm run content:draft / content:status / content:index
 src/data/                Jibril's stage lessons (hadithJibril.ts) and the 42-hadith library metadata (nawawiForty.ts)
 src/logic/               Pure, testable engines (no React)
   flashcardEngine.ts       Scheduler and the daily session across hadiths

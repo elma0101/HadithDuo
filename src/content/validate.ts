@@ -24,15 +24,39 @@ export function expectedVolume(order: number): 1 | 2 | 3 | 4 {
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
 
+export interface ValidationResult {
+  /** Block publishing (and `npm test` for committed files). */
+  errors: string[];
+  /** Shown to the owner, never blocking (incomplete draft, missing edition…). */
+  warnings: string[];
+}
+
 /** Validates one hadith file. `fileName` is used in messages and must match the id. */
 export function validateHadith(hadith: HadithContent, fileName = `${hadith?.id}.json`): string[] {
+  return validateHadithDetailed(hadith, fileName).errors;
+}
+
+/**
+ * Errors and warnings of one hadith file. Drafts may be incomplete: empty topic cues,
+ * meanings or comprehension fields are warnings there, errors once reviewed.
+ */
+export function validateHadithDetailed(
+  hadith: HadithContent,
+  fileName = `${hadith?.id}.json`
+): ValidationResult {
   const errors: string[] = [];
+  const warnings: string[] = [];
   const err = (field: string, message: string) => errors.push(`${fileName} › ${field}: ${message}`);
+  const warn = (field: string, message: string) => warnings.push(`${fileName} › ${field}: ${message}`);
 
   if (!hadith || typeof hadith !== 'object') {
     err('(root)', 'not a JSON object');
-    return errors;
+    return { errors, warnings };
   }
+  const isDraft = hadith.reviewStatus === 'draft';
+  /** Missing explanation content: a warning in drafts, an error once reviewed. */
+  const incomplete = (field: string, message: string) =>
+    isDraft ? warn(field, `incomplete draft: ${message}`) : err(field, message);
 
   // Identity, order, volume
   const idMatch = /^nawawi-(\d+)$/.exec(hadith.id ?? '');
@@ -59,11 +83,16 @@ export function validateHadith(hadith: HadithContent, fileName = `${hadith?.id}.
   if (hadith.reviewStatus === 'reviewed' && !hadith.reviewedAt) {
     err('reviewedAt', 'a reviewed hadith needs its review date');
   }
+  if (hadith.edition !== undefined && typeof hadith.edition !== 'string') {
+    err('edition', 'must be a string');
+  } else if (hadith.reviewStatus === 'reviewed' && !isNonEmptyString(hadith.edition)) {
+    warn('edition', 'reviewed hadith without the edition its text was copied from');
+  }
 
   // Cards
   if (!Array.isArray(hadith.cards) || hadith.cards.length === 0) {
     err('cards', 'must be a non-empty array');
-    return errors;
+    return { errors, warnings };
   }
   const legacyIdPattern = LEGACY_CARD_ID_EXCEPTIONS[hadith.id];
   const cardIds = new Set<string>();
@@ -79,8 +108,16 @@ export function validateHadith(hadith: HadithContent, fileName = `${hadith?.id}.
         err(`${at}.id`, `must start with "${hadith.id}-", got "${card.id}"`);
       }
     }
-    for (const field of ['text', 'topicCue', 'meaning'] as const) {
-      if (!isNonEmptyString(card[field])) err(`${at}.${field}`, 'must be a non-empty string');
+    if (!isNonEmptyString(card.text)) err(`${at}.text`, 'must be a non-empty string');
+    for (const field of ['topicCue', 'meaning'] as const) {
+      if (!isNonEmptyString(card[field])) incomplete(`${at}.${field}`, 'must be a non-empty string');
+    }
+    if (card.approved !== undefined) {
+      if (typeof card.approved !== 'boolean') err(`${at}.approved`, 'must be true or false');
+      else if (hadith.reviewStatus === 'reviewed') err(`${at}.approved`, 'approval flags are removed when a hadith is reviewed');
+    }
+    if (card.generatorSalt !== undefined && !(Number.isInteger(card.generatorSalt) && card.generatorSalt >= 0)) {
+      err(`${at}.generatorSalt`, 'must be a non-negative integer');
     }
     const wordCount = isNonEmptyString(card.text) ? splitDisplayWords(card.text).length : 0;
     if (card.anchorWordCount !== undefined) {
@@ -91,9 +128,11 @@ export function validateHadith(hadith: HadithContent, fileName = `${hadith?.id}.
 
     const comp = card.comprehension;
     if (!comp || !isNonEmptyString(comp.question) || !isNonEmptyString(comp.correct)) {
-      err(`${at}.comprehension`, 'needs a question and a correct answer');
+      incomplete(`${at}.comprehension`, 'needs a question and a correct answer');
     } else if (!Array.isArray(comp.distractors) || comp.distractors.length !== 3) {
       err(`${at}.comprehension.distractors`, 'must contain exactly 3 distractors');
+    } else if (comp.distractors.some((d) => !isNonEmptyString(d))) {
+      incomplete(`${at}.comprehension.distractors`, 'every distractor must be written');
     } else {
       const all = [comp.correct, ...comp.distractors].map((o) => normalizeArabicForTyping(String(o)));
       if (new Set(all).size !== 4 || all.some((o) => !o)) {
@@ -151,7 +190,7 @@ export function validateHadith(hadith: HadithContent, fileName = `${hadith?.id}.
     }
   }
 
-  return errors;
+  return { errors, warnings };
 }
 
 /** Validates every file plus cross-file rules (unique hadith ids, orders and card ids). */

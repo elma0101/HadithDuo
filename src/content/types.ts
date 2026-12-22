@@ -81,6 +81,13 @@ export interface CardContent {
   anchorWordCount?: number;
   comprehension: ComprehensionContent;
   overrides?: CardOverrides;
+  /** Draft helper: the owner approved this card in the review screen. Removed on review. */
+  approved?: boolean;
+  /**
+   * Mixed into the generator's seed: a different fill-blank word, word-order grouping or
+   * distractor set without writing an override. Absent = the original generation.
+   */
+  generatorSalt?: number;
 }
 
 export interface ChainBossLinkContent {
@@ -102,6 +109,8 @@ export interface HadithContent {
   narrator: string;
   /** Takhrij line, e.g. «رواه البخاري ومسلم». */
   source: string;
+  /** Edition the text was copied from (name, volume/page). Expected once reviewed. */
+  edition?: string;
   /** Full vocalized text: the single source of truth. */
   text: string;
   reviewStatus: ReviewStatus;

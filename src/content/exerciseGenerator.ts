@@ -67,6 +67,14 @@ export function createSeededRandom(seed: string): () => number {
   };
 }
 
+/**
+ * Seed of one generated exercise. Without a salt it is exactly the Phase 1 seed, so
+ * existing cards keep their exercises; a salt gives a different, still stable, variant.
+ */
+export function exerciseSeed(card: Pick<CardContent, 'id' | 'generatorSalt'>, kind: string): string {
+  return card.generatorSalt ? `${card.id}#${card.generatorSalt}:${kind}` : `${card.id}:${kind}`;
+}
+
 function seededShuffle<T>(items: readonly T[], random: () => number): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -158,7 +166,11 @@ export function generateFillBlank(
   card: CardContent,
   hadith: HadithContent
 ): FlashcardFillBlankWarmup | undefined {
-  const random = createSeededRandom(`${card.id}:fill-blank`);
+  // The ranking always uses the unsalted seed (a stable order that a salt walks down);
+  // the salt only changes which word is taken and the distractor draw. Without a salt this
+  // is the exact Phase 1 random stream.
+  const rankRandom = createSeededRandom(exerciseSeed({ id: card.id }, 'fill-blank'));
+  const random = card.generatorSalt ? createSeededRandom(exerciseSeed(card, 'fill-blank')) : rankRandom;
   const words = splitDisplayWords(card.text);
   const blankable = getBlankableWordIndices(card.text);
   if (blankable.length === 0) return undefined;
@@ -167,10 +179,19 @@ export function generateFillBlank(
   const scored = blankable.map((i) => {
     const { lead, core, trail } = splitPunctuation(words[i]);
     const length = normalizeArabicForTyping(core).length;
-    return { i, score: length - (lead || trail ? 0.5 : 0) + random() * 0.9 };
+    return { i, score: length - (lead || trail ? 0.5 : 0) + rankRandom() * 0.9 };
   });
   scored.sort((a, b) => b.score - a.score);
-  const index = scored[0].i;
+  // A salt walks down the ranking of DISTINCT words: «another variant» blanks a different
+  // word. The top choice (no salt) is unchanged.
+  const seenWords = new Set<string>();
+  const ranking = scored.filter(({ i }) => {
+    const norm = normalizeArabicForTyping(splitPunctuation(words[i]).core);
+    if (seenWords.has(norm)) return false;
+    seenWords.add(norm);
+    return true;
+  });
+  const index = ranking[(card.generatorSalt ?? 0) % ranking.length].i;
   const { lead, core, trail } = splitPunctuation(words[index]);
   const correctNorm = normalizeArabicForTyping(core);
   const targetLength = correctNorm.length;
@@ -212,14 +233,17 @@ export function generateFillBlank(
 // ---------------------------------------------------------------------------
 
 /** Splits a card into 4–6 groups, at punctuation first, then evenly. Honorifics stay whole. */
-export function splitIntoWordGroups(text: string): string[] {
+export function splitIntoWordGroups(text: string, salt = 0): string[] {
   const words = splitDisplayWords(text);
   const n = words.length;
   if (n < MIN_WORD_ORDER_WORDS) return [];
   const honorific = markOptionalHonorifics(words.map((w) => normalizeArabicForTyping(w)));
   const canSplitAfter = (i: number) => !(honorific[i] && honorific[i + 1]);
 
-  const target = Math.min(n, Math.max(4, Math.min(6, Math.round(n / 3))));
+  const baseTarget = Math.min(n, Math.max(4, Math.min(6, Math.round(n / 3))));
+  // A salt cycles the group count through 4..6 (where the card is long enough).
+  const maxTarget = Math.min(n, 6);
+  const target = salt ? 4 + ((baseTarget - 4 + salt) % (maxTarget - 3)) : baseTarget;
   // Segments as [start, end] inclusive word indices, initially cut at punctuation.
   let segments: [number, number][] = [];
   let start = 0;
@@ -263,9 +287,9 @@ export function generateWordOrder(
   card: CardContent,
   hadith: HadithContent
 ): FlashcardWordOrderWarmup | undefined {
-  const groups = splitIntoWordGroups(card.text);
+  const groups = splitIntoWordGroups(card.text, card.generatorSalt ?? 0);
   if (groups.length === 0) return undefined;
-  const random = createSeededRandom(`${card.id}:word-order`);
+  const random = createSeededRandom(exerciseSeed(card, 'word-order'));
   const last = groups[groups.length - 1];
   const lastWordCount = splitDisplayWords(last).length;
   const inHadith = hadithNormalizedWords(hadith);
@@ -307,7 +331,7 @@ export function generateSpotBridge(
   const index = cardIndexOf(hadith, card);
   const next = hadith.cards[index + 1];
   if (!next) return undefined; // last card or single-card hadith
-  const random = createSeededRandom(`${card.id}:spot-bridge`);
+  const random = createSeededRandom(exerciseSeed(card, 'spot-bridge'));
   const nextWordCount = splitDisplayWords(next.text).length;
   const openingLength = Math.min(nextWordCount, nextWordCount >= 8 ? 4 : 3);
   const correct = openingOf(next.text, openingLength);
