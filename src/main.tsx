@@ -1,6 +1,7 @@
 import {createRoot} from 'react-dom/client';
 import Root from './Root.tsx';
 import {parseReviewRoute} from './review/reviewRoute';
+import './fonts';
 import './index.css';
 
 // Dev server: a hadith JSON file changed (vite.config.ts › hadith-content-changes). The

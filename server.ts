@@ -7,10 +7,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { Type } from '@google/genai';
 import { enqueueGeminiTask, geminiClient, geminiTtsClient, withGeminiRetries } from './server/gemini.ts';
-import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import { DEFAULT_NEURAL_VOICE, edgeVoiceFor, synthesizeEdge } from './server/edgeTts.ts';
 import {
   alignTranscribedTimestamps,
-  parseEdgeWordBoundaries,
   type RawTranscribedWord,
   splitArabicWords,
   type WordTiming,
@@ -76,79 +75,20 @@ function getSpeechStyle(styleMode: string, voiceName: string): string {
   }
 }
 
-function getNeuralVoiceProfile(voiceName: string): {
-  edgeVoice: string;
-} {
-  switch (voiceName) {
-    case 'Fenrir':
-      return { edgeVoice: 'ar-AE-HamdanNeural' };
-    case 'Puck':
-      return { edgeVoice: 'ar-JO-TaimNeural' };
-    case 'Charon':
-    default:
-      return { edgeVoice: 'ar-SA-HamedNeural' };
-  }
-}
-
-function escapeSsmlText(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
 async function synthesizeNeuralArabic(
   text: string,
   voiceName: string,
   _styleMode: string
 ): Promise<{ buffer: Buffer; wordTimings: WordTiming[] }> {
-  const primary = getNeuralVoiceProfile(voiceName);
-  const candidates = [primary, { edgeVoice: 'ar-SA-HamedNeural' }];
-
+  // Selected voice first, then the default voice as a fallback.
+  const candidates = [...new Set([edgeVoiceFor(voiceName), edgeVoiceFor(DEFAULT_NEURAL_VOICE)])];
   let lastErr: unknown;
-  for (let i = 0; i < candidates.length; i++) {
-    const profile = candidates[i];
-    const tts = new MsEdgeTTS({
-      connectionTimeoutMs: 10000,
-      synthesisTimeoutMs: 25000,
-    });
+  for (const edgeVoice of candidates) {
     try {
-      await tts.setMetadata(
-        profile.edgeVoice,
-        OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3,
-        { wordBoundaryEnabled: true }
-      );
-      // Native neural prosody with real WordBoundary timing metadata
-      const { audioStream, metadataStream } = tts.toStream(escapeSsmlText(text));
-      const chunks: Buffer[] = [];
-      const metaChunks: string[] = [];
-      metadataStream?.on('data', (chunk: Buffer | string) => {
-        metaChunks.push(typeof chunk === 'string' ? chunk : chunk.toString('utf-8'));
-      });
-      for await (const chunk of audioStream) {
-        chunks.push(Buffer.from(chunk));
-      }
-      // Give metadata stream a tick to flush any trailing JSON frame
-      await new Promise((r) => setTimeout(r, 30));
-
-      const buf = Buffer.concat(chunks);
-      if (buf.length < 100) {
-        throw new Error('Neural TTS returned empty audio');
-      }
-      const displayWords = splitArabicWords(text);
-      const rawBoundaries = parseEdgeWordBoundaries(metaChunks);
-      const wordTimings = alignTranscribedTimestamps(displayWords, rawBoundaries);
-      return { buffer: buf, wordTimings };
+      const { buffer, boundaries } = await synthesizeEdge(text, edgeVoice);
+      return { buffer, wordTimings: alignTranscribedTimestamps(splitArabicWords(text), boundaries) };
     } catch (err) {
       lastErr = err;
-    } finally {
-      try {
-        tts.close();
-      } catch {
-        // Ignore close errors
-      }
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('Neural TTS failed');

@@ -10,6 +10,7 @@ HadithDuo is a Duolingo-style web app for memorizing prophetic hadiths **word fo
 
 - **Node.js 22** or newer (`.nvmrc` pins 22; with nvm run `nvm use`).
 - npm (bundled with Node). The repository uses `package-lock.json`; please don't commit other lockfiles.
+- **Git LFS** for the bundled hadith audio (`public/audio/**/*.mp3`): install it once (`git lfs install`) before cloning or pulling, otherwise the MP3s are small pointer files and audio won't play.
 
 ## Getting started
 
@@ -33,7 +34,8 @@ Copy `.env.example` to `.env` to set them. All are optional.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GEMINI_API_KEY` | _(empty)_ | Enables the optional Gemini cloud voice **and voice recitation grading** («سمّع بصوتك»). The default Arabic voice (Microsoft Edge neural TTS) is free and needs no key. |
+| `GEMINI_API_KEY` | _(empty)_ | Enables **voice recitation grading** («سمّع بصوتك») and, in dev builds, the optional Gemini cloud voice. Hadith audio is bundled and needs no key. |
+| `VITE_API_BASE_URL` | _(empty)_ | Build-time address of the API. Empty on the web (same-origin `/api/...`); set to the hosted API for mobile builds. |
 | `GEMINI_DRAFT_MODEL` | `gemini-3.7-flash` | Model used by `npm run content:draft` to draft card splits (word indices only) and explanations. Chosen by a live comparison: first-time valid answers, with meanings closest to the classical commentaries (Ibn Daqīq al-ʿĪd, Ibn Rajab). |
 | `GEMINI_TRANSCRIBE_MODEL` | `gemini-transcribe-1` | Model used for blind recitation transcription (chosen because it does not "autocorrect" the learner's word order). |
 | `PORT` | `3000` | Port of the Express server, in development and production. |
@@ -83,10 +85,23 @@ Other content commands:
 
 Drafts are visible in `npm run dev` only and are stripped from production builds, like the review screen and the dev content API. In drafts, empty explanation fields are warnings ("incomplete draft"); in reviewed files they are errors.
 
+## Hadith audio (offline)
+
+Every text the app speaks is a run of consecutive words of one hadith, so the app ships **one recording per reviewed hadith** and plays any span of it:
+
+- `npm run audio:render` renders each **reviewed** hadith once with the Edge neural voice into `public/audio/<voice>/<hadithId>.mp3`, with one timing per word in `<hadithId>.json`, and writes `public/audio/manifest.json` (duration, size, SHA-256 of the text, date). It re-renders only when the text or voice changes (`-- --force` to redo everything). Drafts are never rendered. If the word timings can't be mapped, it stops with an error for that hadith and writes nothing for it.
+- Run it after marking a hadith reviewed: a test fails while a reviewed hadith has no audio, or audio rendered from an older text.
+- Only the default voice (Charon, `ar-SA-HamedNeural`, 96 kbps) is bundled: all three voices for the 42 hadiths would exceed the 30 MB budget. Production builds hide the voice choice and the Gemini voice source.
+- The player (`src/utils/voicePlayer.ts`) finds the hadith and word range of a text (`src/logic/audioSpan.ts`), seeks to the first word and stops before the next one, with word highlighting from the same timings. In dev builds, text without bundled audio (drafts, other voices) still goes through the server's `/api/tts`.
+- The MP3s are stored with **Git LFS** (`.gitattributes`).
+
 ## Project structure
 
 ```
-server.ts                Express server: TTS, word timestamps, recitation route, serves the app
+server.ts                Express server: dev TTS, word timestamps, recitation route, serves the app
+server/edgeTts.ts        Edge neural TTS (dev /api/tts and npm run audio:render)
+scripts/render-audio.ts  npm run audio:render
+public/audio/            Bundled hadith audio + word timings + manifest (MP3s in Git LFS)
 server/recitation.ts     Voice recitation assessment (blind transcription + scoring)
 src/App.tsx              Root state machine (views, players, progress load/save, unlock rules)
 src/content/             Hadith content

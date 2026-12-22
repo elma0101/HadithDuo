@@ -368,3 +368,90 @@ export function parseEdgeWordBoundaries(rawMetadataChunks: string[]): RawTranscr
   return results;
 }
 
+
+/** Minimum share of words that must match a TTS word boundary directly (strict alignment). */
+export const STRICT_MIN_MATCHED_RATIO = 0.9;
+/** Longest run of consecutive words allowed to be interpolated (strict alignment). */
+export const STRICT_MAX_UNMATCHED_RUN = 3;
+
+export type StrictAlignment =
+  | { ok: true; timings: WordTiming[]; matchedRatio: number }
+  | { ok: false; reason: string };
+
+/**
+ * Word timings for pre-rendered audio: one timing per display word, strictly increasing,
+ * or a refusal. Unlike `alignTranscribedTimestamps`, never falls back to estimated
+ * timings: most words must match a boundary, only short runs are interpolated.
+ */
+export function alignWordTimingsStrict(
+  displayWords: string[],
+  rawSegments: RawTranscribedWord[],
+  totalDurationSec: number
+): StrictAlignment {
+  if (displayWords.length === 0) return { ok: false, reason: 'no words' };
+  const segments = rawSegments
+    .filter((s) => Number.isFinite(s.startSec) && Number.isFinite(s.endSec) && s.endSec >= s.startSec)
+    .sort((a, b) => a.startSec - b.startSec);
+  if (segments.length === 0) return { ok: false, reason: 'the TTS returned no word boundaries' };
+
+  const matched: ({ startSec: number; endSec: number } | null)[] = displayWords.map(() => null);
+  let cursor = 0;
+  displayWords.forEach((word, i) => {
+    const target = normalizeWordForAlign(word);
+    if (!target) return;
+    for (let j = cursor; j < Math.min(segments.length, cursor + 5); j++) {
+      const seg = normalizeWordForAlign(segments[j].word);
+      if (seg === target || (seg.length >= 2 && target.length >= 2 && (seg.includes(target) || target.includes(seg)))) {
+        matched[i] = { startSec: segments[j].startSec, endSec: segments[j].endSec };
+        cursor = j + 1;
+        return;
+      }
+    }
+  });
+
+  const countable = displayWords.filter((w) => normalizeWordForAlign(w)).length || 1;
+  const matchedRatio = matched.filter(Boolean).length / countable;
+  if (matchedRatio < STRICT_MIN_MATCHED_RATIO) {
+    return { ok: false, reason: `only ${Math.round(matchedRatio * 100)}% of the words matched a TTS word boundary` };
+  }
+  let run = 0;
+  for (let i = 0; i < matched.length; i++) {
+    run = matched[i] ? 0 : run + 1;
+    if (run > STRICT_MAX_UNMATCHED_RUN) {
+      return { ok: false, reason: `${run} consecutive words without a boundary near word ${i + 1} («${displayWords[i]}»)` };
+    }
+  }
+
+  // Interpolate the short unmatched runs between their matched neighbours.
+  const timings: WordTiming[] = [];
+  let i = 0;
+  while (i < displayWords.length) {
+    const m = matched[i];
+    if (m) {
+      timings.push({ index: i, word: displayWords[i], startSec: m.startSec, endSec: m.endSec });
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end < displayWords.length && !matched[end]) end++;
+    const from = timings.length ? timings[timings.length - 1].endSec : 0;
+    const to = end < displayWords.length ? matched[end]!.startSec : Math.max(from + 0.3 * (end - i), totalDurationSec);
+    const step = Math.max(0.02, (to - from) / (end - i));
+    for (let k = i; k < end; k++) {
+      const startSec = from + step * (k - i);
+      timings.push({ index: k, word: displayWords[k], startSec, endSec: startSec + step });
+    }
+    i = end;
+  }
+
+  // Strictly increasing, never overlapping.
+  for (let k = 0; k < timings.length; k++) {
+    const prev = timings[k - 1];
+    if (prev && timings[k].startSec < prev.endSec) timings[k].startSec = prev.endSec;
+    if (prev && timings[k].startSec <= prev.startSec) timings[k].startSec = prev.startSec + 0.01;
+    if (timings[k].endSec <= timings[k].startSec) timings[k].endSec = timings[k].startSec + 0.02;
+    timings[k].startSec = Math.round(timings[k].startSec * 1000) / 1000;
+    timings[k].endSec = Math.round(timings[k].endSec * 1000) / 1000;
+  }
+  return { ok: true, timings, matchedRatio };
+}

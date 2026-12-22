@@ -1,5 +1,7 @@
 import type { VoiceId, VoiceSource } from '../logic/speechPrompt';
 import type { WordTiming } from '../logic/wordTimestamps';
+import { apiUrl } from './apiBase';
+import { effectiveBundledVoice, findBundledSpan, loadAudioManifest } from './bundledAudio';
 
 export type VoiceStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
@@ -10,6 +12,7 @@ export interface VoicePlaybackState {
   isRateLimit?: boolean;
 }
 
+// Caches of the dev network path only (bundled audio needs none).
 const blobUrlCache = new Map<string, string>();
 const timestampsCache = new Map<string, WordTiming[]>();
 const STORAGE_AUDIO_PREFIX = 'hadithduo_audio_v1:';
@@ -174,6 +177,49 @@ export async function resumeVoicePlayback(): Promise<boolean> {
   }
 }
 
+/** Shown when a passage has no bundled audio (production and mobile builds). */
+export const AUDIO_UNAVAILABLE_MESSAGE = 'الصوت غير متاح لهذا المقطع.';
+
+/** One audio element per bundled hadith file, reused for every span of that hadith. */
+const bundledElements = new Map<string, HTMLAudioElement>();
+
+function bundledElement(url: string): HTMLAudioElement {
+  let audio = bundledElements.get(url);
+  if (!audio) {
+    audio = new Audio(url);
+    audio.preload = 'auto';
+    bundledElements.set(url, audio);
+  }
+  return audio;
+}
+
+function waitForMetadata(audio: HTMLAudioElement, signal: AbortSignal): Promise<void> {
+  if (audio.readyState >= 1) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const done = () => {
+      audio.removeEventListener('loadedmetadata', done);
+      audio.removeEventListener('error', fail);
+      resolve();
+    };
+    const fail = () => {
+      audio.removeEventListener('loadedmetadata', done);
+      audio.removeEventListener('error', fail);
+      reject(new Error('audio load failed'));
+    };
+    audio.addEventListener('loadedmetadata', done);
+    audio.addEventListener('error', fail);
+    signal.addEventListener('abort', done);
+    audio.load();
+  });
+}
+
+interface PlayOptions {
+  /** Part of the file to play (bundled spans); the whole file when absent. */
+  window?: { startSec: number; endSec: number };
+  /** Word timings known up front (bundled spans), relative to the window start. */
+  timings?: WordTiming[];
+}
+
 export async function playArabicVoice(params: {
   text: string;
   voiceName: VoiceId;
@@ -207,13 +253,16 @@ export async function playArabicVoice(params: {
 
   stopVoicePlayback();
 
-  const cacheKey = makeCacheKey(trimmed, voiceName, voiceSource, styleMode);
+  const isDev = Boolean(import.meta.env?.DEV);
+  // The Gemini voice source exists in dev builds only.
+  const source: VoiceSource = isDev ? voiceSource : 'neural';
+  const cacheKey = makeCacheKey(trimmed, voiceName, source, styleMode);
   const controller = new AbortController();
   activeAbortController = controller;
 
   const ensureWordTimestamps = async (durationSec?: number) => {
     if (!requestTimestamps || !onTimestampsReady) return;
-    const cached = getCachedWordTimestamps(trimmed, voiceName, voiceSource, styleMode);
+    const cached = getCachedWordTimestamps(trimmed, voiceName, source, styleMode);
     if (cached) {
       if (!controller.signal.aborted) {
         onTimestampsReady(cached);
@@ -222,13 +271,13 @@ export async function playArabicVoice(params: {
     }
 
     try {
-      const tsResponse = await fetch('/api/tts/timestamps', {
+      const tsResponse = await fetch(apiUrl('/api/tts/timestamps'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: trimmed,
           voiceName,
-          voiceSource,
+          voiceSource: source,
           styleMode,
           durationSec,
         }),
@@ -249,11 +298,17 @@ export async function playArabicVoice(params: {
     }
   };
 
-  const playUrl = async (audioSrc: string) => {
+  const play = async (audio: HTMLAudioElement, options: PlayOptions = {}) => {
     if (controller.signal.aborted) return;
-
-    const audio = new Audio(audioSrc);
     activeAudio = audio;
+    const win = options.window;
+    const startSec = win?.startSec ?? 0;
+    // Position and length reported to the caller are relative to the span.
+    const spanDuration = () => {
+      const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+      return win ? Math.max(0, Math.min(win.endSec, dur || win.endSec) - startSec) : dur;
+    };
+    const relTime = () => Math.max(0, (audio.currentTime || 0) - startSec);
 
     const ctx: ActivePlaybackContext = {
       audio,
@@ -263,12 +318,32 @@ export async function playArabicVoice(params: {
       onStateChange,
     };
 
+    const finish = () => {
+      stopSyncLoop();
+      audio.ontimeupdate = null;
+      if (activeAudio === audio) {
+        if (win) audio.pause();
+        activeAudio = null;
+        activePlaybackContext = null;
+        onTimeUpdate?.(spanDuration(), spanDuration());
+        onStateChange({ status: 'idle', activeKey: null, errorMessage: null });
+        onEnded?.();
+      }
+    };
+
+    // Span end: checked every frame and on timeupdate (frames pause in background tabs).
+    const reachedSpanEnd = () => Boolean(win) && (audio.currentTime || 0) >= win!.endSec;
+
     const startSyncLoop = () => {
       stopSyncLoop();
       const tick = () => {
         if (activeAudio !== audio || controller.signal.aborted) return;
-        const curr = audio.currentTime || 0;
-        const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+        if (reachedSpanEnd()) {
+          finish();
+          return;
+        }
+        const curr = relTime();
+        const dur = spanDuration();
 
         if (
           typeof pauseAtRatio === 'number' &&
@@ -298,23 +373,10 @@ export async function playArabicVoice(params: {
     ctx.startSyncLoop = startSyncLoop;
     activePlaybackContext = ctx;
 
-    audio.onloadedmetadata = () => {
-      if (activeAudio !== audio || controller.signal.aborted) return;
-      const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
-      onTimeUpdate?.(audio.currentTime || 0, dur);
-      void ensureWordTimestamps(dur > 0 ? dur : undefined);
+    audio.ontimeupdate = () => {
+      if (activeAudio === audio && reachedSpanEnd()) finish();
     };
-
-    audio.onended = () => {
-      stopSyncLoop();
-      if (activeAudio === audio) {
-        activeAudio = null;
-        activePlaybackContext = null;
-        onStateChange({ status: 'idle', activeKey: null, errorMessage: null });
-        onEnded?.();
-      }
-    };
-
+    audio.onended = finish;
     audio.onerror = () => {
       stopSyncLoop();
       if (activeAudio === audio) {
@@ -330,9 +392,23 @@ export async function playArabicVoice(params: {
 
     try {
       onStateChange({ status: 'playing', activeKey: keyId, errorMessage: null });
-      const cachedTs = getCachedWordTimestamps(trimmed, voiceName, voiceSource, styleMode);
-      if (cachedTs && onTimestampsReady) {
-        onTimestampsReady(cachedTs);
+      if (win) {
+        await waitForMetadata(audio, controller.signal);
+        if (controller.signal.aborted) return;
+        audio.currentTime = startSec;
+        onTimeUpdate?.(0, spanDuration());
+        if (options.timings && onTimestampsReady) onTimestampsReady(options.timings);
+      } else {
+        audio.onloadedmetadata = () => {
+          if (activeAudio !== audio || controller.signal.aborted) return;
+          const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+          onTimeUpdate?.(audio.currentTime || 0, dur);
+          void ensureWordTimestamps(dur > 0 ? dur : undefined);
+        };
+        const cachedTs = getCachedWordTimestamps(trimmed, voiceName, source, styleMode);
+        if (cachedTs && onTimestampsReady) {
+          onTimestampsReady(cachedTs);
+        }
       }
       await audio.play();
       startSyncLoop();
@@ -350,20 +426,43 @@ export async function playArabicVoice(params: {
     }
   };
 
+  // 1. Bundled recording of the hadith + the span of this text (offline, every build).
+  if (source === 'neural') {
+    const manifest = await loadAudioManifest();
+    if (controller.signal.aborted) return;
+    const voice = effectiveBundledVoice(voiceName, manifest, isDev);
+    const span = await findBundledSpan(trimmed, voice).catch(() => null);
+    if (controller.signal.aborted) return;
+    if (span) {
+      await play(bundledElement(span.url), {
+        window: { startSec: span.startSec, endSec: span.endSec },
+        timings: span.timings,
+      });
+      return;
+    }
+  }
+
+  // 3. Production and mobile builds: no network TTS.
+  if (!isDev) {
+    onStateChange({ status: 'error', activeKey: null, errorMessage: AUDIO_UNAVAILABLE_MESSAGE });
+    return;
+  }
+
+  // 2. Dev builds only: the server TTS (drafts in the review screen, other voices, Gemini).
   const cachedUrl = blobUrlCache.get(cacheKey) ?? readStoredAudioUrl(cacheKey);
   if (cachedUrl) {
     blobUrlCache.set(cacheKey, cachedUrl);
-    await playUrl(cachedUrl);
+    await play(new Audio(cachedUrl));
     return;
   }
 
   onStateChange({ status: 'loading', activeKey: keyId, errorMessage: null });
 
   try {
-    const response = await fetch('/api/tts', {
+    const response = await fetch(apiUrl('/api/tts'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: trimmed, voiceName, voiceSource, styleMode }),
+      body: JSON.stringify({ text: trimmed, voiceName, voiceSource: source, styleMode }),
       signal: controller.signal,
     });
 
@@ -392,7 +491,7 @@ export async function playArabicVoice(params: {
     storeAudioBlob(cacheKey, blob);
     const objectUrl = URL.createObjectURL(blob);
     blobUrlCache.set(cacheKey, objectUrl);
-    await playUrl(objectUrl);
+    await play(new Audio(objectUrl));
   } catch (err) {
     if (controller.signal.aborted) return;
     if (err instanceof DOMException && err.name === 'AbortError') return;

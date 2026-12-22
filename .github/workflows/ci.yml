@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          lfs: true # bundled hadith audio (public/audio/**/*.mp3)
 
       - name: Set up Node (version from .nvmrc)
         uses: actions/setup-node@v4
