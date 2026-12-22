@@ -157,6 +157,16 @@ export function stopVoicePlayback() {
   }
 }
 
+/**
+ * Stops playback from outside the player (the app going to the background) and tells the
+ * component that started it, so its buttons return to "listen".
+ */
+export function interruptVoicePlayback() {
+  const ctx = activePlaybackContext;
+  stopVoicePlayback();
+  ctx?.onStateChange({ status: 'idle', activeKey: null, errorMessage: null });
+}
+
 export async function resumeVoicePlayback(): Promise<boolean> {
   const ctx = activePlaybackContext;
   if (!ctx || !activeAudio || activeAudio !== ctx.audio) {

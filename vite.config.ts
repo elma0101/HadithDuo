@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig, type Plugin} from 'vite';
+import {defineConfig, loadEnv, type Plugin} from 'vite';
 import {stripDraftHadithSource} from './src/content/stripDrafts';
 
 /** Production builds ship reviewed hadiths only: draft JSON files become `null`. */
@@ -37,7 +37,12 @@ function hadithContentChanges(): Plugin {
   };
 }
 
-export default defineConfig(() => {
+export default defineConfig(({mode}) => {
+  // Mobile builds (`npm run build:mobile`, `.env.mobile`) must know the hosted API address:
+  // relative /api URLs reach nothing inside Capacitor.
+  if (mode === 'mobile' && !loadEnv(mode, process.cwd(), 'VITE_').VITE_API_BASE_URL) {
+    throw new Error('VITE_API_BASE_URL is missing: copy .env.mobile.example to .env.mobile and set it.');
+  }
   return {
     plugins: [stripDraftHadiths(), hadithContentChanges(), react(), tailwindcss()],
     resolve: {

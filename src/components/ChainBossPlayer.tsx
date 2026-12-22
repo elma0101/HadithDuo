@@ -289,7 +289,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
       <LearningCloudBackdrop />
 
       {/* Minimal Calm Header */}
-      <header className="relative z-20 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-4 pb-2 flex items-center justify-between gap-4">
+      <header className="relative z-20 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-[calc(1rem+env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-4">
         <button
           type="button"
           data-testid="chain-boss-exit-btn"

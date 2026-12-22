@@ -36,6 +36,23 @@ export function getOrCreateDeviceId(storage: KeyValueStorage | null): string {
 }
 
 let cached: string | null = null;
+
+/** Loads (or creates and stores) the device id through the app's durable storage. */
+export async function initDeviceId(adapter: {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+}): Promise<string> {
+  const existing = await adapter.get(DEVICE_ID_KEY).catch(() => null);
+  if (existing && UUID.test(existing)) {
+    cached = existing;
+    return existing;
+  }
+  const id = randomUuid();
+  await adapter.set(DEVICE_ID_KEY, id).catch(() => {});
+  cached = id;
+  return id;
+}
+
 export function getDeviceId(): string {
   if (!cached) cached = getOrCreateDeviceId(typeof window !== 'undefined' ? window.localStorage : null);
   return cached;

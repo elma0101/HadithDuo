@@ -52,6 +52,25 @@ Copy `.env.example` to `.env` to set them. All are optional.
 - **CORS** on `/api/*`: the Capacitor origins (`capacitor://localhost`, `https://localhost`, `http://localhost`) and `ALLOWED_ORIGINS`; other cross-origin requests get 403. Same-origin requests (the web app on this server) are unaffected.
 - **Limits** on recitations: 20 per minute per IP, and `RECITATION_DAILY_LIMIT` (60) per day per anonymous device id. The app makes a random UUID on first launch and sends it as `X-Device-Id`; over the limit it gets a 429 with an Arabic message and continues with self-rating. The daily counts are in memory and reset when the server restarts; requests without a device id are limited per IP only.
 
+## Mobile app (Capacitor)
+
+The same React app runs in native Android and iOS shells (`android/`, `ios/`, Capacitor 9, app id `com.hadithduo.app` in `capacitor.config.ts`). Everything works offline except voice recitation grading, which calls the hosted API.
+
+```bash
+cp .env.mobile.example .env.mobile   # set VITE_API_BASE_URL to your hosted API
+npm run build:mobile                 # production build with .env.mobile, then cap sync
+npx cap open android                 # Android Studio (or: cd android && ./gradlew assembleDebug)
+npx cap open ios                     # Xcode, macOS only
+```
+
+- Requirements: JDK 21 and the Android SDK for Android; macOS with Xcode for iOS.
+- Mobile builds contain reviewed hadiths only, the bundled audio of the default voice, and no live TTS.
+- **Storage:** progress, settings and the device id are saved with `@capacitor/preferences` in the app (not the WebView's `localStorage`, which the OS may clear), debounced and immediately when the app goes to the background. On the first launch, progress found in the WebView's `localStorage` is copied over once.
+- **Phone behaviour:** safe areas, no hover sounds or fullscreen on touch devices, the intro splash once a day, the Android back button (player → path → exit), audio/ambience/recording stop in the background, and an offline message on the recitation button.
+- Plugins: `@capacitor/preferences`, `@capacitor/app`, `@capacitor/splash-screen`, `@capacitor/status-bar`.
+- Icons and splash are generated from `resources/` with `@capacitor/assets` (placeholders for now).
+- CI builds the mobile bundle and an Android debug APK on every push. Releasing: [`docs/RELEASE.md`](docs/RELEASE.md).
+
 ## Deploying the API
 
 The mobile app talks to one server only: this API, for voice recitation grading. Everything else works offline. You choose the host and hold the keys; nothing in the repository deploys anything.
@@ -145,6 +164,11 @@ server/app.ts            The Express app: production routes, CORS, limits, dev-o
 server/ttsRoutes.ts      Dev-only live TTS routes (/api/tts, /api/tts/timestamps)
 server/cors.ts, privacy.ts  CORS for the app origins; the /privacy page
 Dockerfile               Container image of the server (API_ONLY=1 for the API only)
+capacitor.config.ts      Capacitor config (APP_ID, APP_NAME)
+android/, ios/           Native projects (Capacitor)
+resources/               Icon and splash sources (@capacitor/assets)
+src/appStorage.ts        Start-up: durable storage, web → native copy, progress before first render
+src/hooks/useNativeShell.ts  App lifecycle and Android back button
 server/edgeTts.ts        Edge neural TTS (dev /api/tts and npm run audio:render)
 scripts/render-audio.ts  npm run audio:render
 public/audio/            Bundled hadith audio + word timings + manifest (MP3s in Git LFS)

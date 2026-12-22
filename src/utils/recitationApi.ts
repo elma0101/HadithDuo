@@ -18,20 +18,34 @@ export class RecitationApiError extends Error {
 /** Client-side ceiling: server transcription timeout (25 s) + upload headroom. */
 export const RECITATION_CLIENT_TIMEOUT_MS = 35_000;
 
-let availabilityPromise: Promise<boolean> | null = null;
+/**
+ * `available`: the server can grade recitations. `unavailable`: it answered but has no
+ * transcription provider (the button stays hidden). `offline`: no connection or the API is
+ * unreachable (the button explains that it needs the internet).
+ */
+export type RecitationAvailability = 'available' | 'unavailable' | 'offline';
 
-/** Whether the server can assess recitations (has a transcription provider). Cached per page load. */
-export function fetchRecitationAvailability(): Promise<boolean> {
+let availabilityPromise: Promise<RecitationAvailability> | null = null;
+
+/** Cached per page load; an `offline` answer is retried on the next call. */
+export function fetchRecitationStatus(): Promise<RecitationAvailability> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve('offline');
   if (!availabilityPromise) {
-    availabilityPromise = fetch(apiUrl('/api/health'))
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { recitationAvailable?: unknown } | null) => body?.recitationAvailable === true)
-      .catch(() => {
-        availabilityPromise = null; // retry on the next mount after a network blip
-        return false;
-      });
+    const pending: Promise<RecitationAvailability> = fetch(apiUrl('/api/health'))
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((body: { recitationAvailable?: unknown }) => (body?.recitationAvailable === true ? 'available' : 'unavailable') as RecitationAvailability)
+      .catch(() => 'offline' as const);
+    availabilityPromise = pending;
+    void pending.then((status) => {
+      if (status === 'offline' && availabilityPromise === pending) availabilityPromise = null;
+    });
   }
   return availabilityPromise;
+}
+
+/** Whether the server can assess recitations right now. */
+export function fetchRecitationAvailability(): Promise<boolean> {
+  return fetchRecitationStatus().then((status) => status === 'available');
 }
 
 export async function assessRecitationAudio(params: {

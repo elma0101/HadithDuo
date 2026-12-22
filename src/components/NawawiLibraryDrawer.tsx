@@ -57,7 +57,7 @@ export const NawawiLibraryDrawer: React.FC<NawawiLibraryDrawerProps> = ({
       onClick={onClose}
     >
       <aside
-        className="relative w-full max-w-md h-full bg-[#16192e] border-l border-[#f2b857]/30 shadow-[0_0_60px_rgba(6,8,18,0.88)] flex flex-col"
+        className="relative w-full max-w-md h-full pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-[#16192e] border-l border-[#f2b857]/30 shadow-[0_0_60px_rgba(6,8,18,0.88)] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="px-5 py-4 border-b border-[#f2b857]/20 flex items-center justify-between gap-3 shrink-0 bg-[#1a1e36]">

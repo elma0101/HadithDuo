@@ -255,6 +255,14 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 
 ---
 
+## 7b. Mobile app (Capacitor, Phase 3)
+- `android/` and `ios/` (Capacitor 9), `webDir: dist`, app id `com.hadithduo.app` (`capacitor.config.ts`). `npm run build:mobile` = `vite build --mode mobile` (reads `.env.mobile`, requires `VITE_API_BASE_URL`) + `cap sync`. Plugins: preferences, app, splash-screen, status-bar.
+- **Storage** (`src/logic/storageAdapter.ts`, `progressPersistence.ts`, `src/appStorage.ts`): async adapter (localStorage on the web, Preferences in the app). Progress and the device id load before the first render (short navy screen); saves are debounced (400 ms) and flushed when the page hides or the app goes to the background. First native launch copies `hadithduo_v5_state` / v4 / device id from the WebView's localStorage once (marker `hadithduo_web_copy_done`).
+- **Phone shell** (`src/hooks/useNativeShell.ts`, `src/logic/backNavigation.ts`): back button skips the intro, closes the open player (like its ✕), returns to the path, else exits. Background: stops voice, ambience (stays off until the next tap) and any recording (discarded, «التسجيل توقف»), saves progress.
+- **Touch devices** (`(hover: none)` or native): no hover sounds, no fullscreen, no button callouts; safe-area insets on the top bar, player headers, hero, drawer and page bottom; `viewport-fit=cover`; status bar dark style over the navy theme. Intro splash at most once a day in the app.
+- **Microphone:** WebView `getUserMedia` with `RECORD_AUDIO` / `MODIFY_AUDIO_SETTINGS` (Android) and `NSMicrophoneUsageDescription` (iOS, Arabic then English). Offline or API unreachable → «التسميع الصوتي يحتاج اتصالًا بالإنترنت», self-rating continues.
+- CI builds the mobile bundle and an Android debug APK; `docs/RELEASE.md` is the store checklist.
+
 ## 8. What is implemented vs. not
 
 ### ✅ Implemented and working
@@ -271,7 +279,7 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 - Recitation grading checks words, not tashkeel or tajwid; free-tier rate limit; swapped words inside very well-known formulas may be "autocorrected" by the transcriber.
 
 ### ❌ Not implemented
-- Accounts, cloud sync, backend database; Capacitor apps (Phase 3, in progress); reminders and daily goals (Phase 4); translations; human reciter audio; E2E tests; ESLint/Prettier.
+- Accounts, cloud sync, backend database; store submission of the apps (owner, `docs/RELEASE.md`); reminders and daily goals (Phase 4); translations; human reciter audio; E2E tests; ESLint/Prettier.
 
 ---
 

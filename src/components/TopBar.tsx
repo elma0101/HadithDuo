@@ -18,7 +18,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const mastery = computeOverallProgress(progress);
 
   return (
-    <header className="sticky top-0 z-30 bg-[#181b30]/92 backdrop-blur-md border-b border-[#f2b857]/20">
+    <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-[#181b30]/92 backdrop-blur-md border-b border-[#f2b857]/20">
       <div className="max-w-5xl w-full mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6">
         {/* Zone 1: Brand wordmark with generous padding and LTR isolation so it never clips */}
         <button
