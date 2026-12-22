@@ -311,12 +311,12 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
           {/* Linked 7-Passage Anchor Chain */}
           <section
             data-testid="chain-boss-sequence"
-            aria-label="سلسلة وصل المقاطع السبعة"
+            aria-label={`سلسلة وصل مقاطع الحديث (${toArabicDigits(links.length)})`}
             className="rounded-2xl border border-[#f2b857]/28 bg-[#14172b]/92 p-4 sm:p-5 space-y-3"
           >
             <div className="text-xs font-semibold text-[#f2b857] flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>سلسلة الترابط بين المقاطع السبعة (مفاتيح البداية فقط)</span>
+              <span>سلسلة الترابط بين مقاطع الحديث ({toArabicDigits(links.length)}) · مفاتيح البداية فقط</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
