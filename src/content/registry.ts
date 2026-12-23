@@ -1,14 +1,12 @@
 /**
- * Registry of all hadith content files. Every file in `src/content/hadiths/` must be
- * imported here explicitly (a test fails otherwise): `import.meta.glob` would not work
- * in the tsx server or the tests.
+ * Registry of all hadith content files. The explicit import list lives in
+ * `hadithFiles.generated.ts` (written by `npm run content:index`; tests fail when it is out
+ * of date or misses a file): `import.meta.glob` would not work in the tsx server or tests.
  *
  * Callers decide whether drafts are visible: the client passes `import.meta.env.DEV`,
  * the server passes `process.env.NODE_ENV !== 'production'`. The default hides drafts.
  */
-import nawawi1 from './hadiths/nawawi-1.json';
-import nawawi2 from './hadiths/nawawi-2.json';
-import nawawi16 from './hadiths/nawawi-16.json';
+import { HADITH_FILES } from './hadithFiles.generated';
 import { resolveChainBossLinks, resolveHadithCards } from './exerciseGenerator';
 import type { ChainBossLink, HadithContent, HadithFlashcard } from './types';
 
@@ -18,11 +16,7 @@ export const JIBRIL_HADITH_ID = 'nawawi-2';
  * Every imported file. In production builds a draft file is replaced by `null`
  * (Vite plugin `strip-draft-hadiths`), so its text never reaches the bundle.
  */
-const IMPORTED_CONTENT: (HadithContent | null)[] = [
-  nawawi1 as HadithContent | null,
-  nawawi2 as HadithContent | null,
-  nawawi16 as HadithContent | null,
-];
+const IMPORTED_CONTENT = HADITH_FILES as readonly (HadithContent | null)[];
 
 /** Raw content of every registered hadith, in Nawawi order. */
 export const ALL_HADITH_CONTENT: readonly HadithContent[] = IMPORTED_CONTENT.filter(
