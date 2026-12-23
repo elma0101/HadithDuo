@@ -31,6 +31,7 @@ import {
   reconstructHadithFromStages,
   stripArabicTashkeel,
   verifyCanonicalHadithIntegrity,
+  type UserProgress,
 } from './lessonEngine';
 import {
   buildDailyFlashcardQueue,
@@ -917,8 +918,24 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   assert.ok(g3.intervalDays >= 7);
   assert.equal(g3.tier, 3);
 
+  // A learner whose current hadith is Jibril (other hadiths come before it in path order).
+  const onJibril = (progress: UserProgress): UserProgress => ({
+    ...progress,
+    hadithStates: {
+      ...progress.hadithStates,
+      'nawawi-2': {
+        status: 'learning' as const,
+        unlockedAt: '2026-12-09',
+        learnedAt: null,
+        masteredAt: null,
+        chainBossPassed: false,
+        chainBossBestScore: 0,
+      },
+    },
+  });
+
   // Complete Day 1's 3 cards via recordFlashcardRating (the date drives the schedule day)
-  let p = { ...INITIAL_USER_PROGRESS };
+  let p = onJibril({ ...INITIAL_USER_PROGRESS });
   p = recordFlashcardRating(p, 'jibril-c1', 'good', '2026-12-09');
   p = recordFlashcardRating(p, 'jibril-c2', 'hard', '2026-12-09');
   p = recordFlashcardRating(p, 'jibril-c3', 'easy', '2026-12-09');
@@ -957,7 +974,7 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   assert.ok(nodesMid.masteryPct > 0 && nodesMid.masteryPct < 90);
 
   // Tier 3 across all 9 cards unlocks the Chain Boss (>=70% per passage), while overall Mastery stays < 90 until Chain Boss passes
-  let beforeChainBoss = { ...INITIAL_USER_PROGRESS };
+  let beforeChainBoss = onJibril({ ...INITIAL_USER_PROGRESS });
   for (const card of HADITH_JIBRIL_FLASHCARDS) {
     beforeChainBoss = recordFlashcardRating(beforeChainBoss, card.id, 'easy', '2026-12-09');
     beforeChainBoss = recordFlashcardRating(beforeChainBoss, card.id, 'easy', '2026-12-12');

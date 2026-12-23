@@ -3,6 +3,18 @@
   "format": "audio-24khz-96kbitrate-mono-mp3",
   "entries": [
     {
+      "hadithId": "nawawi-1",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-1.mp3",
+      "timings": "Charon/nawawi-1.json",
+      "durationSec": 25.008,
+      "sizeBytes": 300096,
+      "wordCount": 51,
+      "textSha256": "61e7dae9a2c0b823bb43ac64082c9ca2cddfe67d0cef0e77f7ec21fb8c0414f9",
+      "renderedAt": "2026-12-23"
+    },
+    {
       "hadithId": "nawawi-2",
       "voice": "Charon",
       "edgeVoice": "ar-SA-HamedNeural",
@@ -13,6 +25,114 @@
       "wordCount": 184,
       "textSha256": "a5a2633e79e0c36ce3dcc21df2b63762f9eabdafa0d63390581e7b26fbe7bd91",
       "renderedAt": "2026-12-22"
+    },
+    {
+      "hadithId": "nawawi-3",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-3.mp3",
+      "timings": "Charon/nawawi-3.json",
+      "durationSec": 22.104,
+      "sizeBytes": 265248,
+      "wordCount": 44,
+      "textSha256": "72e8ecea316da6c28a5bb3ce049ae6f5ae4c1f1e62538d53506f6457edc6d0b5",
+      "renderedAt": "2026-12-23"
+    },
+    {
+      "hadithId": "nawawi-11",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-11.mp3",
+      "timings": "Charon/nawawi-11.json",
+      "durationSec": 15.504,
+      "sizeBytes": 186048,
+      "wordCount": 36,
+      "textSha256": "7172b7fc56169cfd90c659c1c72c0981c52397155fa9049e870c1f68065a7c37",
+      "renderedAt": "2026-12-23"
+    },
+    {
+      "hadithId": "nawawi-12",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-12.mp3",
+      "timings": "Charon/nawawi-12.json",
+      "durationSec": 9.552,
+      "sizeBytes": 114624,
+      "wordCount": 22,
+      "textSha256": "c76bec1af2c1747f80a971d189ce0e4d81d5f1a0c83742c350da525c31884355",
+      "renderedAt": "2026-12-23"
+    },
+    {
+      "hadithId": "nawawi-13",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-13.mp3",
+      "timings": "Charon/nawawi-13.json",
+      "durationSec": 13.8,
+      "sizeBytes": 165600,
+      "wordCount": 32,
+      "textSha256": "199c485d1d563863586eb780a8873bded7876db2ee7d9c719ab737d1c1317e79",
+      "renderedAt": "2026-12-23"
+    },
+    {
+      "hadithId": "nawawi-14",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-14.mp3",
+      "timings": "Charon/nawawi-14.json",
+      "durationSec": 15.648,
+      "sizeBytes": 187776,
+      "wordCount": 30,
+      "textSha256": "50cc49799464949fe681866a38c8488b4694ccf21ac91fc697b0c6789f4acc61",
+      "renderedAt": "2026-12-23"
+    },
+    {
+      "hadithId": "nawawi-15",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-15.mp3",
+      "timings": "Charon/nawawi-15.json",
+      "durationSec": 18.456,
+      "sizeBytes": 221472,
+      "wordCount": 40,
+      "textSha256": "19a6bce5aa9be742938f2eb673e6fc1063acf30ea174bf550552bd1a30abdbee",
+      "renderedAt": "2026-12-23"
+    },
+    {
+      "hadithId": "nawawi-16",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-16.mp3",
+      "timings": "Charon/nawawi-16.json",
+      "durationSec": 12.936,
+      "sizeBytes": 155232,
+      "wordCount": 23,
+      "textSha256": "5de3caba7de12a1d291aa0266b9cf6e5aaa262e2e2bc0b7cd2dded36121070cf",
+      "renderedAt": "2026-12-23"
+    },
+    {
+      "hadithId": "nawawi-17",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-17.mp3",
+      "timings": "Charon/nawawi-17.json",
+      "durationSec": 18.144,
+      "sizeBytes": 217728,
+      "wordCount": 37,
+      "textSha256": "f36798571e34dd886a9f6f83ef8d3637951c1c0e6b533d4849da6c8f4e7f63cb",
+      "renderedAt": "2026-12-23"
+    },
+    {
+      "hadithId": "nawawi-18",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-18.mp3",
+      "timings": "Charon/nawawi-18.json",
+      "durationSec": 17.016,
+      "sizeBytes": 204192,
+      "wordCount": 35,
+      "textSha256": "f3657b32deeb3ef9fda6b19f622d2918c4a560e3d8aad39013582d6fb11b85da",
+      "renderedAt": "2026-12-23"
     }
   ]
 }

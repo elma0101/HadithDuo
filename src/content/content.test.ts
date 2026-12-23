@@ -199,10 +199,16 @@ test('production builds replace non-reviewed hadith files with null (strip-draft
   const { stripDraftHadithSource } = await import('./stripDrafts');
   const file = (name: string) => path.join(HADITHS_DIR, name);
   const read = (name: string) => fs.readFileSync(file(name), 'utf8');
-  assert.equal(stripDraftHadithSource(file('nawawi-16.json'), read('nawawi-16.json')), 'null');
-  assert.equal(stripDraftHadithSource(file('nawawi-1.json'), read('nawawi-1.json')), 'null');
+  const files = fs.readdirSync(HADITHS_DIR).filter((f) => f.endsWith('.json'));
+  const status = (name: string) => (JSON.parse(read(name)) as { reviewStatus: string }).reviewStatus;
+  for (const name of files) {
+    const expected = status(name) === 'reviewed' ? null : 'null';
+    assert.equal(stripDraftHadithSource(file(name), read(name)), expected, name);
+    assert.equal(stripDraftHadithSource(`${file(name)}?import`, read(name)), expected, `${name}?import`);
+  }
   assert.equal(stripDraftHadithSource(file('nawawi-2.json'), read('nawawi-2.json')), null, 'reviewed kept');
-  assert.equal(stripDraftHadithSource(`${file('nawawi-16.json')}?import`, read('nawawi-16.json')), 'null');
+  const draft = { ...JSON.parse(read('nawawi-2.json')), reviewStatus: 'draft', reviewedAt: null };
+  assert.equal(stripDraftHadithSource(file('nawawi-2.json'), JSON.stringify(draft)), 'null', 'a draft is stripped');
   assert.equal(stripDraftHadithSource('/app/src/content/distractorWords.json', '{"words":[]}'), null);
   assert.equal(stripDraftHadithSource(file('broken.json'), '{not json'), null);
 });

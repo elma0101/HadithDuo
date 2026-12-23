@@ -219,7 +219,7 @@ test('the writer orders keys by schema, writes atomically and refreshes the inde
 // ---------------------------------------------------------------------------
 
 function emptyFieldsDraft(): HadithContent {
-  const h = clone(getHadith('nawawi-16', DEV)!);
+  const h = { ...clone(getHadith('nawawi-16', DEV)!), reviewStatus: 'draft' as const, reviewedAt: null };
   h.cards[0].topicCue = '';
   h.cards[0].meaning = '';
   h.cards[1].comprehension = { question: '', correct: '', distractors: ['', '', ''] };
@@ -236,7 +236,7 @@ test('validator: empty explanation fields are warnings in a draft, errors once r
 });
 
 test('validator: approval flags are rejected in a reviewed file; generatorSalt must be a non-negative integer', () => {
-  const draft = clone(getHadith('nawawi-16', DEV)!);
+  const draft = { ...clone(getHadith('nawawi-16', DEV)!), reviewStatus: 'draft' as const, reviewedAt: null };
   draft.cards[0].approved = true;
   draft.cards[1].generatorSalt = 2;
   assert.deepEqual(validateHadithDetailed(draft).errors, []);

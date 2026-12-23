@@ -47,7 +47,14 @@ function learner(over: Partial<UserProgress> = {}, dueDays: number[] = []): User
   const flashcardStates = Object.fromEntries(
     dueDays.map((offset, i) => [JIBRIL_CARDS[i], cardDueOn(JIBRIL_CARDS[i], TODAY_DAY + offset)])
   );
-  return { ...base, flashcardStates, newCardsIntroducedDay: TODAY_DAY, newCardsIntroducedCount: 0, ...over };
+  // The learner is on Jibril: every hadith before it in path order is already learned.
+  const hadithStates = { ...base.hadithStates };
+  for (const [id, state] of Object.entries(hadithStates)) {
+    const order = getHadith(id)?.order ?? 0;
+    if (order < 2) hadithStates[id] = { ...state, status: 'learned', learnedAt: TODAY };
+  }
+  hadithStates[JIBRIL_HADITH_ID] = { ...hadithStates[JIBRIL_HADITH_ID], status: 'learning', unlockedAt: TODAY };
+  return { ...base, hadithStates, flashcardStates, newCardsIntroducedDay: TODAY_DAY, newCardsIntroducedCount: 0, ...over };
 }
 
 test('parseReminderTime accepts HH:MM only', () => {
