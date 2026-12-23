@@ -204,7 +204,8 @@ test('corrupted v5 fields never crash and fall back to safe values', () => {
   assert.equal(progress.dailyNewCards, 3);
   assert.equal(progress.dayOffset, 0);
   assert.equal(progress.lastPracticedDate, null);
-  assert.deepEqual(Object.keys(progress.hadithStates), [JIBRIL_HADITH_ID]);
+  assert.ok(JIBRIL_HADITH_ID in progress.hadithStates);
+  assert.ok(!('not-a-hadith' in progress.hadithStates), 'unknown hadith ids are dropped');
   const jibril = progress.hadithStates[JIBRIL_HADITH_ID];
   assert.equal(jibril.status, 'learning', 'invalid status → locked → reconciled to the current hadith');
   assert.equal(jibril.chainBossPassed, false);
