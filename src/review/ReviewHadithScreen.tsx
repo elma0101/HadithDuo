@@ -27,6 +27,7 @@ import { toArabicDigits } from '../logic/manuscriptMap';
 import { splitDisplayWords } from '../logic/arabicText';
 import { DevApiError, reviewApi, type HadithDescription, type RegenerableField } from './reviewApi';
 import { ReviewPreview, type PreviewTarget } from './ReviewPreview';
+import { PlayToggle, RecordingBar, useHadithRecording, useReviewPlayer, wordRangeWindow, type RecordingState, type ReviewPlayer } from './reviewAudio';
 import { STATUS_LABEL } from './reviewRoute';
 
 const HONORIFIC_STYLE = (style as { honorificStyle: HonorificStyle | null }).honorificStyle;
@@ -134,6 +135,16 @@ export const ReviewHadithScreen: React.FC<Props> = ({ hadithId, onBack, onDirtyC
     () => (draft && !readOnly ? reviewBlockers(draft, liveFindings, getLocalDateIso()) : []),
     [draft, readOnly, liveFindings]
   );
+  const recording = useHadithRecording(hadithId, draft?.text ?? '');
+  const player = useReviewPlayer();
+  const cardStarts = useMemo(() => {
+    if (!draft) return null;
+    try {
+      return boundariesFromCards(draft.cards);
+    } catch {
+      return null;
+    }
+  }, [draft]);
   const resolved = useMemo(() => {
     if (!draft || (liveValidation?.errors.length ?? 0) > 0) return null;
     try {
@@ -279,6 +290,8 @@ export const ReviewHadithScreen: React.FC<Props> = ({ hadithId, onBack, onDirtyC
         hadith={draft}
         findings={liveFindings}
         readOnly={readOnly}
+        recording={recording}
+        player={player}
         onToggleGap={(wordIndex) => edit(toggleBoundary(draft, wordIndex))}
         onReplaceText={(text) => edit(replaceText(draft, text))}
       />
@@ -310,6 +323,19 @@ export const ReviewHadithScreen: React.FC<Props> = ({ hadithId, onBack, onDirtyC
             onChange={(patch) => updateCard(index, patch)}
             onRegenerate={(field) => regenerate(index, field)}
             onPreview={() => resolved && setPreview({ kind: 'card', card: resolved.cards[index], hadithId: draft.id })}
+            listen={
+              recording.kind === 'ready' && cardStarts
+                ? {
+                    playing: player.playingKey === `card-${index}`,
+                    play: () => {
+                      const end = (cardStarts[index + 1] ?? recording.recording.words.length) - 1;
+                      const w = wordRangeWindow(recording.recording, cardStarts[index], end);
+                      player.play(`card-${index}`, recording.recording.url, w.startSec, w.endSec, recording.recording.words);
+                    },
+                    stop: player.stop,
+                  }
+                : null
+            }
           />
         ))}
       </section>
@@ -380,7 +406,9 @@ const TextPanel: React.FC<{
   readOnly: boolean;
   onToggleGap: (wordIndex: number) => void;
   onReplaceText: (text: string) => void;
-}> = ({ hadith, findings, readOnly, onToggleGap, onReplaceText }) => {
+  recording: RecordingState;
+  player: ReviewPlayer;
+}> = ({ hadith, findings, readOnly, onToggleGap, onReplaceText, recording, player }) => {
   const [editing, setEditing] = useState<string | null>(null);
   const words = useMemo(() => splitDisplayWords(hadith.text), [hadith.text]);
   const marks = useMemo(() => findingsByWord(hadith.text, findings), [hadith.text, findings]);
@@ -402,6 +430,7 @@ const TextPanel: React.FC<{
           </button>
         )}
       </div>
+      {editing === null && <RecordingBar state={recording} player={player} />}
       {editing !== null ? (
         <div className="space-y-3">
           <p className="flex items-start gap-2 text-xs text-[#ffb4b4] bg-[#3a1f24] border border-[#e57373]/40 rounded-xl p-3">
@@ -457,13 +486,27 @@ const TextPanel: React.FC<{
                     </button>
                   )}
                   <span
-                    className={
+                    data-testid={`word-${i}`}
+                    onClick={
+                      recording.kind === 'ready'
+                        ? () => {
+                            const { words: timed, url } = recording.recording;
+                            const w = wordRangeWindow(recording.recording, i, timed.length - 1);
+                            player.play(`from-${i}`, url, w.startSec, w.endSec, timed);
+                          }
+                        : undefined
+                    }
+                    className={[
                       marks[i] === 'error'
                         ? 'bg-[#e57373]/25 underline decoration-[#ff8a80] decoration-wavy'
                         : marks[i] === 'warning'
                           ? 'underline decoration-[#f2b857] decoration-dotted'
-                          : undefined
-                    }
+                          : '',
+                      recording.kind === 'ready' ? 'cursor-pointer hover:text-[#f2b857] rounded transition-colors' : '',
+                      player.currentWord === i ? 'bg-[#f2b857]/30 text-[#fff4d6]' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined}
                     title={marks[i] ? findings.filter((f) => f.start < hadith.text.length).map((f) => f.message).join('\n') : undefined}
                   >
                     {word}
@@ -494,7 +537,9 @@ const CardEditor: React.FC<{
   onChange: (patch: Partial<CardContent>) => void;
   onRegenerate: (field: RegenerableField) => void;
   onPreview: () => void;
-}> = ({ card, index, readOnly, aiAvailable, busy, resolvedCard, onChange, onRegenerate, onPreview }) => {
+  /** Plays this card's words from the bundled recording (null: no usable recording). */
+  listen: { playing: boolean; play: () => void; stop: () => void } | null;
+}> = ({ card, index, readOnly, aiAvailable, busy, resolvedCard, onChange, onRegenerate, onPreview, listen }) => {
   const comp = card.comprehension;
   const setComp = (patch: Partial<CardContent['comprehension']>) => onChange({ comprehension: { ...comp, ...patch } });
   const regen = (field: RegenerableField) => (
@@ -525,6 +570,9 @@ const CardEditor: React.FC<{
           البطاقة {toArabicDigits(index + 1)} <span className="text-[#989ec2] font-normal text-xs">({card.id} · {toArabicDigits(splitDisplayWords(card.text).length)} كلمة)</span>
         </h3>
         <div className="flex flex-wrap items-center gap-2">
+          {listen && (
+            <PlayToggle testId={`listen-${index}`} label="استماع" playing={listen.playing} onPlay={listen.play} onStop={listen.stop} />
+          )}
           <button type="button" data-testid={`preview-${index}`} disabled={!resolvedCard} onClick={onPreview} className={`${smallButton} border-[#f2b857]/40 text-[#faeccb]`}>
             <Eye className="w-3.5 h-3.5" /> معاينة
           </button>

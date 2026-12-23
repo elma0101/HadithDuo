@@ -10,6 +10,8 @@ import { DevApiError, reviewApi, type ContentStatusRow } from './reviewApi';
 import { parseReviewRoute, reviewHash, STATUS_LABEL, type ReviewRoute } from './reviewRoute';
 import { ReviewHadithScreen } from './ReviewHadithScreen';
 import { NAWAWI_FORTY_HADITHS } from '../data/nawawiForty';
+import type { AudioManifest } from '../content/audioManifest';
+import { fetchReviewManifest, manifestEntry, PlayToggle, recordingUrl, useReviewPlayer } from './reviewAudio';
 
 const STATUS_STYLE: Record<ContentStatusRow['status'], string> = {
   no_source: 'bg-[#22253f] text-[#989ec2] border-[#989ec2]/20',
@@ -97,6 +99,12 @@ const ReviewList: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmReopen, setConfirmReopen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [manifest, setManifest] = useState<AudioManifest | null>(null);
+  const player = useReviewPlayer();
+
+  useEffect(() => {
+    void fetchReviewManifest().then(setManifest);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -184,6 +192,20 @@ const ReviewList: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
                     <span className={`text-xs w-16 ${row.warnings.length ? 'text-[#f2b857]' : 'text-[#989ec2]'}`}>
                       {toArabicDigits(row.warnings.length)} تنبيه
                     </span>
+                    {(() => {
+                      const entry = manifestEntry(manifest, row.id);
+                      return entry ? (
+                        <PlayToggle
+                          testId={`play-${row.id}`}
+                          label="استماع"
+                          playing={player.playingKey === row.id}
+                          onPlay={() => player.play(row.id, recordingUrl(entry))}
+                          onStop={player.stop}
+                        />
+                      ) : (
+                        <span className="text-xs text-[#989ec2] w-16">لا تسجيل</span>
+                      );
+                    })()}
                     <RowAction row={row} busy={busyId === row.id} confirming={confirmReopen === row.id} onClick={() => act(row)} />
                   </li>
                 ))}
