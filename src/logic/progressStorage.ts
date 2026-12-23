@@ -19,6 +19,7 @@ import { isoDateToDayNumber } from './dates';
 import { normalizeVoiceSource, type VoiceId } from './speechPrompt';
 import { applyHadithProgression, type ProgressionContext } from './hadithProgress';
 import { JIBRIL_HADITH_ID } from '../content/registry';
+import { sanitizeReminderSettings } from './reminders';
 
 export const PROGRESS_KEY_V5 = 'hadithduo_v5_state';
 export const PROGRESS_KEY_V4 = 'hadithduo_v4_state';
@@ -149,6 +150,7 @@ function sanitizeSharedFields(parsed: Raw): Omit<
     goalNoticePending: parsed.goalNoticePending === true,
     streakFreezeUsedFor: isoOrNull(parsed.streakFreezeUsedFor),
     streakFreezeNoticeShownFor: isoOrNull(parsed.streakFreezeNoticeShownFor),
+    reminder: sanitizeReminderSettings(parsed.reminder),
   };
 }
 

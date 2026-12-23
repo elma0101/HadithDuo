@@ -11,6 +11,9 @@ import {
 } from 'lucide-react';
 import { UserProgress, type DailyNewCardsLimit } from '../logic/lessonEngine';
 import { DAILY_GOAL_OPTIONS, dailyGoalDetail } from '../logic/dailyGoal';
+import type { ReminderSettings } from '../logic/reminders';
+import type { ReminderPermission } from '../utils/reminderNotifications';
+import { ReminderSettingsSection } from './ReminderControls';
 import {
   computeHadithMasteryMetrics,
   getDailySessionSummaryForProgress,
@@ -39,6 +42,12 @@ interface SettingsViewProps {
   onSelectVoice: (voice: VoiceId) => void;
   onSelectVoiceSource: (source: VoiceSource) => void;
   onResetProgress: () => void;
+  /** Native app only (null on the web, which has no reminders). */
+  reminder?: {
+    permission: ReminderPermission;
+    onChange: (value: ReminderSettings) => void;
+    onFixPermission: () => void;
+  } | null;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -54,6 +63,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSelectVoice,
   onSelectVoiceSource,
   onResetProgress,
+  reminder = null,
 }) => {
   const [dayAdvanceNotice, setDayAdvanceNotice] = useState(false);
 
@@ -233,6 +243,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             })}
           </div>
         </div>
+
+        {/* Daily reminder (native app only) */}
+        {reminder && (
+          <ReminderSettingsSection
+            value={progress.reminder}
+            permission={reminder.permission}
+            onChange={reminder.onChange}
+            onFixPermission={reminder.onFixPermission}
+          />
+        )}
 
         {/* Dev builds only: simulate the next calendar day for spaced repetition */}
         {isDevBuild && (

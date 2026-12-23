@@ -46,6 +46,7 @@ test('a pre-Phase-4 v5 save loads unchanged, plus the new fields (existing learn
   assert.equal(progress.onboardingCompletedAt, TODAY);
   assert.equal(progress.goalNoticePending, true);
   assert.equal(progress.streakFreezeUsedFor, null);
+  assert.deepEqual(progress.reminder, { enabled: false, time: '20:00' }); // PR B: off until chosen
 });
 
 test('a v4 learner migrated to v5 also skips onboarding', () => {

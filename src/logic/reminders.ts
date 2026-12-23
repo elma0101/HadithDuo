@@ -42,6 +42,13 @@ export interface ReminderEntry {
   dueCount: number;
 }
 
+/** Stored reminder settings, sanitized: off and 20:00 unless valid values were saved. */
+export function sanitizeReminderSettings(value: unknown): ReminderSettings {
+  const raw = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+  const time = typeof raw.time === 'string' && parseReminderTime(raw.time) !== null ? raw.time : DEFAULT_REMINDER_TIME;
+  return { enabled: raw.enabled === true, time };
+}
+
 /** `HH:MM` → minutes after midnight, or null if invalid. */
 export function parseReminderTime(time: string): number | null {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);

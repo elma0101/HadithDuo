@@ -37,6 +37,16 @@ import {
 import { TopBar } from './components/TopBar';
 import { FullScreenHeroMenu } from './components/FullScreenHeroMenu';
 import { DailyGoalOnboarding } from './components/DailyGoalOnboarding';
+import { ReminderTimeStep } from './components/ReminderControls';
+import { DEFAULT_REMINDER_TIME, type ReminderSettings } from './logic/reminders';
+import {
+  getReminderPermission,
+  onReminderTap,
+  openReminderSettings,
+  requestReminderPermission,
+  syncReminders,
+  type ReminderPermission,
+} from './utils/reminderNotifications';
 import { Toast } from './components/Toast';
 import { SettingsView } from './components/SettingsView';
 import { MemorizationPath } from './components/MemorizationPath';
@@ -149,6 +159,15 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
   });
   /** After the app went to the background: ambience stays off until the next tap. */
   const [lifecyclePaused, setLifecyclePaused] = useState(false);
+  /** Native app: notification permission for the daily reminder (Settings shows a notice). */
+  const [reminderPermission, setReminderPermission] = useState<ReminderPermission>('unavailable');
+  /** Onboarding «متى نذكّرك؟» choice (native app only), saved on «ابدأ الحفظ». */
+  const [onboardingReminder, setOnboardingReminder] = useState<ReminderSettings>({
+    enabled: true,
+    time: DEFAULT_REMINDER_TIME,
+  });
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
 
   // Saved on every change (debounced) and immediately when the app goes to the background.
   useEffect(() => {
@@ -158,6 +177,22 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       saveProgress(window.localStorage, progress);
     }
   }, [progress, saver]);
+
+  // Daily reminder (native app only, §4): reschedule the next 7 days on start and whenever
+  // practice, the goal or the reminder settings change. Practising today drops today's.
+  useEffect(() => {
+    void syncReminders(progressRef.current, sessionContext());
+  }, [
+    progress.lastPracticedDate,
+    progress.dailyNewCards,
+    progress.reminder.enabled,
+    progress.reminder.time,
+    progress.onboardingCompletedAt,
+  ]);
+
+  useEffect(() => {
+    void getReminderPermission().then(setReminderPermission);
+  }, []);
 
   /** Learning events go through the unlock and mastered-badge rules. */
   const updateProgress = (update: (prev: UserProgress) => UserProgress) => {
@@ -286,6 +321,12 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       suspendFajrAmbience();
       suspendSoundEffects();
       emitAppBackground();
+      void syncReminders(progress, sessionContext());
+    },
+    onResume: () => {
+      // Back from the system settings, or another day / time zone: refresh both.
+      void getReminderPermission().then(setReminderPermission);
+      void syncReminders(progress, sessionContext());
     },
     onBack: () => {
       const action = resolveBackAction({
@@ -483,6 +524,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       tashkeelEnabled: prev.tashkeelEnabled,
       dailyNewCards: prev.dailyNewCards,
       onboardingCompletedAt: prev.onboardingCompletedAt,
+      reminder: prev.reminder,
     }));
   };
 
@@ -496,14 +538,45 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
 
   const handleCompleteOnboarding = (dailyNewCards: DailyNewCardsLimit) => {
     setHasUserInteracted(true);
+    const reminder = isNativeApp() ? onboardingReminder : progress.reminder;
     setProgress((prev) => ({
       ...prev,
       dailyNewCards,
+      reminder,
       onboardingCompletedAt: getLocalDateIso(),
       goalNoticePending: false,
     }));
     navigateToView('stages');
+    // The learner just picked a time: ask for notifications now (never on launch).
+    if (reminder.enabled) void requestReminderPermission().then(afterPermissionRequest);
   };
+
+  /** After a permission prompt: update Settings' notice and schedule if now allowed. */
+  const afterPermissionRequest = (permission: ReminderPermission) => {
+    setReminderPermission(permission);
+    if (permission === 'granted') void syncReminders(progressRef.current, sessionContext());
+  };
+
+  const handleReminderChange = (next: ReminderSettings) => {
+    setProgress((prev) => ({ ...prev, reminder: next }));
+    if (next.enabled) void requestReminderPermission().then(afterPermissionRequest);
+  };
+
+  const handleFixReminderPermission = () => {
+    if (reminderPermission === 'prompt') void requestReminderPermission().then(afterPermissionRequest);
+    else void openReminderSettings();
+  };
+
+  // Tapping a reminder opens today's session, or the path when nothing is left (§4).
+  const openFromReminderRef = useRef<() => void>(() => {});
+  openFromReminderRef.current = () => {
+    if (activeLesson || activeFlashcardSession || activeChainBoss) return; // already practising
+    setShowIntro(false);
+    const summary = getDailySessionSummaryForProgress(progress, false, sessionContext());
+    if (summary.items.length > 0) handleStartDailySession(false);
+    else navigateToView('stages');
+  };
+  useEffect(() => onReminderTap(() => openFromReminderRef.current()), []);
 
   const dismissGoalNotice = () => setProgress((prev) => ({ ...prev, goalNoticePending: false }));
 
@@ -627,7 +700,9 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
         initialGoal={progress.dailyNewCards}
         soundEnabled={progress.soundEnabled}
         onComplete={handleCompleteOnboarding}
-      />
+      >
+        {isNativeApp() && <ReminderTimeStep value={onboardingReminder} onChange={setOnboardingReminder} />}
+      </DailyGoalOnboarding>
     );
   }
 
@@ -709,6 +784,15 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
             onSelectVoice={handleSelectVoice}
             onSelectVoiceSource={handleSelectVoiceSource}
             onResetProgress={handleResetProgress}
+            reminder={
+              isNativeApp()
+                ? {
+                    permission: reminderPermission,
+                    onChange: handleReminderChange,
+                    onFixPermission: handleFixReminderPermission,
+                  }
+                : null
+            }
           />
         ) : (
           <FullHadithView
