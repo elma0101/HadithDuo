@@ -18,6 +18,11 @@ function getAudioContext(allowResume = true): AudioContext | null {
   return audioCtx;
 }
 
+/** Suspends the effects context (app in the background); the next effect resumes it. */
+export function suspendSoundEffects(): void {
+  if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
+}
+
 export function unlockSoundEffects(): void {
   getAudioContext(true);
 }

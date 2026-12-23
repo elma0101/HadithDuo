@@ -21,6 +21,7 @@ import {
   type RecitationTargetType,
 } from '../utils/recitationApi';
 import { playSoundEffect } from '../utils/sound';
+import { isNativeApp } from '../platform';
 import { stopVoicePlayback } from '../utils/voicePlayer';
 
 export type RecitationFlowStatus = 'idle' | 'recording' | 'analysing';
@@ -220,7 +221,9 @@ export const RecitationRecorder: React.FC<RecitationRecorderProps> = ({
             <span>قبل أن نطلب إذن الميكروفون</span>
           </div>
           <ul className="text-xs sm:text-sm text-[#cfd3ea] leading-relaxed list-disc pr-5 space-y-1">
-            <li>سيطلب المتصفح إذن استخدام الميكروفون لتسجيل تلاوتك لهذا المقطع.</li>
+            <li>
+              {isNativeApp() ? 'سيطلب التطبيق' : 'سيطلب المتصفح'} إذن استخدام الميكروفون لتسجيل تلاوتك لهذا المقطع.
+            </li>
             <li>يُرسَل التسجيل للتحليل ثم يُحذف فوراً، ولا نحفظه على أي خادم.</li>
             <li>{RECITATION_SCOPE_NOTE_AR}.</li>
           </ul>

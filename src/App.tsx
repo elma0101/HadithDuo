@@ -21,7 +21,8 @@ import {
 import type { MnemonicTier, MnemonicTierEvaluation } from './logic/mnemonicEngine';
 import { getLocalDateIso } from './logic/dates';
 import type { VoiceId, VoiceSource } from './logic/speechPrompt';
-import { stopFajrAmbience, syncFajrAmbience } from './utils/fajrAmbience';
+import { stopFajrAmbience, suspendFajrAmbience, syncFajrAmbience } from './utils/fajrAmbience';
+import { suspendSoundEffects } from './utils/sound';
 import { attachGlobalButtonHoverSounds } from './utils/hoverSoundListener';
 import { interruptVoicePlayback, stopVoicePlayback } from './utils/voicePlayer';
 import { requestDesktopFullscreen } from './utils/fullscreen';
@@ -269,7 +270,8 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       interruptVoicePlayback();
       setIsVoiceActive(false);
       setLifecyclePaused(true);
-      stopFajrAmbience();
+      suspendFajrAmbience();
+      suspendSoundEffects();
       emitAppBackground();
     },
     onBack: () => {
