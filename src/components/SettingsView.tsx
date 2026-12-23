@@ -9,7 +9,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { DAILY_NEW_CARD_OPTIONS, UserProgress, type DailyNewCardsLimit } from '../logic/lessonEngine';
+import { UserProgress, type DailyNewCardsLimit } from '../logic/lessonEngine';
+import { DAILY_GOAL_OPTIONS, dailyGoalDetail } from '../logic/dailyGoal';
 import {
   computeHadithMasteryMetrics,
   getDailySessionSummaryForProgress,
@@ -194,36 +195,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Daily new cards (shared across hadiths) */}
-        <div className="border-t border-[#f2b857]/15 pt-6 flex flex-wrap items-center justify-between gap-4">
+        {/* Daily goal: new cards per day (shared across hadiths) */}
+        <div data-testid="daily-goal-section" className="border-t border-[#f2b857]/15 pt-6 space-y-3">
           <div className="min-w-0 space-y-1">
             <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
               <CalendarClock className="w-4 h-4 text-[#f2b857] shrink-0" />
-              <span>عدد المقاطع الجديدة يوميًا</span>
+              <span>هدفك اليومي</span>
             </div>
             <p data-testid="daily-session-status" className="text-xs text-[#989ec2] tabular-nums">
               مستحق للمراجعة الآن: {toArabicDigits(dailySummary.dueCount)} · جديدة متاحة اليوم:{' '}
               {toArabicDigits(dailySummary.newCount)}
             </p>
           </div>
-          <div role="radiogroup" aria-label="عدد المقاطع الجديدة يوميًا" className="flex items-center gap-2 shrink-0">
-            {DAILY_NEW_CARD_OPTIONS.map((count) => {
-              const selected = progress.dailyNewCards === count;
+          <div role="radiogroup" aria-label="هدفك اليومي" className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {DAILY_GOAL_OPTIONS.map((option) => {
+              const selected = progress.dailyNewCards === option.cards;
               return (
                 <button
-                  key={count}
+                  key={option.cards}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  data-testid={`daily-new-cards-${count}`}
-                  onClick={() => onSelectDailyNewCards(count)}
-                  className={`w-11 h-10 rounded-xl text-sm font-bold tabular-nums transition-colors cursor-pointer ${
+                  data-testid={`daily-new-cards-${option.cards}`}
+                  onClick={() => onSelectDailyNewCards(option.cards)}
+                  className={`rounded-xl px-3 py-2.5 text-right transition-colors cursor-pointer ${
                     selected
                       ? 'tactile-gold'
                       : 'border border-[#f2b857]/30 bg-[#202442] hover:border-[#ffe496] text-[#faeccb]'
                   }`}
                 >
-                  {toArabicDigits(count)}
+                  <span className="block text-sm font-bold">{option.name}</span>
+                  <span className="block text-xs tabular-nums opacity-85">
+                    {dailyGoalDetail(option, toArabicDigits)}
+                  </span>
                 </button>
               );
             })}

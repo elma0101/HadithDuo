@@ -45,3 +45,18 @@ export function calendarDaysBetween(fromIso: string, toIso: string): number | nu
   if (from === null || to === null) return null;
   return to - from;
 }
+
+/** The `YYYY-MM-DD` calendar date of a day number (inverse of `isoDateToDayNumber`). */
+export function dayNumberToIso(dayNumber: number): string {
+  const date = new Date(dayNumber * MS_PER_DAY);
+  const year = String(date.getUTCFullYear()).padStart(4, '0');
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/** `isoDate` moved by `days` calendar days (null if the date is invalid). */
+export function addDaysIso(isoDate: string, days: number): string | null {
+  const dayNumber = isoDateToDayNumber(isoDate);
+  return dayNumber === null ? null : dayNumberToIso(dayNumber + days);
+}

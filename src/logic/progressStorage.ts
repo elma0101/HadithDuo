@@ -145,7 +145,29 @@ function sanitizeSharedFields(parsed: Raw): Omit<
     voiceSource: normalizeVoiceSource(parsed.voiceSource),
     fajrAmbienceEnabled: bool('fajrAmbienceEnabled'),
     tashkeelEnabled: bool('tashkeelEnabled'),
+    onboardingCompletedAt: isoOrNull(parsed.onboardingCompletedAt),
+    goalNoticePending: parsed.goalNoticePending === true,
+    streakFreezeUsedFor: isoOrNull(parsed.streakFreezeUsedFor),
+    streakFreezeNoticeShownFor: isoOrNull(parsed.streakFreezeNoticeShownFor),
   };
+}
+
+/** Any sign of an existing learner: XP, a card state or a completed lesson. */
+export function hasLearnerActivity(progress: UserProgress): boolean {
+  return (
+    progress.xp > 0 ||
+    Object.keys(progress.flashcardStates ?? {}).length > 0 ||
+    progress.completedStageIds.length > 0
+  );
+}
+
+/**
+ * Existing learners skip the daily-goal onboarding (Phase 4 §1): it is marked done on load
+ * and the one-time «جديد: اختر هدفك اليومي» card is queued instead.
+ */
+export function applyOnboardingMigration(progress: UserProgress, todayIso: string): UserProgress {
+  if (progress.onboardingCompletedAt !== null || !hasLearnerActivity(progress)) return progress;
+  return { ...progress, onboardingCompletedAt: todayIso, goalNoticePending: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -168,7 +190,7 @@ export function sanitizeProgressV5(raw: unknown, options: LoadOptions): UserProg
     dailyNewCards,
     dayOffset: options.allowDayOffset ? intAtLeast(parsed.dayOffset, 0, 0) : 0,
   };
-  return applyHadithProgression(progress, options.progression);
+  return applyHadithProgression(applyOnboardingMigration(progress, options.todayIso), options.progression);
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +239,7 @@ export function migrateV4ToV5(raw: unknown, options: LoadOptions): UserProgress 
     dailyNewCards: INITIAL_USER_PROGRESS.dailyNewCards,
     dayOffset: 0,
   };
-  return applyHadithProgression(progress, options.progression);
+  return applyHadithProgression(applyOnboardingMigration(progress, options.todayIso), options.progression);
 }
 
 // ---------------------------------------------------------------------------

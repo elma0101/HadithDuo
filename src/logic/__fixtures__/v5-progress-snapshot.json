@@ -1,0 +1,72 @@
+{
+  "completedStageIds": [],
+  "xp": 32,
+  "streakDays": 1,
+  "lastPracticedDate": "2026-12-22",
+  "bestAccuracyByStage": {},
+  "passageProgressByStage": {},
+  "scheduledReviews": [],
+  "typingChallengeEnabled": false,
+  "soundEnabled": true,
+  "autoReadVoice": true,
+  "voiceName": "Charon",
+  "voiceSource": "neural",
+  "fajrAmbienceEnabled": true,
+  "tashkeelEnabled": true,
+  "version": 5,
+  "flashcardStates": {
+    "jibril-c1": {
+      "cardId": "jibril-c1",
+      "tier": 1,
+      "stabilityDays": 1.2,
+      "intervalDays": 1,
+      "dueDay": 20810,
+      "reps": 1,
+      "lapses": 0,
+      "lastRatedDay": 20809,
+      "easeFactor": 2.12,
+      "lastRating": "hard",
+      "lastConfidence": "hesitant"
+    },
+    "jibril-c2": {
+      "cardId": "jibril-c2",
+      "tier": 2,
+      "stabilityDays": 2.4,
+      "intervalDays": 1,
+      "dueDay": 20810,
+      "reps": 1,
+      "lapses": 0,
+      "lastRatedDay": 20809,
+      "easeFactor": 2.25,
+      "lastRating": "good",
+      "lastConfidence": "confident"
+    },
+    "jibril-c3": {
+      "cardId": "jibril-c3",
+      "tier": 2,
+      "stabilityDays": 1.9,
+      "intervalDays": 1,
+      "dueDay": 20810,
+      "reps": 1,
+      "lapses": 0,
+      "lastRatedDay": 20809,
+      "easeFactor": 2.25,
+      "lastRating": "good",
+      "lastConfidence": "steady"
+    }
+  },
+  "hadithStates": {
+    "nawawi-2": {
+      "status": "learning",
+      "unlockedAt": "2026-12-22",
+      "learnedAt": null,
+      "chainBossPassed": false,
+      "chainBossBestScore": 0,
+      "masteredAt": null
+    }
+  },
+  "newCardsIntroducedDay": 20809,
+  "newCardsIntroducedCount": 3,
+  "dailyNewCards": 5,
+  "dayOffset": 0
+}

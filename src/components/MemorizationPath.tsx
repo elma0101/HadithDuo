@@ -11,12 +11,16 @@ import {
   Lock,
   Play,
   ScrollText,
+  Snowflake,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { HADITH_STAGES, HadithStage } from '../data/hadithJibril';
 import { JIBRIL_HADITH_ID } from '../content/registry';
 import { UserProgress } from '../logic/lessonEngine';
 import { getHadithRequirement } from '../logic/hadithProgress';
+import { getDisplayedStreak } from '../logic/streak';
+import { getLocalDateIso } from '../logic/dates';
 import {
   buildHadithPathNodes,
   computeChainBossEligibility,
@@ -43,6 +47,8 @@ interface MemorizationPathProps {
   onStartChainBoss: (hadithId: string) => void;
   onStartTypingChallenge: (stage: HadithStage, tier: MnemonicTier) => void;
   onOpenReader: (hadithId: string) => void;
+  /** One-time card for existing learners: «جديد: اختر هدفك اليومي…» (null = hidden). */
+  goalNotice?: { text: string; onOpen: () => void; onDismiss: () => void } | null;
 }
 
 const WINDING_X_OFFSET_PX = [0, 74, 108, 36, -68, -104, -34];
@@ -252,10 +258,12 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
   onStartChainBoss,
   onStartTypingChallenge,
   onOpenReader,
+  goalNotice = null,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const { contentOptions, todayIso } = sessionContext;
+  const streak = getDisplayedStreak(progress, todayIso ?? getLocalDateIso());
 
   const pathNodes = useMemo(
     () => buildHadithPathNodes(progress, { contentOptions, todayIso }),
@@ -330,6 +338,32 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
           </button>
         </section>
 
+        {goalNotice && (
+          <div
+            data-testid="goal-notice-card"
+            className="rounded-2xl border border-[#f2b857]/45 bg-[#1f2340]/94 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0"
+          >
+            <button
+              type="button"
+              data-testid="goal-notice-open"
+              onClick={goalNotice.onOpen}
+              className="min-w-0 text-right text-sm font-semibold text-[#ffe496] hover:text-[#fff3cc] inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 text-[#f2b857] shrink-0" />
+              <span>{goalNotice.text}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="goal-notice-dismiss"
+              aria-label="إخفاء"
+              onClick={goalNotice.onDismiss}
+              className="p-1.5 rounded-lg text-[#989ec2] hover:text-[#faeccb] cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Scrollable Inner Canvas: Focus Card + Winding Path grouped by volume */}
         <section
           aria-label="مسار الأحاديث المتدرّج"
@@ -350,11 +384,34 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                     <span data-testid="focus-hadith-state">
                       الحديث {toArabicDigits(selectedNode.hadith.order)} · {NODE_STATE_LABEL[selectedNode.state]}
                     </span>
-                    <span className="inline-flex items-center gap-1 tabular-nums text-[#faeccb]/90">
-                      <Flame className="w-3.5 h-3.5 text-[#f2b857]" />
-                      سلسلة {toArabicDigits(progress.streakDays)}
+                    <span
+                      data-testid="streak-badge"
+                      data-status={streak.status}
+                      className="inline-flex items-center gap-1 tabular-nums text-[#faeccb]/90"
+                    >
+                      <Flame className={`w-3.5 h-3.5 ${streak.days > 0 ? 'text-[#f2b857]' : 'text-[#989ec2]'}`} />
+                      سلسلة {toArabicDigits(streak.days)}
+                      {streak.freezeAvailable && streak.status !== 'protected' && (
+                        <span
+                          data-testid="streak-freeze-available"
+                          title="يوم حماية متاح"
+                          aria-label="يوم حماية متاح"
+                          className="inline-flex"
+                        >
+                          <Snowflake className="w-3.5 h-3.5 text-[#9fd3f2]" aria-hidden="true" />
+                        </span>
+                      )}
                     </span>
                   </div>
+                  {streak.status === 'protected' && (
+                    <p
+                      data-testid="streak-protected"
+                      className="rounded-lg border border-[#9fd3f2]/35 bg-[#9fd3f2]/8 px-2.5 py-1.5 text-xs font-semibold text-[#cfeaf8] inline-flex items-center gap-1.5"
+                    >
+                      <Snowflake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      سلسلتك محمية اليوم — تدرّب لتحافظ عليها
+                    </p>
+                  )}
 
                   <h2
                     data-testid="manuscript-hadith-title"

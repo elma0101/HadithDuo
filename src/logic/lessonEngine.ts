@@ -9,6 +9,7 @@ import {
 import { normalizeArabicSpacing } from './arabicText';
 import { calendarDaysBetween, getLocalDateIso, isoDateToDayNumber } from './dates';
 import { JIBRIL_HADITH_ID } from '../content/registry';
+import { practiceStreakFields } from './streak';
 import type { VoiceId, VoiceSource } from './speechPrompt';
 import type {
   MnemonicTier,
@@ -72,6 +73,14 @@ export interface UserProgress {
   voiceSource: VoiceSource;
   fajrAmbienceEnabled: boolean;
   tashkeelEnabled: boolean;
+  /** Local date the daily-goal onboarding was completed (or skipped for an existing learner). */
+  onboardingCompletedAt: string | null;
+  /** Existing learner who skipped onboarding: show the one-time «جديد: اختر هدفك اليومي» card. */
+  goalNoticePending: boolean;
+  /** Last missed day covered by a streak freeze (one per 7 days). */
+  streakFreezeUsedFor: string | null;
+  /** Freeze day already announced with the one-time toast. */
+  streakFreezeNoticeShownFor: string | null;
 }
 
 export interface LessonSessionState {
@@ -114,6 +123,10 @@ export const INITIAL_USER_PROGRESS: UserProgress = {
   voiceSource: 'neural',
   fajrAmbienceEnabled: true,
   tashkeelEnabled: true,
+  onboardingCompletedAt: null,
+  goalNoticePending: false,
+  streakFreezeUsedFor: null,
+  streakFreezeNoticeShownFor: null,
 };
 
 /**
@@ -518,11 +531,7 @@ export function recordStageCompletion(
     nextBestAccuracyByStage[stage.id] = Math.max(prevBest, accuracy);
   }
 
-  const streakDays = computeNextStreak(
-    progress.streakDays,
-    progress.lastPracticedDate,
-    todayIso
-  );
+  const streak = practiceStreakFields(progress, todayIso);
 
   const resolvedScheduled = new Set(
     [
@@ -571,8 +580,7 @@ export function recordStageCompletion(
     ...progress,
     completedStageIds,
     xp: progress.xp + session.earnedXp + stage.xpReward,
-    streakDays,
-    lastPracticedDate: todayIso,
+    ...streak,
     bestAccuracyByStage: nextBestAccuracyByStage,
     passageProgressByStage: nextPassageMap,
     scheduledReviews: [...remainingScheduled, ...newlyScheduled],
@@ -631,11 +639,7 @@ export function recordPassageTierCompletion(
     [stage.id]: Math.max(prevBest, evaluation.accuracyPct),
   };
 
-  const streakDays = computeNextStreak(
-    progress.streakDays,
-    progress.lastPracticedDate,
-    todayIso
-  );
+  const streak = practiceStreakFields(progress, todayIso);
 
   const tierXpBonus: Record<MnemonicTier, number> = {
     1: 20,
@@ -653,8 +657,7 @@ export function recordPassageTierCompletion(
       [stage.id]: updatedEntry,
     },
     xp: progress.xp + tierXpBonus[evaluation.tier],
-    streakDays,
-    lastPracticedDate: todayIso,
+    ...streak,
   };
 }
 
@@ -699,11 +702,7 @@ export function recordFlashcardRating(
     easy: 18,
   };
 
-  const streakDays = computeNextStreak(
-    progress.streakDays,
-    progress.lastPracticedDate,
-    todayIso
-  );
+  const streak = practiceStreakFields(progress, todayIso);
 
   return {
     ...progress,
@@ -714,8 +713,7 @@ export function recordFlashcardRating(
     newCardsIntroducedDay: today,
     newCardsIntroducedCount: nextIntroCount,
     xp: progress.xp + xpByRating[effectiveRating],
-    streakDays,
-    lastPracticedDate: todayIso,
+    ...streak,
   };
 }
 
@@ -728,11 +726,7 @@ export function recordChainBossCompletion(
   const clampedScore = Math.max(0, Math.min(100, Math.round(fluencyPct)));
   const passed = clampedScore >= 70;
 
-  const streakDays = computeNextStreak(
-    progress.streakDays,
-    progress.lastPracticedDate,
-    todayIso
-  );
+  const streak = practiceStreakFields(progress, todayIso);
 
   const previous = progress.hadithStates?.[hadithId] ?? createLockedHadithState();
   return {
@@ -746,8 +740,7 @@ export function recordChainBossCompletion(
       },
     },
     xp: progress.xp + (passed ? 60 : 20),
-    streakDays,
-    lastPracticedDate: todayIso,
+    ...streak,
   };
 }
 
