@@ -10,6 +10,7 @@ HadithDuo is a Duolingo-style web app for memorizing prophetic hadiths **word fo
 
 - **Node.js 22** or newer (`.nvmrc` pins 22; with nvm run `nvm use`).
 - npm (bundled with Node). The repository uses `package-lock.json`; please don't commit other lockfiles.
+- **Git LFS** for the bundled hadith audio (`public/audio/**/*.mp3`): install it once (`git lfs install`) before cloning or pulling, otherwise the MP3s are small pointer files and audio won't play.
 
 ## Getting started
 
@@ -33,11 +34,73 @@ Copy `.env.example` to `.env` to set them. All are optional.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GEMINI_API_KEY` | _(empty)_ | Enables the optional Gemini cloud voice **and voice recitation grading** («سمّع بصوتك»). The default Arabic voice (Microsoft Edge neural TTS) is free and needs no key. |
+| `GEMINI_API_KEY` | _(empty)_ | Enables **voice recitation grading** («سمّع بصوتك») and, in dev builds, the optional Gemini cloud voice. Hadith audio is bundled and needs no key. |
+| `VITE_API_BASE_URL` | _(empty)_ | Build-time address of the API. Empty on the web (same-origin `/api/...`); set to the hosted API for mobile builds. |
 | `GEMINI_DRAFT_MODEL` | `gemini-3.7-flash` | Model used by `npm run content:draft` to draft card splits (word indices only) and explanations. Chosen by a live comparison: first-time valid answers, with meanings closest to the classical commentaries (Ibn Daqīq al-ʿĪd, Ibn Rajab). |
 | `GEMINI_TRANSCRIBE_MODEL` | `gemini-transcribe-1` | Model used for blind recitation transcription (chosen because it does not "autocorrect" the learner's word order). |
+| `RECITATION_DAILY_LIMIT` | `60` | Recitations per anonymous device per day (in memory, resets when the server restarts). |
+| `ALLOWED_ORIGINS` | _(empty)_ | Extra browser origins allowed to call the API, comma-separated. The Capacitor origins are always allowed. |
+| `API_ONLY` | _(unset)_ | `1` in production: serve the API and `/privacy` only, not the web app. |
+| `TRUST_PROXY` | _(unset)_ | Express `trust proxy` (e.g. `1` on Cloud Run) so per-IP limits see the client IP. |
 | `PORT` | `3000` | Port of the Express server, in development and production. |
 | `DISABLE_HMR` | _(unset)_ | Set to `true` to turn off hot reloading and file watching (useful in hosted editors such as AI Studio). |
+
+## Server modes
+
+- **Development** (`npm run dev`): everything, including the live TTS routes (`/api/tts`, `/api/tts/timestamps`) and the dev content API.
+- **Production** (`npm start`, `NODE_ENV=production`): only `GET /api/health`, `POST /api/recitation/assess` and `GET /privacy` (the privacy policy), plus the built web app unless `API_ONLY=1`. The live TTS routes are **not registered**: the app plays its bundled audio.
+- **CORS** on `/api/*`: the Capacitor origins (`capacitor://localhost`, `https://localhost`, `http://localhost`) and `ALLOWED_ORIGINS`; other cross-origin requests get 403. Same-origin requests (the web app on this server) are unaffected.
+- **Limits** on recitations: 20 per minute per IP, and `RECITATION_DAILY_LIMIT` (60) per day per anonymous device id. The app makes a random UUID on first launch and sends it as `X-Device-Id`; over the limit it gets a 429 with an Arabic message and continues with self-rating. The daily counts are in memory and reset when the server restarts; requests without a device id are limited per IP only.
+
+## Mobile app (Capacitor)
+
+The same React app runs in native Android and iOS shells (`android/`, `ios/`, Capacitor 9, app id `com.hadithduo.app` in `capacitor.config.ts`). Everything works offline except voice recitation grading, which calls the hosted API.
+
+```bash
+cp .env.mobile.example .env.mobile   # set VITE_API_BASE_URL to your hosted API
+npm run build:mobile                 # production build with .env.mobile, then cap sync
+npx cap open android                 # Android Studio (or: cd android && ./gradlew assembleDebug)
+npx cap open ios                     # Xcode, macOS only
+```
+
+- Requirements: **Node.js 24+** (the Capacitor CLI; the web app and server still run on 22), JDK 21 and the Android SDK for Android; macOS with Xcode for iOS.
+- Mobile builds contain reviewed hadiths only, the bundled audio of the default voice, and no live TTS.
+- **Storage:** progress, settings and the device id are saved with `@capacitor/preferences` in the app (not the WebView's `localStorage`, which the OS may clear), debounced and immediately when the app goes to the background. On the first launch, progress found in the WebView's `localStorage` is copied over once.
+- **Phone behaviour:** safe areas, no hover sounds or fullscreen on touch devices, the intro splash once a day, the Android back button (player → path → exit), audio/ambience/recording stop in the background, and an offline message on the recitation button.
+- Plugins: `@capacitor/preferences`, `@capacitor/app`, `@capacitor/splash-screen`, `@capacitor/status-bar`.
+- Icons and splash are generated from `resources/` with `@capacitor/assets` (placeholders for now).
+- CI builds the mobile bundle and an Android debug APK on every push. Releasing: [`docs/RELEASE.md`](docs/RELEASE.md).
+
+## Deploying the API
+
+The mobile app talks to one server only: this API, for voice recitation grading. Everything else works offline. You choose the host and hold the keys; nothing in the repository deploys anything.
+
+1. **Build the image** (from a clone with the Git LFS files pulled):
+   ```bash
+   docker build -t hadithduo .
+   ```
+2. **Run it locally** to check:
+   ```bash
+   docker run --rm -p 8080:8080 -e API_ONLY=1 -e GEMINI_API_KEY=your-key hadithduo
+   curl http://localhost:8080/api/health   # {"ok":true,"recitationAvailable":true}
+   ```
+   With `--env-file`, write the values **without quotes**: Docker keeps quotes as part of the value (unlike `dotenv`).
+3. **Deploy to a container host**, for example Google Cloud Run:
+   - push the image to a registry (`gcloud builds submit --tag REGION-docker.pkg.dev/PROJECT/REPO/hadithduo`), or let Cloud Run build from source;
+   - create the service from the image with the environment variables below; Cloud Run sets `PORT` itself;
+   - keep `GEMINI_API_KEY` in a secret manager (e.g. `--set-secrets GEMINI_API_KEY=gemini-key:latest`), never in the image;
+   - one small instance is enough to start; note that the daily device limit is per instance and resets when an instance restarts.
+4. **Environment variables:**
+
+   | Variable | Value |
+   |---|---|
+   | `GEMINI_API_KEY` | required for recitation grading (secret) |
+   | `GEMINI_TRANSCRIBE_MODEL` | optional, default `gemini-transcribe-1` |
+   | `RECITATION_DAILY_LIMIT` | optional, default `60` |
+   | `ALLOWED_ORIGINS` | optional: a hosted web app's origin, if any |
+   | `API_ONLY` | `1` for an API-only service |
+   | `TRUST_PROXY` | `1` on Cloud Run and most load balancers |
+5. Put the service URL in `.env.mobile` (`VITE_API_BASE_URL=https://…`) before `npm run build:mobile`, and use `https://…/privacy` as the privacy policy URL in the stores.
 
 ## Checks
 
@@ -62,23 +125,53 @@ Tests are pure and never call the network (no Gemini, no Edge TTS).
 
 ## Adding a hadith
 
-1. **Source file:** copy the verified vocalized text from your chosen edition into `content-sources/nawawi-<n>.md` (format and rules in [`content-sources/README.md`](content-sources/README.md)). Never type a hadith from memory.
-2. **Draft:** `npm run content:draft -- nawawi-<n>`. The text is checked first: Latin letters, digits, tatweel, invisible characters and unbalanced «» or ( ) block the draft. Then the cards are split and the explanations drafted:
-   - **With `GEMINI_API_KEY`:** the model proposes the card boundaries **as word indices only** (code slices your text, so the wording can never change) and drafts topic cues, meanings and comprehension questions. Its answer is checked and retried up to 2 times.
-   - **Without a key, or if the AI keeps failing:** rule-based splits, with the explanation fields left empty.
+The flow: **source file → `content:draft` → review screen → mark reviewed.** No tool ever changes the hadith text: the AI only proposes where cards start (as word positions) and drafts explanations, which you review.
+
+1. **Source file.** Copy the verified vocalized text from your chosen edition into `content-sources/nawawi-<n>.md` (format and rules in [`content-sources/README.md`](content-sources/README.md)), or paste it in the review screen. Never type a hadith from memory.
+2. **Draft.** `npm run content:draft -- nawawi-<n>` (or the "draft" button in the review screen). The text is checked first: Latin letters, digits, tatweel, invisible characters and unbalanced «» or ( ) block the draft; low tashkeel, mixed honorific spellings and repeated words are warnings.
+   - **With `GEMINI_API_KEY`:** the model proposes the card boundaries **as word indices only** (code slices your text) and drafts topic cues, meanings and comprehension questions. Its answer is checked and retried up to 2 times.
+   - **Without a key, or if the AI keeps failing:** rule-based splits, with the explanation fields left empty for you to write.
    - An existing draft is replaced only with `--overwrite`; a reviewed file is never overwritten. `--all-sources` drafts every source file that has no JSON yet.
-3. **Review:** check and complete the draft, then set `"reviewStatus": "reviewed"`, `"reviewedAt"` and `"edition"`. (A review screen in the dev app is coming next.)
+3. **Review.** Run `npm run dev` and open [`http://localhost:3000/#/review`](http://localhost:3000/#/review) (dev builds only; the API answers loopback requests only):
+   - click the gap between two words to add or remove a card boundary;
+   - edit the metadata (title, narrator, `source`, `edition`) and every card field; regenerate one field with the AI; "another variant" picks a different fill-blank word, word-order grouping and distractors;
+   - **preview** each card's exercises and the Chain Boss exactly as a learner sees them (nothing is saved to progress);
+   - approve each card, then **mark reviewed**. That needs zero errors and every card approved; it sets `reviewedAt` and removes the approval flags.
+   - A reviewed hadith opens read-only. "Reopen" turns it back into a draft; changing its cards then affects learners who already study it.
+4. The hadith now appears on the learner path (dev builds show drafts too; production builds ship reviewed hadiths only).
 
 Other content commands:
 - `npm run content:status`: a table of all 42 hadiths (no source / source only / draft / reviewed, cards, Chain Boss, errors, warnings). Exits with an error only on validator errors.
 - `npm run content:index`: regenerates `src/content/hadithFiles.generated.ts` (the registry's import list). The file writer does this automatically when it creates a file, and a test fails if it's out of date.
 
-Drafts are visible in `npm run dev` only and are stripped from production builds. In drafts, empty explanation fields are warnings ("incomplete draft"); in reviewed files they are errors.
+Drafts are visible in `npm run dev` only and are stripped from production builds, like the review screen and the dev content API. In drafts, empty explanation fields are warnings ("incomplete draft"); in reviewed files they are errors.
+
+## Hadith audio (offline)
+
+Every text the app speaks is a run of consecutive words of one hadith, so the app ships **one recording per reviewed hadith** and plays any span of it:
+
+- `npm run audio:render` renders each **reviewed** hadith once with the Edge neural voice into `public/audio/<voice>/<hadithId>.mp3`, with one timing per word in `<hadithId>.json`, and writes `public/audio/manifest.json` (duration, size, SHA-256 of the text, date). It re-renders only when the text or voice changes (`-- --force` to redo everything). Drafts are never rendered. If the word timings can't be mapped, it stops with an error for that hadith and writes nothing for it.
+- Run it after marking a hadith reviewed: a test fails while a reviewed hadith has no audio, or audio rendered from an older text.
+- Only the default voice (Charon, `ar-SA-HamedNeural`, 96 kbps) is bundled: all three voices for the 42 hadiths would exceed the 30 MB budget. Production builds hide the voice choice and the Gemini voice source.
+- The player (`src/utils/voicePlayer.ts`) finds the hadith and word range of a text (`src/logic/audioSpan.ts`), seeks to the first word and stops before the next one, with word highlighting from the same timings. In dev builds, text without bundled audio (drafts, other voices) still goes through the server's `/api/tts`.
+- The MP3s are stored with **Git LFS** (`.gitattributes`).
 
 ## Project structure
 
 ```
-server.ts                Express server: TTS, word timestamps, recitation route, serves the app
+server.ts                Starts the server (configuration from the environment)
+server/app.ts            The Express app: production routes, CORS, limits, dev-only routes
+server/ttsRoutes.ts      Dev-only live TTS routes (/api/tts, /api/tts/timestamps)
+server/cors.ts, privacy.ts  CORS for the app origins; the /privacy page
+Dockerfile               Container image of the server (API_ONLY=1 for the API only)
+capacitor.config.ts      Capacitor config (APP_ID, APP_NAME)
+android/, ios/           Native projects (Capacitor)
+resources/               Icon and splash sources (@capacitor/assets)
+src/appStorage.ts        Start-up: durable storage, web → native copy, progress before first render
+src/hooks/useNativeShell.ts  App lifecycle and Android back button
+server/edgeTts.ts        Edge neural TTS (dev /api/tts and npm run audio:render)
+scripts/render-audio.ts  npm run audio:render
+public/audio/            Bundled hadith audio + word timings + manifest (MP3s in Git LFS)
 server/recitation.ts     Voice recitation assessment (blind transcription + scoring)
 src/App.tsx              Root state machine (views, players, progress load/save, unlock rules)
 src/content/             Hadith content
@@ -93,6 +186,8 @@ src/content/             Hadith content
 content-sources/         The owner's verified source texts (never bundled)
 server/contentDrafting.ts  AI drafting (Gemini) with checks, retries and rule-based fallback
 server/contentPipeline.ts  Source → checks → draft → file; status of all 42
+server/devContent.ts       Dev-only content API used by the review screen
+src/review/              Dev-only review screen (#/review)
 scripts/content-*.ts     npm run content:draft / content:status / content:index
 src/data/                Jibril's stage lessons (hadithJibril.ts) and the 42-hadith library metadata (nawawiForty.ts)
 src/logic/               Pure, testable engines (no React)

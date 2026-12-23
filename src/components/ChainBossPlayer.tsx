@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
 import { getChainBossLinks, getHadith, JIBRIL_HADITH_ID } from '../content/registry';
+import type { ChainBossLink } from '../content/types';
 import { HADITH_STAGES } from '../data/hadithJibril';
 import { formatHadithText, UserProgress } from '../logic/lessonEngine';
 import { computeHadithMasteryMetrics, toArabicDigits } from '../logic/manuscriptMap';
@@ -33,6 +34,8 @@ import {
 } from '../logic/recitationScoring';
 
 interface ChainBossPlayerProps {
+  /** Review-screen preview only: links and title of unsaved content (instead of the registry's). */
+  previewContent?: { links: ChainBossLink[]; title: string } | null;
   /** Hadith whose Chain Boss links are recited (default: Jibril). */
   hadithId?: string | null;
   progress: UserProgress;
@@ -48,6 +51,7 @@ type LinkFluencyRating = 'forgot' | 'hard' | 'fluent';
 
 export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   hadithId: hadithIdProp,
+  previewContent = null,
   progress,
   onComplete,
   onVoiceActivityChange,
@@ -73,7 +77,10 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   const completionDispatchedRef = useRef(false);
 
   const hadithId = hadithIdProp ?? JIBRIL_HADITH_ID;
-  const links = useMemo(() => getChainBossLinks(hadithId, CLIENT_CONTENT_OPTIONS), [hadithId]);
+  const links = useMemo(
+    () => previewContent?.links ?? getChainBossLinks(hadithId, CLIENT_CONTENT_OPTIONS),
+    [hadithId, previewContent]
+  );
   const currentLink = links[activeIndex] ?? links[0];
 
   const formatText = useCallback(
@@ -205,7 +212,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
       }),
     [progress, hadithId]
   );
-  const hadithTitle = getHadith(hadithId, CLIENT_CONTENT_OPTIONS)?.title ?? '';
+  const hadithTitle = previewContent?.title ?? getHadith(hadithId, CLIENT_CONTENT_OPTIONS)?.title ?? '';
 
   if (phase === 'celebrate') {
     return (
@@ -282,7 +289,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
       <LearningCloudBackdrop />
 
       {/* Minimal Calm Header */}
-      <header className="relative z-20 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-4 pb-2 flex items-center justify-between gap-4">
+      <header className="relative z-20 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-[calc(1rem+env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-4">
         <button
           type="button"
           data-testid="chain-boss-exit-btn"

@@ -16,6 +16,8 @@ import {
   toArabicDigits,
 } from '../logic/manuscriptMap';
 import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
+import { BUNDLED_VOICES } from '../content/audioManifest';
+import { apiUrl } from '../utils/apiBase';
 import {
   VOICE_OPTIONS,
   VOICE_SOURCE_OPTIONS,
@@ -261,7 +263,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
 
-        {/* Voice Engine Source */}
+        {/* Voice Engine Source: the Gemini source exists in dev builds only. */}
+        {isDevBuild && (
         <div className="border-t border-[#f2b857]/15 pt-6 space-y-3">
           <div>
             <h2 className="text-base font-bold text-[#faeccb]">مصدر الصوت</h2>
@@ -297,8 +300,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             })}
           </div>
         </div>
+        )}
 
-        {/* Deep Arabic Voice Selector */}
+        {/* Deep Arabic Voice Selector: hidden when only one voice is bundled (non-dev builds). */}
+        {(isDevBuild || BUNDLED_VOICES.length > 1) && (
         <div className="border-t border-[#f2b857]/15 pt-6 space-y-3">
           <div>
             <h2 className="text-base font-bold text-[#faeccb]">نبرة الصوت العربي</h2>
@@ -328,6 +333,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ))}
           </div>
         </div>
+        )}
 
         {/* Fajr Study Atmosphere */}
         <div className="border-t border-[#f2b857]/15 pt-6 flex items-center justify-between gap-4">
@@ -383,6 +389,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
       </section>
+
+      <p className="text-center text-xs text-[#989ec2]">
+        <a
+          href={apiUrl('/privacy')}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="privacy-link"
+          className="underline decoration-[#f2b857]/40 underline-offset-4 hover:text-[#f2b857]"
+        >
+          سياسة الخصوصية
+        </a>
+      </p>
     </main>
   );
 };

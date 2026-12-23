@@ -218,3 +218,12 @@ export function stopFajrAmbience(): void {
     masterGain = null;
   }
 }
+
+/**
+ * Stops the ambience and suspends its audio context, so the app holds no audio output while
+ * in the background. `syncFajrAmbience` resumes the context when the ambience starts again.
+ */
+export function suspendFajrAmbience(): void {
+  stopFajrAmbience();
+  if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+}

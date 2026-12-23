@@ -1011,7 +1011,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       <LearningCloudBackdrop />
 
       {/* Minimal Calm Session Header */}
-      <header className="relative z-20 max-w-3xl w-full mx-auto px-4 sm:px-6 pt-4 pb-2 flex items-center justify-between gap-4">
+      <header className="relative z-20 max-w-3xl w-full mx-auto px-4 sm:px-6 pt-[calc(1rem+env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-4">
         <button
           type="button"
           data-testid="flashcard-exit-btn"

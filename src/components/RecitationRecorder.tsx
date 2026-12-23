@@ -15,11 +15,13 @@ import {
 } from '../logic/recitationScoring';
 import {
   assessRecitationAudio,
-  fetchRecitationAvailability,
+  fetchRecitationStatus,
+  type RecitationAvailability,
   RecitationApiError,
   type RecitationTargetType,
 } from '../utils/recitationApi';
 import { playSoundEffect } from '../utils/sound';
+import { isNativeApp } from '../platform';
 import { stopVoicePlayback } from '../utils/voicePlayer';
 
 export type RecitationFlowStatus = 'idle' | 'recording' | 'analysing';
@@ -60,7 +62,10 @@ const RECORDER_ERROR_MESSAGES: Record<RecorderErrorKind, string> = {
   unsupported: 'متصفحك لا يدعم التسجيل الصوتي. يمكنك إظهار النص والتقييم الذاتي كالمعتاد.',
   no_device: 'لم نعثر على ميكروفون متصل بجهازك.',
   failed: 'تعذر التسجيل هذه المرة، حاول مجدداً أو أظهر النص.',
+  interrupted: 'التسجيل توقف. يمكنك إعادة التسجيل أو إظهار النص والتقييم الذاتي.',
 };
+
+export const RECITATION_OFFLINE_MESSAGE = 'التسميع الصوتي يحتاج اتصالًا بالإنترنت';
 
 function formatCountdown(ms: number): string {
   const totalSec = Math.ceil(ms / 1000);
@@ -69,16 +74,23 @@ function formatCountdown(ms: number): string {
   return toArabicDigits(`${min}:${String(sec).padStart(2, '0')}`);
 }
 
-/** Server availability (has a transcription provider). null while loading. */
-function useRecitationAvailability(): boolean | null {
-  const [available, setAvailable] = useState<boolean | null>(null);
+/** Server availability; null while loading. Re-checked when the device comes back online. */
+function useRecitationAvailability(): RecitationAvailability | null {
+  const [available, setAvailable] = useState<RecitationAvailability | null>(null);
   useEffect(() => {
     let alive = true;
-    void fetchRecitationAvailability().then((value) => {
-      if (alive) setAvailable(value);
-    });
+    const check = () =>
+      void fetchRecitationStatus().then((value) => {
+        if (alive) setAvailable(value);
+      });
+    const goOffline = () => alive && setAvailable('offline');
+    check();
+    window.addEventListener('online', check);
+    window.addEventListener('offline', goOffline);
     return () => {
       alive = false;
+      window.removeEventListener('online', check);
+      window.removeEventListener('offline', goOffline);
     };
   }, []);
   return available;
@@ -179,7 +191,17 @@ export const RecitationRecorder: React.FC<RecitationRecorderProps> = ({
     onStatusChangeRef.current?.('idle');
   };
 
-  if (available !== true || !recorder.isSupported) return null;
+  if (available === 'offline' && recorder.isSupported) {
+    return (
+      <p
+        data-testid="recitation-offline"
+        className="rounded-xl border border-[#989ec2]/25 bg-[#121528]/80 px-4 py-3 text-sm text-[#cfd3ea] text-center"
+      >
+        {RECITATION_OFFLINE_MESSAGE}
+      </p>
+    );
+  }
+  if (available !== 'available' || !recorder.isSupported) return null;
 
   const errorText = recorder.state === 'error' && recorder.errorKind
     ? RECORDER_ERROR_MESSAGES[recorder.errorKind]
@@ -199,7 +221,9 @@ export const RecitationRecorder: React.FC<RecitationRecorderProps> = ({
             <span>قبل أن نطلب إذن الميكروفون</span>
           </div>
           <ul className="text-xs sm:text-sm text-[#cfd3ea] leading-relaxed list-disc pr-5 space-y-1">
-            <li>سيطلب المتصفح إذن استخدام الميكروفون لتسجيل تلاوتك لهذا المقطع.</li>
+            <li>
+              {isNativeApp() ? 'سيطلب التطبيق' : 'سيطلب المتصفح'} إذن استخدام الميكروفون لتسجيل تلاوتك لهذا المقطع.
+            </li>
             <li>يُرسَل التسجيل للتحليل ثم يُحذف فوراً، ولا نحفظه على أي خادم.</li>
             <li>{RECITATION_SCOPE_NOTE_AR}.</li>
           </ul>

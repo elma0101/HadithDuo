@@ -248,3 +248,15 @@ test('a 429 rate limit waits for the delay the API asks (capped), then retries',
   });
   assert.deepEqual(waits2, [60_000]);
 });
+
+test('cues, meanings and questions that quote text are rejected too (rule 2)', () => {
+  for (const mutate of [
+    (a: ReturnType<typeof goodAnswer>) => (a.cards[0].topicCue = '«عبارة»'),
+    (a: ReturnType<typeof goodAnswer>) => (a.cards[0].meaning = 'قال النبي كذا'),
+    (a: ReturnType<typeof goodAnswer>) => (a.cards[0].comprehension.question = 'ما معنى «كذا»؟'),
+  ]) {
+    const answer = goodAnswer([0, 12, 23]);
+    mutate(answer);
+    assert.equal(checkDraftAnswer(answer, WORDS).ok, false);
+  }
+});

@@ -1146,7 +1146,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       <LearningCloudBackdrop />
 
       {/* Top Lesson Progress Header */}
-      <header className="relative z-20 border-b border-[#f2b857]/20 bg-[#181b30]/88 backdrop-blur-md sticky top-0">
+      <header className="relative z-20 border-b border-[#f2b857]/20 bg-[#181b30]/88 backdrop-blur-md sticky top-0 pt-[env(safe-area-inset-top)]">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2.5 sm:gap-4">
           <button
             type="button"

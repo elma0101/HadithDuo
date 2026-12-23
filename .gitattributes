@@ -1,0 +1,2 @@
+# Rendered hadith audio (npm run audio:render) lives in Git LFS so re-renders do not bloat the history.
+public/audio/**/*.mp3 filter=lfs diff=lfs merge=lfs -text

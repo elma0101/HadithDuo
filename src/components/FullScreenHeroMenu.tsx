@@ -29,7 +29,7 @@ export const FullScreenHeroMenu: React.FC<FullScreenHeroMenuProps> = ({
       <div
         dir="rtl"
         data-testid="hero-title-lockup"
-        className="obsidian-filigree-lockup absolute top-7 right-5 sm:top-12 sm:right-12 z-10 w-[min(19.5rem,calc(100vw-2.5rem))] sm:w-[21.5rem] flex flex-col items-center text-center"
+        className="obsidian-filigree-lockup absolute top-[calc(1.75rem+env(safe-area-inset-top))] right-5 sm:top-12 sm:right-12 z-10 w-[min(19.5rem,calc(100vw-2.5rem))] sm:w-[21.5rem] flex flex-col items-center text-center"
       >
         <div className="w-full px-3 pb-3.5 flex flex-col items-center">
           <h1

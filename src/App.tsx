@@ -21,9 +21,10 @@ import {
 import type { MnemonicTier, MnemonicTierEvaluation } from './logic/mnemonicEngine';
 import { getLocalDateIso } from './logic/dates';
 import type { VoiceId, VoiceSource } from './logic/speechPrompt';
-import { stopFajrAmbience, syncFajrAmbience } from './utils/fajrAmbience';
+import { stopFajrAmbience, suspendFajrAmbience, syncFajrAmbience } from './utils/fajrAmbience';
+import { suspendSoundEffects } from './utils/sound';
 import { attachGlobalButtonHoverSounds } from './utils/hoverSoundListener';
-import { stopVoicePlayback } from './utils/voicePlayer';
+import { interruptVoicePlayback, stopVoicePlayback } from './utils/voicePlayer';
 import { requestDesktopFullscreen } from './utils/fullscreen';
 import {
   getHashForView,
@@ -52,23 +53,19 @@ import {
   toArabicDigits,
   type SessionContext,
 } from './logic/manuscriptMap';
-import { createFreshProgress, loadProgress, saveProgress, type LoadOptions } from './logic/progressStorage';
+import { createFreshProgress, loadProgress, saveProgress } from './logic/progressStorage';
+import type { ProgressSaver } from './logic/progressPersistence';
+import { INTRO_SHOWN_KEY, loadOptions, type StartupState } from './appStorage';
+import { isNativeApp, isTouchDevice } from './platform';
+import { useNativeShell } from './hooks/useNativeShell';
+import { resolveBackAction } from './logic/backNavigation';
+import { emitAppBackground } from './utils/appLifecycle';
 import { CLIENT_CONTENT_OPTIONS } from './content/clientContent';
 import { JIBRIL_HADITH_ID } from './content/registry';
 
 /** Content of this build (drafts in dev only) and the learner's local "today". */
 function sessionContext(): SessionContext {
   return { contentOptions: CLIENT_CONTENT_OPTIONS, todayIso: getLocalDateIso() };
-}
-
-function loadOptions(): LoadOptions {
-  const todayIso = getLocalDateIso();
-  return {
-    todayIso,
-    // The "simulate next day" offset exists only in dev builds.
-    allowDayOffset: Boolean(import.meta.env?.DEV),
-    progression: createProgressionContext({ contentOptions: CLIENT_CONTENT_OPTIONS, todayIso }),
-  };
 }
 
 /** Progress v5 (migrating v4 once if needed). Bad data never crashes the app. */
@@ -80,8 +77,16 @@ function loadSavedProgress(): UserProgress {
   return loadProgress(storage, loadOptions()).progress;
 }
 
-export default function App() {
-  const [progress, setProgress] = useState<UserProgress>(() => loadSavedProgress());
+interface AppProps {
+  /** Progress loaded before the first render (main.tsx); falls back to localStorage. */
+  initialProgress?: UserProgress;
+  /** Durable, debounced saver (Preferences in the native app); falls back to localStorage. */
+  saver?: ProgressSaver;
+  startup?: StartupState;
+}
+
+export default function App({ initialProgress, saver, startup }: AppProps = {}) {
+  const [progress, setProgress] = useState<UserProgress>(() => initialProgress ?? loadSavedProgress());
   const [activeView, setActiveView] = useState<AppView>(() =>
     typeof window !== 'undefined'
       ? parseInitialAppView(window.location.hash, window.location.pathname)
@@ -98,7 +103,7 @@ export default function App() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('autostart') === '1') {
-        const saved = loadSavedProgress();
+        const saved = initialProgress ?? loadSavedProgress();
         const summary = getDailySessionSummaryForProgress(saved, false, sessionContext());
         return {
           sessionKey: 1,
@@ -126,14 +131,20 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       if (params.get('autostart') === '1') return false;
     }
-    return true;
+    // Native app: at most once a day.
+    return !startup?.introShownToday;
   });
+  /** After the app went to the background: ambience stays off until the next tap. */
+  const [lifecyclePaused, setLifecyclePaused] = useState(false);
 
+  // Saved on every change (debounced) and immediately when the app goes to the background.
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.localStorage) {
+    if (saver) {
+      saver.schedule(progress);
+    } else if (typeof window !== 'undefined' && window.localStorage) {
       saveProgress(window.localStorage, progress);
     }
-  }, [progress]);
+  }, [progress, saver]);
 
   /** Learning events go through the unlock and mastered-badge rules. */
   const updateProgress = (update: (prev: UserProgress) => UserProgress) => {
@@ -159,16 +170,22 @@ export default function App() {
   const soundEnabledRef = useRef(progress.soundEnabled);
   soundEnabledRef.current = progress.soundEnabled;
 
-  // Global tactile hover sound on all buttons (richer shimmer on Start buttons)
+  // Global tactile hover sound on all buttons (richer shimmer on Start buttons). Desktop only.
   useEffect(() => {
+    if (isTouchDevice()) return;
     return attachGlobalButtonHoverSounds(() => soundEnabledRef.current);
   }, []);
 
-  // Safely attempt desktop fullscreen on the user's very first pointer click anywhere
+  // Native app: the intro splash was shown today.
+  useEffect(() => {
+    if (showIntro && isNativeApp() && startup) void startup.storage.set(INTRO_SHOWN_KEY, getLocalDateIso());
+  }, [showIntro, startup]);
+
+  // Safely attempt desktop fullscreen on the user's very first pointer click anywhere (never on touch devices)
   useEffect(() => {
     const onFirstClick = () => {
       setHasUserInteracted(true);
-      requestDesktopFullscreen();
+      if (!isTouchDevice()) requestDesktopFullscreen();
     };
     window.addEventListener('click', onFirstClick, { once: true, capture: true });
     return () => window.removeEventListener('click', onFirstClick, { capture: true });
@@ -188,9 +205,21 @@ export default function App() {
     };
   }, [hasUserInteracted]);
 
+  // After backgrounding, the next tap lets ambience play again (nothing resumes by itself).
+  useEffect(() => {
+    if (!lifecyclePaused) return;
+    const resume = () => setLifecyclePaused(false);
+    window.addEventListener('pointerdown', resume, { once: true });
+    return () => window.removeEventListener('pointerdown', resume);
+  }, [lifecyclePaused]);
+
   // Keep Fajr study ambience synced with sound settings and voice ducking
   useEffect(() => {
     if (!hasUserInteracted) return;
+    if (lifecyclePaused) {
+      stopFajrAmbience();
+      return;
+    }
     syncFajrAmbience({
       soundEnabled: progress.soundEnabled,
       fajrAmbienceEnabled: progress.fajrAmbienceEnabled,
@@ -199,6 +228,7 @@ export default function App() {
     });
   }, [
     hasUserInteracted,
+    lifecyclePaused,
     progress.soundEnabled,
     progress.fajrAmbienceEnabled,
     isVoiceActive,
@@ -230,6 +260,33 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   };
+
+  const splashVisible = showIntro && !activeLesson && !activeFlashcardSession && !activeChainBoss;
+
+  // Phone shell: save on hide; native background stops sound and recording; Android back.
+  useNativeShell({
+    onSave: () => void saver?.flush(),
+    onBackground: () => {
+      interruptVoicePlayback();
+      setIsVoiceActive(false);
+      setLifecyclePaused(true);
+      suspendFajrAmbience();
+      suspendSoundEffects();
+      emitAppBackground();
+    },
+    onBack: () => {
+      const action = resolveBackAction({
+        introShown: Boolean(splashVisible),
+        playerOpen: Boolean(activeFlashcardSession || activeLesson || activeChainBoss),
+        view: activeView,
+      });
+      if (action === 'exit') return 'exit';
+      // A player closes like its ✕ button (rated cards are already saved).
+      if (action === 'skip_intro') setShowIntro(false);
+      else navigateToView('stages');
+      return 'handled';
+    },
+  });
 
   const handleStartDailySession = (allowExtraPractice = false) => {
     setHasUserInteracted(true);

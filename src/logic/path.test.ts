@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getChainBossLinks, getHadith, getHadithCards, JIBRIL_HADITH_ID, listHadiths } from '../content/registry';
+import { ALL_HADITH_CONTENT, getChainBossLinks, getHadith, getHadithCards, JIBRIL_HADITH_ID, listHadiths } from '../content/registry';
 import { HADITH_STAGES } from '../data/hadithJibril';
 import {
   applyProgressionRules,
@@ -35,32 +35,43 @@ const stateOf = (nodes: ReturnType<typeof buildHadithPathNodes>, order: number) 
 // Content visibility: drafts in dev only
 // ---------------------------------------------------------------------------
 
-test('production shows only reviewed hadiths (Jibril); dev also shows the #1 and #16 drafts', () => {
-  assert.deepEqual(listHadiths(PROD).map((h) => h.id), [JIBRIL_HADITH_ID]);
-  assert.deepEqual(listHadiths(DEV).map((h) => h.id), ['nawawi-1', JIBRIL_HADITH_ID, 'nawawi-16']);
+// These tests run on the real content and derive their expectations from it, so they keep
+// testing the same rules as hadiths are drafted and reviewed (Phase 2 content pipeline).
+const reviewedIds = () => ALL_HADITH_CONTENT.filter((h) => h.reviewStatus === 'reviewed').map((h) => h.id);
+
+test('production shows only reviewed hadiths; dev also shows the drafts (#1 and #16 among them)', () => {
+  assert.deepEqual(listHadiths(PROD).map((h) => h.id), reviewedIds());
+  assert.ok(reviewedIds().includes(JIBRIL_HADITH_ID));
+  assert.deepEqual(listHadiths(DEV).map((h) => h.id), ALL_HADITH_CONTENT.map((h) => h.id));
   assert.equal(getHadith('nawawi-1')?.reviewStatus, undefined, 'drafts are hidden by default');
   assert.equal(getHadith('nawawi-1', DEV)?.reviewStatus, 'draft');
   assert.equal(getHadith('nawawi-16', DEV)?.reviewStatus, 'draft');
 });
 
-test('production path: Jibril is the only available hadith, the others are "coming soon"', () => {
+test('production path: the first reviewed hadith is current, other reviewed ones locked, the rest "coming soon"', () => {
   const nodes = buildHadithPathNodes(fresh(PROD), { contentOptions: PROD, todayIso: '2026-12-01' });
+  const reviewed = reviewedIds();
   assert.equal(nodes.length, 42);
-  assert.equal(stateOf(nodes, 2), 'learning');
-  assert.equal(nodes.filter((n) => n.isAvailable).length, 1);
-  assert.equal(stateOf(nodes, 1), 'coming_soon');
-  assert.equal(stateOf(nodes, 16), 'coming_soon');
+  assert.equal(nodes.filter((n) => n.isAvailable).length, reviewed.length);
+  for (const node of nodes) {
+    const index = reviewed.indexOf(node.hadith.id);
+    assert.equal(node.state, index === 0 ? 'learning' : index > 0 ? 'locked' : 'coming_soon', node.hadith.id);
+  }
+  assert.equal(stateOf(nodes, 1), 'coming_soon', '#1 is a draft');
   assert.equal(stateOf(nodes, 42), 'coming_soon');
 });
 
-test('dev path on a fresh install: #1 is current, Jibril and #16 locked, the rest coming soon', () => {
+test('dev path on a fresh install: #1 is current, every other file locked, the rest coming soon', () => {
   const ctx: SessionContext = { contentOptions: DEV, todayIso: '2026-12-01' };
   const nodes = buildHadithPathNodes(fresh(DEV), ctx);
+  const withFile = new Set(ALL_HADITH_CONTENT.map((h) => h.id));
   assert.equal(stateOf(nodes, 1), 'learning');
   assert.ok(nodes[0].isCurrent && nodes[0].isSelectable);
+  for (const node of nodes.slice(1)) {
+    assert.equal(node.state, withFile.has(node.hadith.id) ? 'locked' : 'coming_soon', node.hadith.id);
+  }
   assert.equal(stateOf(nodes, 2), 'locked');
   assert.equal(stateOf(nodes, 16), 'locked');
-  assert.equal(stateOf(nodes, 3), 'coming_soon');
   assert.equal(nodes[1].isSelectable, false, 'locked hadiths cannot be selected');
 });
 
@@ -79,7 +90,8 @@ test('#1 has a 4-link Chain Boss; #16 has none', () => {
 // End to end on the real content: #1 → Jibril → #16
 // ---------------------------------------------------------------------------
 
-const DAYS = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07'];
+/** Consecutive real dates from 2026-12-01 (enough for every hadith of the path). */
+const DAYS = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10));
 
 function rateAll(p: UserProgress, hadithId: string, rating: 'good' | 'easy', todayIso: string): UserProgress {
   let next = p;
@@ -92,57 +104,52 @@ function rateAll(p: UserProgress, hadithId: string, rating: 'good' | 'easy', tod
   return next;
 }
 
-test('a fresh install learns #1, then Jibril, then #16 through the real unlock rules', () => {
+/** Learns one hadith through the real unlock rule that applies to it. */
+function learnHadith(p: UserProgress, hadithId: string, firstDay: number): UserProgress {
   const ctx = (todayIso: string): SessionContext => ({ contentOptions: DEV, todayIso });
+  if (getChainBossLinks(hadithId, DEV).length > 0) {
+    // With a Chain Boss: introduce and review every card, then pass the Chain Boss.
+    p = rateAll(p, hadithId, 'easy', DAYS[firstDay]);
+    p = rateAll(p, hadithId, 'easy', DAYS[firstDay + 2]);
+    assert.equal(p.hadithStates[hadithId].status, 'learning', `${hadithId}: Chain Boss still missing`);
+    assert.equal(computeChainBossEligibility(p, HADITH_STAGES, hadithId, DEV).unlocked, true);
+    return applyProgressionRules(recordChainBossCompletion(p, 90, DAYS[firstDay + 2], hadithId), ctx(DAYS[firstDay + 2]));
+  }
+  // Without a Chain Boss: every card recalled at tier 2+.
+  p = rateAll(p, hadithId, 'good', DAYS[firstDay]);
+  assert.equal(p.hadithStates[hadithId].status, 'learning');
+  return rateAll(p, hadithId, 'good', DAYS[firstDay + 1]);
+}
+
+test('a fresh install learns every hadith in path order (#1 → Jibril → … → #16) through the real unlock rules', () => {
   const pathIds = listHadiths(DEV).map((h) => h.id);
-  let p = fresh(DEV, DAYS[0]);
-
-  // #1: introduce every card, review them, then pass its Chain Boss.
-  assert.equal(getCurrentHadithId(p, pathIds), 'nawawi-1');
-  p = { ...p, dailyNewCards: 8 };
-  p = rateAll(p, 'nawawi-1', 'easy', DAYS[0]);
-  p = rateAll(p, 'nawawi-1', 'easy', DAYS[2]);
-  assert.equal(p.hadithStates['nawawi-1'].status, 'learning', 'Chain Boss still missing');
-  assert.equal(computeChainBossEligibility(p, HADITH_STAGES, 'nawawi-1', DEV).unlocked, true);
-  p = applyProgressionRules(recordChainBossCompletion(p, 90, DAYS[2], 'nawawi-1'), ctx(DAYS[2]));
-  assert.equal(p.hadithStates['nawawi-1'].status, 'learned');
-  assert.equal(getCurrentHadithId(p, pathIds), JIBRIL_HADITH_ID);
-
-  // Jibril: 9 cards + its 7-link Chain Boss.
-  p = rateAll(p, JIBRIL_HADITH_ID, 'easy', DAYS[3]);
-  p = rateAll(p, JIBRIL_HADITH_ID, 'easy', DAYS[5]);
-  assert.equal(computeChainBossEligibility(p, HADITH_STAGES, JIBRIL_HADITH_ID, DEV).unlocked, true);
-  p = applyProgressionRules(recordChainBossCompletion(p, 92, DAYS[5], JIBRIL_HADITH_ID), ctx(DAYS[5]));
-  assert.equal(p.hadithStates[JIBRIL_HADITH_ID].status, 'learned');
-  assert.equal(getCurrentHadithId(p, pathIds), 'nawawi-16');
-  assert.equal(p.hadithStates['nawawi-16'].unlockedAt, DAYS[5]);
-
-  // #16 has no Chain Boss: it unlocks through tier-2 reviews.
-  p = rateAll(p, 'nawawi-16', 'good', DAYS[5]);
-  assert.equal(p.hadithStates['nawawi-16'].status, 'learning');
-  p = rateAll(p, 'nawawi-16', 'good', DAYS[6]);
-  assert.equal(p.hadithStates['nawawi-16'].status, 'learned');
+  assert.deepEqual([pathIds[0], pathIds[1], pathIds.at(-1)], ['nawawi-1', JIBRIL_HADITH_ID, 'nawawi-16']);
+  const p = learnWholePath(pathIds);
   assert.equal(getCurrentHadithId(p, pathIds), null, 'no more available hadiths in this build');
-
-  const nodes = buildHadithPathNodes(p, ctx(DAYS[6]));
-  for (const order of [1, 2, 16]) assert.match(stateOf(nodes, order), /^(learned|mastered)$/);
-  assert.equal(computeOverallProgress(p).learnedCount, 3);
+  const nodes = buildHadithPathNodes(p, { contentOptions: DEV, todayIso: DAYS.at(-1)! });
+  for (const id of pathIds) assert.match(nodes.find((n) => n.hadith.id === id)!.state, /^(learned|mastered)$/);
+  assert.equal(computeOverallProgress(p).learnedCount, pathIds.length);
 });
 
-test('one daily session mixes due reviews from all three hadiths', () => {
-  let p = fresh(DEV, DAYS[0]);
-  p = { ...p, dailyNewCards: 8 };
-  p = rateAll(p, 'nawawi-1', 'good', DAYS[0]);
-  p = applyProgressionRules(recordChainBossCompletion(p, 90, DAYS[0], 'nawawi-1'), { contentOptions: DEV, todayIso: DAYS[0] });
-  p = rateAll(p, JIBRIL_HADITH_ID, 'good', DAYS[0]);
-  p = applyProgressionRules(recordChainBossCompletion(p, 90, DAYS[0], JIBRIL_HADITH_ID), { contentOptions: DEV, todayIso: DAYS[0] });
-  p = rateAll(p, 'nawawi-16', 'good', DAYS[0]);
-  // every card was rated "good" once on day 0 → all due the next day
-  const session = getDailySessionSummaryForProgress(p, false, { contentOptions: DEV, todayIso: DAYS[1] });
-  assert.deepEqual(
-    [...new Set(session.items.filter((i) => i.isDueReview).map((i) => i.hadithId))].sort(),
-    ['nawawi-1', 'nawawi-16', JIBRIL_HADITH_ID].sort()
-  );
+/** Learns the whole dev path in order; returns the progress. */
+function learnWholePath(pathIds: string[]): UserProgress {
+  let p: UserProgress = { ...fresh(DEV, DAYS[0]), dailyNewCards: 8 };
+  pathIds.forEach((hadithId, index) => {
+    assert.equal(getCurrentHadithId(p, pathIds), hadithId);
+    p = learnHadith(p, hadithId, index * 3);
+    assert.equal(p.hadithStates[hadithId].status, 'learned', hadithId);
+    const next = pathIds[index + 1];
+    if (next) assert.ok(p.hadithStates[next].unlockedAt, `${next} unlocked`);
+  });
+  return p;
+}
+
+test('one daily session mixes due reviews from every hadith', () => {
+  const pathIds = listHadiths(DEV).map((h) => h.id);
+  const p = learnWholePath(pathIds);
+  // months later, every hadith has due cards: they come in one session
+  const session = getDailySessionSummaryForProgress(p, false, { contentOptions: DEV, todayIso: DAYS.at(-1)! });
+  assert.deepEqual([...new Set(session.items.filter((i) => i.isDueReview).map((i) => i.hadithId))].sort(), [...pathIds].sort());
 });
 
 // ---------------------------------------------------------------------------

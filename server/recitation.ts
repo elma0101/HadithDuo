@@ -239,6 +239,48 @@ export function createRateLimiter(options: { windowMs: number; max: number; now?
   return middleware;
 }
 
+/** Default recitations per device per day (`RECITATION_DAILY_LIMIT`). */
+export const DEFAULT_RECITATION_DAILY_LIMIT = 60;
+/** Anonymous device id sent by the app: a UUID made on first launch. */
+const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function parseDailyLimit(env: string | undefined): number {
+  const n = Number(env);
+  return Number.isInteger(n) && n > 0 ? n : DEFAULT_RECITATION_DAILY_LIMIT;
+}
+
+/**
+ * Daily recitation limit per anonymous device (`X-Device-Id`), to cap transcription costs.
+ * In memory: it resets when the server restarts. Requests without a valid device id are
+ * limited per IP only (by the per-minute limiter).
+ */
+export function createDeviceDailyLimiter(options: { limit: number; now?: () => Date }) {
+  const now = options.now ?? (() => new Date());
+  let day = '';
+  const counts = new Map<string, number>();
+  const middleware: RequestHandler = (req, res, next) => {
+    const raw = req.headers['x-device-id'];
+    const deviceId = typeof raw === 'string' ? raw.trim() : '';
+    if (!DEVICE_ID.test(deviceId)) return next();
+    const today = now().toISOString().slice(0, 10); // UTC day
+    if (today !== day) {
+      day = today;
+      counts.clear();
+    }
+    const used = counts.get(deviceId) ?? 0;
+    if (used >= options.limit) {
+      res.status(429).json({
+        error: `بلغتَ الحدّ اليومي للتسميع الصوتي (${options.limit.toLocaleString('ar-EG')} مرة). تابع بالتقييم الذاتي، ويتجدّد الحدّ غدًا.`,
+        fallback: true,
+      });
+      return;
+    }
+    counts.set(deviceId, used + 1);
+    next();
+  };
+  return middleware;
+}
+
 function readParam(req: Request, queryKey: string, headerKey: string): string {
   const fromQuery = req.query[queryKey];
   if (typeof fromQuery === 'string') return fromQuery.trim();
@@ -283,6 +325,8 @@ export function registerRecitationRoutes(
   options: {
     provider: TranscriptionProvider | null;
     rateLimiter?: RequestHandler;
+    /** Per-device daily limit (after validation, so refused requests don't count). */
+    deviceLimiter?: RequestHandler;
     timeoutMs?: number;
     /** Draft hadiths are assessable in development only. */
     includeDrafts?: boolean;
@@ -417,5 +461,7 @@ export function registerRecitationRoutes(
     }
   };
 
-  app.post('/api/recitation/assess', rateLimiter, validateRequest, parseAudio, handleAssess);
+  const deviceLimiter: RequestHandler =
+    options.deviceLimiter ?? createDeviceDailyLimiter({ limit: parseDailyLimit(process.env.RECITATION_DAILY_LIMIT) });
+  app.post('/api/recitation/assess', rateLimiter, validateRequest, deviceLimiter, parseAudio, handleAssess);
 }

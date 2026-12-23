@@ -1,3 +1,4 @@
+import { onAppBackground } from '../utils/appLifecycle';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 // ---------------------------------------------------------------------------
@@ -22,7 +23,8 @@ export interface RecorderBackend {
   start(handlers: { onLevel: (level: number) => void }): Promise<RecorderSession>;
 }
 
-export type RecorderErrorKind = 'unsupported' | 'denied' | 'no_device' | 'failed';
+/** `interrupted`: the app went to the background during a recording (discarded). */
+export type RecorderErrorKind = 'unsupported' | 'denied' | 'no_device' | 'failed' | 'interrupted';
 
 export class RecorderError extends Error {
   readonly kind: RecorderErrorKind;
@@ -298,6 +300,22 @@ export function useRecitationRecorder(options: {
     setErrorKind(null);
     setState('idle');
   }, []);
+
+  // App to the background while recording: stop, discard the audio, release the mic.
+  useEffect(
+    () =>
+      onAppBackground(() => {
+        if (!sessionRef.current) return;
+        clearTimer();
+        sessionRef.current.cancel();
+        sessionRef.current = null;
+        setElapsedMs(0);
+        setLevel(0);
+        setErrorKind('interrupted');
+        setState('error');
+      }),
+    []
+  );
 
   // Always release the microphone when the component unmounts.
   useEffect(() => {

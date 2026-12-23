@@ -44,7 +44,8 @@
 |---|---|
 | Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, `motion`, `lucide-react` |
 | Backend | Express 4 (`server.ts`), run with `tsx` in dev (`npm run dev`) and production (`npm start` = `tsx server.ts --production`) |
-| TTS | `msedge-tts` (Microsoft Edge neural voices, free) + optional Gemini TTS (`@google/genai`) |
+| Audio | One pre-rendered MP3 per reviewed hadith (Edge neural voice via `msedge-tts`, `npm run audio:render`) with per-word timings, played by span; dev builds also have the live `/api/tts` (Edge or Gemini) |
+| Fonts | Self-hosted Amiri and IBM Plex Sans Arabic (`@fontsource`, Arabic subsets; OFL licenses in `public/licenses/`) |
 | Recitation | Blind transcription via Gemini (`gemini-transcribe-1`, `server/recitation.ts`) + deterministic scoring in TypeScript |
 | Content | One JSON file per hadith in `src/content/hadiths/`, an explicit-import registry, a validator and an exercise generator (§3) |
 | Persistence | Browser `localStorage` only (key `hadithduo_v5_state`, migrated from `hadithduo_v4_state`). No database, no auth, no sync. |
@@ -56,13 +57,29 @@
 ```
 server.ts                      Express server: TTS, word timestamps, recitation route, serves the SPA
 server/recitation.ts           POST /api/recitation/assess (blind transcription + scoring)
+server/gemini.ts               Shared Gemini clients, serialized request queue, retries
+server/contentDrafting.ts      AI drafting (card boundaries as word indices + explanations), checks, retries, fallback
+server/contentPipeline.ts      Source file → text checks → draft → JSON file; status of all 42
+server/devContent.ts           Dev-only content API /api/dev/content (loopback only, never in production)
+scripts/content-*.ts           npm run content:draft / content:status / content:index
+scripts/check-bundle-drafts.ts CI: no draft, review screen or dev API in the production bundle
 scripts/eval-recitation.ts     Opt-in live evaluation of recitation grading
+content-sources/               The owner's verified source texts (nawawi-<n>.md; never bundled)
+src/Root.tsx                   Picks the learner app or, in dev builds only, the review screen (#/review)
 src/App.tsx                    Root state machine (views, players, progress load/save, unlock rules)
+src/review/                    Dev-only review screen (list, hadith editor, learner preview, API client)
 src/content/
   hadiths/nawawi-<n>.json      One file per hadith (nawawi-1 draft, nawawi-2 reviewed, nawawi-16 draft)
   types.ts                     JSON schema + resolved card / Chain Boss link types
   registry.ts                  listHadiths / getHadith / getCard / getHadithForCard / getHadithCards / getChainBossLinks
-  validate.ts                  Content validator (run on every file by npm test)
+  hadithFiles.generated.ts     Explicit import list of the JSON files (npm run content:index)
+  validate.ts                  Content validator: errors + warnings (run on every file by npm test)
+  textChecks.ts                Source-text checks (errors block drafting, warnings inform)
+  cardSplitter.ts              Rule-based card boundaries (word indices)
+  sourceFile.ts                content-sources/*.md parser
+  writeHadithFile.ts           The one JSON writer (schema key order, atomic write, index refresh)
+  reviewEdits.ts               Pure review operations (boundaries, text edit, review / reopen, blockers)
+  style.json                   Project conventions (honorificStyle: null until the owner chooses)
   exerciseGenerator.ts         Deterministic warm-ups and Chain Boss links from card text
   distractorWords.json         Fixed distractor list (203 vocalized words + 30 neutral phrases)
   clientContent.ts             Draft visibility for the browser (import.meta.env.DEV)
@@ -92,20 +109,24 @@ src/hooks/useRecitationRecorder.ts   Microphone recording (web backend, swappabl
 {
   "id": "nawawi-1", "order": 1, "volume": 1,           // volume 1..4 (4 = #31–#42)
   "title": "...", "narrator": "...", "source": "...",  // source = takhrij line
+  "edition": "...",                                    // optional: edition the text was copied from
   "text": "...",                                       // full vocalized text: single source of truth
   "reviewStatus": "draft" | "reviewed", "reviewedAt": null | "YYYY-MM-DD",
   "cards": [{
     "id": "nawawi-1-c1", "text": "...",                // exact consecutive slice of "text"
     "topicCue": "...", "meaning": "...", "anchorWordCount": 2,   // optional, default 2
     "comprehension": { "question": "...", "correct": "...", "distractors": ["...", "...", "..."] },
-    "overrides": {}                                    // optional hand-written warm-ups (win over generated)
+    "overrides": {},                                   // optional hand-written warm-ups (win over generated)
+    "approved": false,                                 // drafts only: the owner's per-card approval
+    "generatorSalt": 1                                 // optional: another stable variant of the generated warm-ups
   }],
   "chainBossOverride": null                           // optional custom links
 }
 ```
 - **Drafts never ship:** in `vite build`, the `strip-draft-hadiths` plugin (`src/content/stripDrafts.ts`) replaces every non-reviewed file by `null`, so draft text is not in the production bundle (checked in CI by `scripts/check-bundle-drafts.ts`).
-- **Registry** (`registry.ts`) imports every file explicitly (works in Vite, the `tsx` server and tests); a test fails if a file is missing from it. Callers decide draft visibility: the client passes `import.meta.env.DEV`, the server `NODE_ENV !== 'production'`.
-- **Validator** (`validate.ts`, run by `npm test`): card texts joined equal `text` exactly (whitespace-normalized only), unique ids, card ids prefixed by the hadith id (Jibril's legacy `jibril-c*` ids are the documented exception), `order` ↔ `volume` ↔ file name, review fields, 3 distinct distractors, Chain Boss override covering every card once. Messages name file and field.
+- **Registry** (`registry.ts`) imports every file through `hadithFiles.generated.ts` (explicit imports work in Vite, the `tsx` server and tests); a test fails if that list is out of date. Callers decide draft visibility: the client passes `import.meta.env.DEV`, the server `NODE_ENV !== 'production'`.
+- **Validator** (`validate.ts`, run by `npm test`): card texts joined equal `text` exactly (whitespace-normalized only), unique ids, card ids prefixed by the hadith id (Jibril's legacy `jibril-c*` ids are the documented exception), `order` ↔ `volume` ↔ file name, review fields, 3 distinct distractors, Chain Boss override covering every card once. Messages name file and field. It returns **errors and warnings**: in drafts, empty explanation fields are warnings ("incomplete draft"); in reviewed files they are errors. `approved` is an error in a reviewed file; a reviewed file without `edition` is a warning.
+- **`generatorSalt`** is mixed into the generator's seeds: the next distinct word to blank, another word-order grouping, another distractor draw. Without a salt the seeds are exactly the Phase 1 ones (Jibril, #1 and #16 unchanged).
 
 ### 3.2 Generated warm-ups (`exerciseGenerator.ts`)
 Deterministic (seeded by card id) and stable (each card depends only on its own hadith and the fixed list):
@@ -124,12 +145,18 @@ The flashcard trail skips steps a card does not have and shows only its own step
 
 Jibril also keeps its **7 stages / 33 exercises** in `src/data/hadithJibril.ts` for the stage lessons and typing tiers.
 
-### 3.4 How to add a hadith
-1. Create `src/content/hadiths/nawawi-<n>.json` with the exact vocalized text (never written from memory), `reviewStatus: "draft"`.
-2. Split it into cards at clause boundaries; write topic cues, meanings and comprehension questions.
-3. Import it in `src/content/registry.ts`.
-4. Run `npm test` (validator + generator checks). The title/narrator must match `src/data/nawawiForty.ts`.
-5. The owner reviews, then sets `reviewStatus: "reviewed"` and `reviewedAt`.
+### 3.4 How to add a hadith (content pipeline, Phase 2)
+Non-negotiable: **nothing changes the hadith text** except the owner's explicit edit. The AI only proposes card boundaries **as word indices** (code slices the owner's text) and writes explanations in its own words, never hadith or Quran wording and never attributing a saying to the Prophet ﷺ or a Companion. Everything works without `GEMINI_API_KEY`.
+
+1. **Source file** `content-sources/nawawi-<n>.md`: front matter `id`, `source`, `edition`, then the text copied from the edition ([format](../content-sources/README.md)). It can also be written from the review screen.
+2. **Text checks** (`textChecks.ts`): Latin letters, digits, tatweel, invisible characters and unbalanced «» or ( ) are errors that block drafting. Low tashkeel coverage (< 60%), mixed honorific styles, a style differing from `style.json`, a long `source` line and a word repeated twice in a row are warnings.
+3. **Draft**: `npm run content:draft -- nawawi-<n>` (or the review screen's "draft" button). Rule-based boundaries (`cardSplitter.ts`: 8–20 words, cut after punctuation first, never inside an honorific), then the AI (`GEMINI_DRAFT_MODEL`, default `gemini-3.7-flash`) proposes boundaries and explanations; its answer is checked and retried twice with the exact errors, else the rule-based split is kept with empty fields. Never overwrites a reviewed file; replaces a draft only with `--overwrite`.
+4. **Review screen** (`npm run dev`, `#/review`, dev builds only): the 42 hadiths by volume with status, counts and the next action; per hadith, click gaps to move card boundaries, edit metadata and fields, regenerate a field with the AI, "another variant" (`generatorSalt`), approve each card, preview every exercise and the Chain Boss with the real players (in-memory progress, nothing saved), then **mark reviewed** (allowed only with zero errors and every card approved). A reviewed hadith opens read-only; "reopen" warns that changing its cards affects learners who already study it.
+5. `npm run content:status` lists all 42 (no source / source only / draft / reviewed, cards, Chain Boss, errors, warnings).
+
+**Dev content API** (`server/devContent.ts`, registered only when `NODE_ENV !== 'production'`, loopback requests only, its own 1 MB JSON parser): `GET /api/dev/content`, `GET /:id`, `POST /:id/draft`, `PUT /:id` (drafts are saved even with errors; reviewed files only without errors and without text/boundary changes; the status changes only through review/reopen), `POST /:id/regenerate`, `POST /:id/review`, `POST /:id/reopen`.
+
+In the dev server, a change to a hadith JSON file sends a custom Vite event instead of a hot update: the learner app reloads, the review screen keeps its state.
 
 ---
 
@@ -182,7 +209,19 @@ XP, daily **streak** (consecutive local calendar days, `computeNextStreak`), hea
 
 ## 6. Audio & recitation
 
-### TTS (`server.ts`)
+### Bundled audio (offline)
+- `public/audio/<voice>/<hadithId>.mp3` + `.json` (one timing per word of `text`, strictly increasing) + `manifest.json` (hadith, voice, duration, size, SHA-256 of `text`, render date). Only the default voice (Charon / `ar-SA-HamedNeural`, 96 kbps) is bundled. MP3s in Git LFS.
+- `resolveAudioSpan(text)` (`src/logic/audioSpan.ts`) maps any spoken text (card, Chain Boss link, weak point, Jibril stage, reader) to a hadith and word range, ignoring tashkeel and punctuation; the player seeks to the span and stops before the next word (rAF + timeupdate guard), highlighting with the span's timings.
+- Playback order: bundled span → (dev builds only) `/api/tts` → «الصوت غير متاح لهذا المقطع.». The Gemini voice source and the voice picker are dev-only (one bundled voice).
+
+### Server modes (`server/app.ts`)
+- Production: only `GET /api/health`, `POST /api/recitation/assess`, `GET /privacy` (+ the web app unless `API_ONLY=1`). TTS and dev content routes exist in development only.
+- CORS on `/api/*`: Capacitor origins + `ALLOWED_ORIGINS`, other cross-origin requests 403.
+- Recitation limits: 20/min per IP and `RECITATION_DAILY_LIMIT` (60) per day per anonymous device id (`X-Device-Id`, a UUID made on first launch; in memory, resets on restart; refused requests don't count). Over the limit: 429 with an Arabic message, the app falls back to self-rating.
+- `Dockerfile` (Node 22, `npm ci`, build, `npm start`, `PORT` from env); deployment notes in the README.
+- `/privacy`: recordings processed in memory and never stored, no transcripts kept, progress on device, no accounts/ads/analytics/tracking, anonymous device id for the daily limit only; contact email placeholder for the owner.
+
+### Dev TTS (`server/ttsRoutes.ts`, `server/edgeTts.ts`)
 - `POST /api/tts` → MP3 (free neural Edge voices, default) or WAV (Gemini, needs `GEMINI_API_KEY`). `POST /api/tts/timestamps` → word timings for highlighting. In-memory + disk cache (`.cache/tts`).
 
 ### Voice recitation grading (`server/recitation.ts`, `src/logic/recitationScoring.ts`)
@@ -216,6 +255,14 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 
 ---
 
+## 7b. Mobile app (Capacitor, Phase 3)
+- `android/` and `ios/` (Capacitor 9), `webDir: dist`, app id `com.hadithduo.app` (`capacitor.config.ts`). `npm run build:mobile` = `vite build --mode mobile` (reads `.env.mobile`, requires `VITE_API_BASE_URL`) + `cap sync`. Plugins: preferences, app, splash-screen, status-bar.
+- **Storage** (`src/logic/storageAdapter.ts`, `progressPersistence.ts`, `src/appStorage.ts`): async adapter (localStorage on the web, Preferences in the app). Progress and the device id load before the first render (short navy screen); saves are debounced (400 ms) and flushed when the page hides or the app goes to the background. First native launch copies `hadithduo_v5_state` / v4 / device id from the WebView's localStorage once (marker `hadithduo_web_copy_done`).
+- **Phone shell** (`src/hooks/useNativeShell.ts`, `src/logic/backNavigation.ts`): back button skips the intro, closes the open player (like its ✕), returns to the path, else exits. Background: stops voice, ambience (stays off until the next tap) and any recording (discarded, «التسجيل توقف»), saves progress.
+- **Touch devices** (`(hover: none)` or native): no hover sounds, no fullscreen, no button callouts; safe-area insets on the top bar, player headers, hero, drawer and page bottom; `viewport-fit=cover`; status bar dark style over the navy theme. Intro splash at most once a day in the app.
+- **Microphone:** WebView `getUserMedia` with `RECORD_AUDIO` / `MODIFY_AUDIO_SETTINGS` (Android) and `NSMicrophoneUsageDescription` (iOS, Arabic then English). Offline or API unreachable → «التسميع الصوتي يحتاج اتصالًا بالإنترنت», self-rating continues.
+- CI builds the mobile bundle and an Android debug APK; `docs/RELEASE.md` is the store checklist.
+
 ## 8. What is implemented vs. not
 
 ### ✅ Implemented and working
@@ -223,7 +270,8 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 - Hadith Jibril fully learnable (plus stage lessons, typing tiers, Chain Boss); #1 and #16 as dev-only drafts.
 - 42-node path by volume, focus card per hadith, library, reader per hadith, overall top-bar count.
 - Natural Arabic TTS, word highlighting, voice recitation grading with weak points.
-- 155 unit tests and CI on every push (CI also checks that no draft hadith is in the production bundle).
+- Content pipeline (Phase 2): source files, text checks, rule-based splitter, AI drafting with checks and fallback, `content:draft` / `content:status`, dev content API and review screen with learner preview.
+- 206 unit tests and CI on every push (CI also checks that no draft hadith, review screen or dev API is in the production bundle).
 
 ### ⚠️ Partially implemented
 - **Content:** 1 reviewed hadith, 2 drafts awaiting review, 39 without content.
@@ -231,13 +279,13 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 - Recitation grading checks words, not tashkeel or tajwid; free-tier rate limit; swapped words inside very well-known formulas may be "autocorrected" by the transcriber.
 
 ### ❌ Not implemented
-- Accounts, cloud sync, backend database; draft-authoring script and review screen (Phase 2); bundled audio and Capacitor apps (Phase 3); reminders and daily goals (Phase 4); translations; human reciter audio; E2E tests; ESLint/Prettier.
+- Accounts, cloud sync, backend database; store submission of the apps (owner, `docs/RELEASE.md`); reminders and daily goals (Phase 4); translations; human reciter audio; E2E tests; ESLint/Prettier.
 
 ---
 
 ## 9. Open questions for the specification / decision agent
 
-1. **Content pipeline:** draft script + review screen to produce the remaining 39 hadiths (Phase 2)?
+1. **Honorific convention:** `src/content/style.json` has `honorificStyle: null`; the owner chooses vocalized, plain or ﷺ.
 2. **Source of record for texts:** which printed/digital edition is canonical when sources differ (e.g. #16 takhrij «رواه البخاري» vs «رواه البخاري ومسلم»)?
 3. **Accounts & sync:** stay local-first or add auth + backend?
 4. **Audio:** keep TTS or add human recitation; bundle audio for offline (Phase 3)?
