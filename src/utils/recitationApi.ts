@@ -1,6 +1,7 @@
 import type { RecitationAssessment, RecitationMode } from '../logic/recitationScoring';
 import { encodeRecordingAsWav } from './wavEncoder';
 import { apiUrl } from './apiBase';
+import { getDeviceId } from './deviceId';
 
 export type RecitationTargetType = 'card' | 'chainLink';
 
@@ -66,6 +67,7 @@ export async function assessRecitationAudio(params: {
       headers: {
         'Content-Type': contentType,
         'X-Recording-Duration-Ms': String(Math.round(durationMs)),
+        'X-Device-Id': getDeviceId(),
       },
       body,
       signal: controller.signal,

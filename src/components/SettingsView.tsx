@@ -17,6 +17,7 @@ import {
 } from '../logic/manuscriptMap';
 import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
 import { BUNDLED_VOICES } from '../content/audioManifest';
+import { apiUrl } from '../utils/apiBase';
 import {
   VOICE_OPTIONS,
   VOICE_SOURCE_OPTIONS,
@@ -388,6 +389,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
       </section>
+
+      <p className="text-center text-xs text-[#989ec2]">
+        <a
+          href={apiUrl('/privacy')}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="privacy-link"
+          className="underline decoration-[#f2b857]/40 underline-offset-4 hover:text-[#f2b857]"
+        >
+          سياسة الخصوصية
+        </a>
+      </p>
     </main>
   );
 };
