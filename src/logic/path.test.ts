@@ -121,9 +121,9 @@ function learnHadith(p: UserProgress, hadithId: string, firstDay: number): UserP
   return rateAll(p, hadithId, 'good', DAYS[firstDay + 1]);
 }
 
-test('a fresh install learns every hadith in path order (#1 → Jibril → … → #16) through the real unlock rules', () => {
+test('a fresh install learns every hadith in path order (#1 → Jibril → … → #42) through the real unlock rules', () => {
   const pathIds = listHadiths(DEV).map((h) => h.id);
-  assert.deepEqual([pathIds[0], pathIds[1], pathIds.at(-1)], ['nawawi-1', JIBRIL_HADITH_ID, 'nawawi-16']);
+  assert.deepEqual([pathIds[0], pathIds[1], pathIds.at(-1)], ['nawawi-1', JIBRIL_HADITH_ID, 'nawawi-42']);
   const p = learnWholePath(pathIds);
   assert.equal(getCurrentHadithId(p, pathIds), null, 'no more available hadiths in this build');
   const nodes = buildHadithPathNodes(p, { contentOptions: DEV, todayIso: DAYS.at(-1)! });
