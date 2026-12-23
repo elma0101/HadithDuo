@@ -20,6 +20,7 @@ import {
 } from './logic/flashcardEngine';
 import type { MnemonicTier, MnemonicTierEvaluation } from './logic/mnemonicEngine';
 import { getLocalDateIso } from './logic/dates';
+import { getDisplayedStreak } from './logic/streak';
 import type { VoiceId, VoiceSource } from './logic/speechPrompt';
 import { stopFajrAmbience, suspendFajrAmbience, syncFajrAmbience } from './utils/fajrAmbience';
 import { suspendSoundEffects } from './utils/sound';
@@ -35,6 +36,8 @@ import {
 } from './logic/viewRouting';
 import { TopBar } from './components/TopBar';
 import { FullScreenHeroMenu } from './components/FullScreenHeroMenu';
+import { DailyGoalOnboarding } from './components/DailyGoalOnboarding';
+import { Toast } from './components/Toast';
 import { SettingsView } from './components/SettingsView';
 import { MemorizationPath } from './components/MemorizationPath';
 import { FullHadithView } from './components/FullHadithView';
@@ -87,6 +90,16 @@ interface AppProps {
 
 export default function App({ initialProgress, saver, startup }: AppProps = {}) {
   const [progress, setProgress] = useState<UserProgress>(() => initialProgress ?? loadSavedProgress());
+  /**
+   * One-time toast on the first open after a streak freeze was used (Phase 4 §2). Not shown
+   * if the streak has broken since (the notice is then marked as seen silently).
+   */
+  const [freezeToast, setFreezeToast] = useState<boolean>(
+    () =>
+      progress.streakFreezeUsedFor !== null &&
+      progress.streakFreezeUsedFor !== progress.streakFreezeNoticeShownFor &&
+      getDisplayedStreak(progress, getLocalDateIso()).status !== 'broken'
+  );
   const [activeView, setActiveView] = useState<AppView>(() =>
     typeof window !== 'undefined'
       ? parseInitialAppView(window.location.hash, window.location.pathname)
@@ -469,8 +482,39 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       fajrAmbienceEnabled: prev.fajrAmbienceEnabled,
       tashkeelEnabled: prev.tashkeelEnabled,
       dailyNewCards: prev.dailyNewCards,
+      onboardingCompletedAt: prev.onboardingCompletedAt,
     }));
   };
+
+  useEffect(() => {
+    setProgress((prev) =>
+      prev.streakFreezeNoticeShownFor === prev.streakFreezeUsedFor
+        ? prev
+        : { ...prev, streakFreezeNoticeShownFor: prev.streakFreezeUsedFor }
+    );
+  }, []);
+
+  const handleCompleteOnboarding = (dailyNewCards: DailyNewCardsLimit) => {
+    setHasUserInteracted(true);
+    setProgress((prev) => ({
+      ...prev,
+      dailyNewCards,
+      onboardingCompletedAt: getLocalDateIso(),
+      goalNoticePending: false,
+    }));
+    navigateToView('stages');
+  };
+
+  const dismissGoalNotice = () => setProgress((prev) => ({ ...prev, goalNoticePending: false }));
+
+  const toastOverlay =
+    freezeToast && !splashVisible ? (
+      <Toast
+        testId="streak-freeze-toast"
+        message="استُخدم يوم الحماية للحفاظ على سلسلتك"
+        onClose={() => setFreezeToast(false)}
+      />
+    ) : null;
 
   const splashOverlay =
     showIntro && !activeLesson && !activeFlashcardSession && !activeChainBoss ? (
@@ -494,6 +538,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           onExit={() => navigateToView('stages')}
         />
         {splashOverlay}
+        {toastOverlay}
       </>
     );
   }
@@ -518,6 +563,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           onExit={() => navigateToView('stages')}
         />
         {splashOverlay}
+        {toastOverlay}
       </>
     );
   }
@@ -569,7 +615,19 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           onExit={() => navigateToView('stages')}
         />
         {splashOverlay}
+        {toastOverlay}
       </>
+    );
+  }
+
+  // First launch (Phase 4 §1): the daily goal, once, after the intro splash.
+  if (progress.onboardingCompletedAt === null && !showIntro && !activeLesson && !activeFlashcardSession) {
+    return (
+      <DailyGoalOnboarding
+        initialGoal={progress.dailyNewCards}
+        soundEnabled={progress.soundEnabled}
+        onComplete={handleCompleteOnboarding}
+      />
     );
   }
 
@@ -585,6 +643,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           onStartLearning={() => navigateToView('stages')}
         />
         {splashOverlay}
+        {toastOverlay}
       </>
     );
   }
@@ -619,6 +678,19 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
             onStartDailySession={handleStartDailySession}
             onStartChainBoss={handleStartChainBoss}
             onOpenReader={(hadithId) => navigateToView('reader', hadithId)}
+            goalNotice={
+              progress.goalNoticePending
+                ? {
+                    // Reminders exist only in the native app (Phase 4 §4).
+                    text: isNativeApp() ? 'جديد: اختر هدفك اليومي وفعّل التذكير' : 'جديد: اختر هدفك اليومي',
+                    onOpen: () => {
+                      dismissGoalNotice();
+                      navigateToView('settings');
+                    },
+                    onDismiss: dismissGoalNotice,
+                  }
+                : null
+            }
             onStartTypingChallenge={(stage, tier) =>
               handleStartStage(stage, tier > 1, tier)
             }
@@ -662,6 +734,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
         </footer>
       )}
       {splashOverlay}
+        {toastOverlay}
     </div>
   );
 }
