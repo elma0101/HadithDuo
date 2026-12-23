@@ -6,6 +6,7 @@ import {
   predictDueCount,
   REMINDER_DAYS,
   reviewsPhrase,
+  sanitizeReminderSettings,
   streakPhrase,
 } from './reminders';
 import { createFreshProgress } from './progressStorage';
@@ -158,4 +159,24 @@ test('schedule: messages vary by date but are deterministic', () => {
   const b = buildReminderSchedule(p, ON, morning);
   assert.deepEqual(a.map((e) => [e.title, e.body]), b.map((e) => [e.title, e.body]));
   assert.ok(new Set(a.map((e) => e.title)).size > 1);
+});
+
+test('reminder settings: saved in progress v5, sanitized, off at 20:00 by default', () => {
+  assert.deepEqual(learner().reminder, { enabled: false, time: '20:00' });
+  assert.deepEqual(sanitizeReminderSettings({ enabled: true, time: '07:30' }), { enabled: true, time: '07:30' });
+  assert.deepEqual(sanitizeReminderSettings({ enabled: 'yes', time: '7:30' }), { enabled: false, time: '20:00' });
+  assert.deepEqual(sanitizeReminderSettings({ enabled: true, time: '24:00' }), { enabled: true, time: '20:00' });
+  assert.deepEqual(sanitizeReminderSettings(null), { enabled: false, time: '20:00' });
+  assert.deepEqual(sanitizeReminderSettings('20:00'), { enabled: false, time: '20:00' });
+});
+
+test('schedule: practising today drops today but keeps the next days (session completed)', () => {
+  const before = buildReminderSchedule(learner({}, [0, 1, 2]), ON, morning);
+  const after = buildReminderSchedule(learner({ lastPracticedDate: TODAY, streakDays: 1 }, [0, 1, 2]), ON, morning);
+  assert.equal(before[0].dateIso, TODAY);
+  assert.notEqual(after[0].dateIso, TODAY);
+  assert.deepEqual(
+    after.map((e) => e.id),
+    before.filter((e) => e.dateIso !== TODAY).map((e) => e.id)
+  );
 });

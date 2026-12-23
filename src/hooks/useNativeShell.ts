@@ -10,6 +10,8 @@ import { isNativeApp } from '../platform';
 export interface NativeShellHandlers {
   onSave: () => void;
   onBackground: () => void;
+  /** Native app back in the foreground (optional). */
+  onResume?: () => void;
   onBack: () => 'handled' | 'exit';
 }
 
@@ -31,7 +33,10 @@ export function useNativeShell(handlers: NativeShellHandlers): void {
       void import('@capacitor/app').then(async ({ App: CapApp }) => {
         const subs = [
           await CapApp.addListener('appStateChange', ({ isActive }) => {
-            if (isActive) return; // coming back resumes nothing automatically
+            if (isActive) {
+              ref.current.onResume?.(); // no audio resumes automatically
+              return;
+            }
             ref.current.onBackground();
             ref.current.onSave();
           }),

@@ -11,6 +11,7 @@ import { calendarDaysBetween, getLocalDateIso, isoDateToDayNumber } from './date
 import { JIBRIL_HADITH_ID } from '../content/registry';
 import { practiceStreakFields } from './streak';
 import type { VoiceId, VoiceSource } from './speechPrompt';
+import type { ReminderSettings } from './reminders';
 import type {
   MnemonicTier,
   MnemonicTierEvaluation,
@@ -81,6 +82,8 @@ export interface UserProgress {
   streakFreezeUsedFor: string | null;
   /** Freeze day already announced with the one-time toast. */
   streakFreezeNoticeShownFor: string | null;
+  /** Daily reminder notification (native app only): on/off and local time `HH:MM`. */
+  reminder: ReminderSettings;
 }
 
 export interface LessonSessionState {
@@ -127,6 +130,7 @@ export const INITIAL_USER_PROGRESS: UserProgress = {
   goalNoticePending: false,
   streakFreezeUsedFor: null,
   streakFreezeNoticeShownFor: null,
+  reminder: { enabled: false, time: '20:00' },
 };
 
 /**
