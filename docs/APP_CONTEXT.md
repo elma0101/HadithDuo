@@ -44,7 +44,8 @@
 |---|---|
 | Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, `motion`, `lucide-react` |
 | Backend | Express 4 (`server.ts`), run with `tsx` in dev (`npm run dev`) and production (`npm start` = `tsx server.ts --production`) |
-| TTS | `msedge-tts` (Microsoft Edge neural voices, free) + optional Gemini TTS (`@google/genai`) |
+| Audio | One pre-rendered MP3 per reviewed hadith (Edge neural voice via `msedge-tts`, `npm run audio:render`) with per-word timings, played by span; dev builds also have the live `/api/tts` (Edge or Gemini) |
+| Fonts | Self-hosted Amiri and IBM Plex Sans Arabic (`@fontsource`, Arabic subsets; OFL licenses in `public/licenses/`) |
 | Recitation | Blind transcription via Gemini (`gemini-transcribe-1`, `server/recitation.ts`) + deterministic scoring in TypeScript |
 | Content | One JSON file per hadith in `src/content/hadiths/`, an explicit-import registry, a validator and an exercise generator (§3) |
 | Persistence | Browser `localStorage` only (key `hadithduo_v5_state`, migrated from `hadithduo_v4_state`). No database, no auth, no sync. |
@@ -208,7 +209,12 @@ XP, daily **streak** (consecutive local calendar days, `computeNextStreak`), hea
 
 ## 6. Audio & recitation
 
-### TTS (`server.ts`)
+### Bundled audio (offline)
+- `public/audio/<voice>/<hadithId>.mp3` + `.json` (one timing per word of `text`, strictly increasing) + `manifest.json` (hadith, voice, duration, size, SHA-256 of `text`, render date). Only the default voice (Charon / `ar-SA-HamedNeural`, 96 kbps) is bundled. MP3s in Git LFS.
+- `resolveAudioSpan(text)` (`src/logic/audioSpan.ts`) maps any spoken text (card, Chain Boss link, weak point, Jibril stage, reader) to a hadith and word range, ignoring tashkeel and punctuation; the player seeks to the span and stops before the next word (rAF + timeupdate guard), highlighting with the span's timings.
+- Playback order: bundled span → (dev builds only) `/api/tts` → «الصوت غير متاح لهذا المقطع.». The Gemini voice source and the voice picker are dev-only (one bundled voice).
+
+### Dev TTS (`server.ts`, `server/edgeTts.ts`)
 - `POST /api/tts` → MP3 (free neural Edge voices, default) or WAV (Gemini, needs `GEMINI_API_KEY`). `POST /api/tts/timestamps` → word timings for highlighting. In-memory + disk cache (`.cache/tts`).
 
 ### Voice recitation grading (`server/recitation.ts`, `src/logic/recitationScoring.ts`)
@@ -258,7 +264,7 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 - Recitation grading checks words, not tashkeel or tajwid; free-tier rate limit; swapped words inside very well-known formulas may be "autocorrected" by the transcriber.
 
 ### ❌ Not implemented
-- Accounts, cloud sync, backend database; bundled audio and Capacitor apps (Phase 3); reminders and daily goals (Phase 4); translations; human reciter audio; E2E tests; ESLint/Prettier.
+- Accounts, cloud sync, backend database; Capacitor apps (Phase 3, in progress); reminders and daily goals (Phase 4); translations; human reciter audio; E2E tests; ESLint/Prettier.
 
 ---
 

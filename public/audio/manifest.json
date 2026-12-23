@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "format": "audio-24khz-96kbitrate-mono-mp3",
+  "entries": [
+    {
+      "hadithId": "nawawi-2",
+      "voice": "Charon",
+      "edgeVoice": "ar-SA-HamedNeural",
+      "audio": "Charon/nawawi-2.mp3",
+      "timings": "Charon/nawawi-2.json",
+      "durationSec": 112.032,
+      "sizeBytes": 1344384,
+      "wordCount": 184,
+      "textSha256": "a5a2633e79e0c36ce3dcc21df2b63762f9eabdafa0d63390581e7b26fbe7bd91",
+      "renderedAt": "2026-12-22"
+    }
+  ]
+}

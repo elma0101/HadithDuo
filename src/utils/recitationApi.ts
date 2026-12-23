@@ -1,5 +1,6 @@
 import type { RecitationAssessment, RecitationMode } from '../logic/recitationScoring';
 import { encodeRecordingAsWav } from './wavEncoder';
+import { apiUrl } from './apiBase';
 
 export type RecitationTargetType = 'card' | 'chainLink';
 
@@ -21,7 +22,7 @@ let availabilityPromise: Promise<boolean> | null = null;
 /** Whether the server can assess recitations (has a transcription provider). Cached per page load. */
 export function fetchRecitationAvailability(): Promise<boolean> {
   if (!availabilityPromise) {
-    availabilityPromise = fetch('/api/health')
+    availabilityPromise = fetch(apiUrl('/api/health'))
       .then((res) => (res.ok ? res.json() : null))
       .then((body: { recitationAvailable?: unknown } | null) => body?.recitationAvailable === true)
       .catch(() => {
@@ -60,7 +61,7 @@ export async function assessRecitationAudio(params: {
 
   const query = new URLSearchParams({ targetType, targetId, mode });
   try {
-    const res = await fetch(`/api/recitation/assess?${query.toString()}`, {
+    const res = await fetch(apiUrl(`/api/recitation/assess?${query.toString()}`), {
       method: 'POST',
       headers: {
         'Content-Type': contentType,
