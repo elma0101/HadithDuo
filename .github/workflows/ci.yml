@@ -76,10 +76,11 @@ jobs:
         with:
           lfs: true # the bundled audio goes into the app
 
-      - name: Set up Node (version from .nvmrc)
+      # The Capacitor CLI needs Node 24+ (the web app and server stay on .nvmrc's 22).
+      - name: Set up Node 24 (Capacitor CLI)
         uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version: '24'
           cache: npm
 
       - name: Set up Java 21 (Android Gradle)

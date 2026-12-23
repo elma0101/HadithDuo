@@ -63,7 +63,7 @@ npx cap open android                 # Android Studio (or: cd android && ./gradl
 npx cap open ios                     # Xcode, macOS only
 ```
 
-- Requirements: JDK 21 and the Android SDK for Android; macOS with Xcode for iOS.
+- Requirements: **Node.js 24+** (the Capacitor CLI; the web app and server still run on 22), JDK 21 and the Android SDK for Android; macOS with Xcode for iOS.
 - Mobile builds contain reviewed hadiths only, the bundled audio of the default voice, and no live TTS.
 - **Storage:** progress, settings and the device id are saved with `@capacitor/preferences` in the app (not the WebView's `localStorage`, which the OS may clear), debounced and immediately when the app goes to the background. On the first launch, progress found in the WebView's `localStorage` is copied over once.
 - **Phone behaviour:** safe areas, no hover sounds or fullscreen on touch devices, the intro splash once a day, the Android back button (player → path → exit), audio/ambience/recording stop in the background, and an offline message on the recitation button.

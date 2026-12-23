@@ -37,7 +37,7 @@ your machine, or in CI secrets.
 ```bash
 npm ci
 git lfs pull                 # the bundled audio
-npm run build:mobile         # production web build with .env.mobile, then cap sync
+npm run build:mobile         # production web build with .env.mobile, then cap sync (Node 24+)
 ```
 - **Android release bundle (AAB):** `cd android && ./gradlew bundleRelease` (signed with your upload key), or in Android Studio: Build › Generate Signed App Bundle. Output: `android/app/build/outputs/bundle/release/app-release.aab`.
 - **iOS archive (macOS + Xcode only):** `npx cap open ios`, select "Any iOS Device (arm64)", Product › Archive, then Distribute App › App Store Connect › Upload. Swift Package Manager resolves the Capacitor plugins on first open (no CocoaPods).
