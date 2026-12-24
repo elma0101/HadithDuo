@@ -11,10 +11,9 @@ import.meta.hot?.on('hadithduo:content-changed', () => {
   if (!parseReviewRoute(window.location.hash)) window.location.reload();
 });
 
-// Progress is loaded before the first render (no empty-progress flash): a short
-// navy loading screen first, then the app.
+// Progress is loaded before the first render (no empty-progress flash). Until then the
+// launch splash from index.html stays on screen; the opening replaces it with the same picture.
 const root = createRoot(document.getElementById('root')!);
-root.render(<div className="min-h-[100dvh] bg-[#14172b]" aria-busy="true" />);
 loadStartupState()
   .then((startup) => root.render(<Root startup={startup} />))
   .catch(() => root.render(<Root />));

@@ -8,27 +8,40 @@ import {
 } from '../logic/pixelHeroScene';
 import { requestDesktopFullscreen } from '../utils/fullscreen';
 import { playSoundEffect } from '../utils/sound';
-import { PixelIlmHeroScene } from './PixelIlmHeroScene';
+import { PixelSplashScene } from './PixelSplashScene';
+import { GoldButton } from './ui/GoldButton';
+import { LANDSCAPE_LAYOUT, PORTRAIT_LAYOUT } from '../logic/splashAnimation';
 
-/** Opening (mobile UI §2): the welcome hadith, then the scene with the title, then the app. */
+/**
+ * Opening: the animated splash (the teacher and the student, with the title) on every launch,
+ * waiting for «ادخل»; then the welcome hadith when it is due (once a day in the native app),
+ * which a tap skips; then the app.
+ */
 const HADITH_MS = 1600;
-const SCENE_MS = 1150;
 const LEAVE_MS = 250;
+
+/** Portrait screens get the composition made for them (scripts/splash-images.py). */
+const portraitQuery = '(max-aspect-ratio: 1/1)';
 
 interface IntroHadithSplashProps {
   soundEnabled: boolean;
+  /** Show the welcome hadith after the splash. */
+  withHadith: boolean;
   onUserInteraction: () => void;
   onFinish: () => void;
 }
 
 export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
   soundEnabled,
+  withHadith,
   onUserInteraction,
   onFinish,
 }) => {
   const [isLeaving, setIsLeaving] = useState(false);
-  const [phase, setPhase] = useState<'hadith' | 'scene'>('hadith');
+  const [phase, setPhase] = useState<'hadith' | 'scene'>('scene');
+  const [portrait] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(portraitQuery).matches));
   const completedRef = useRef(false);
+  const greetedRef = useRef(false);
   const dustCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const triggerExit = useCallback(
@@ -38,7 +51,8 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
       }
       if (completedRef.current) return;
       completedRef.current = true;
-      if (fromUserGesture) {
+      if (fromUserGesture && !greetedRef.current) {
+        greetedRef.current = true;
         onUserInteraction();
         playSoundEffect('welcome', soundEnabled);
       }
@@ -51,26 +65,40 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
     [onFinish, onUserInteraction, soundEnabled]
   );
 
+  /** «ادخل»: on to the welcome hadith when it is due, else into the app. */
+  const enter = useCallback(() => {
+    if (!withHadith) {
+      triggerExit(true);
+      return;
+    }
+    requestDesktopFullscreen();
+    if (!greetedRef.current) {
+      greetedRef.current = true;
+      onUserInteraction();
+      playSoundEffect('welcome', soundEnabled);
+    }
+    setPhase('hadith');
+  }, [withHadith, triggerExit, onUserInteraction, soundEnabled]);
+
+  // The welcome hadith stays a moment, then the app opens.
   useEffect(() => {
-    const toScene = window.setTimeout(() => setPhase('scene'), HADITH_MS);
-    const toApp = window.setTimeout(() => triggerExit(false), HADITH_MS + SCENE_MS);
-    return () => {
-      window.clearTimeout(toScene);
-      window.clearTimeout(toApp);
-    };
-  }, [triggerExit]);
+    if (phase !== 'hadith') return;
+    const toApp = window.setTimeout(() => triggerExit(false), HADITH_MS);
+    return () => window.clearTimeout(toApp);
+  }, [phase, triggerExit]);
 
   // Keyboard: any of these keys skips the opening, like a tap.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        triggerExit(true);
+        if (phase === 'scene') enter();
+        else triggerExit(true);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [triggerExit]);
+  }, [phase, enter, triggerExit]);
 
   // Subtle slow-drifting golden dust motes floating behind the Hadith from second zero
   useEffect(() => {
@@ -132,11 +160,11 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
   return (
     <div
       role="region"
-      aria-label="الحديث الترحيبي"
+      aria-label={phase === 'scene' ? 'الأربعون النووية' : 'الحديث الترحيبي'}
       data-testid="intro-hadith-splash"
-      onClick={() => triggerExit(true)}
+      onClick={phase === 'hadith' ? () => triggerExit(true) : undefined}
       data-phase={phase}
-      className={`fixed inset-0 z-50 bg-gradient-to-b from-[#14172b] to-[#21233c] flex items-center justify-center px-6 py-12 cursor-pointer transition-opacity duration-[250ms] ease-in-out motion-reduce:transition-none ${
+      className={`fixed inset-0 z-50 bg-gradient-to-b from-[#14172b] to-[#21233c] flex items-center justify-center px-6 py-12 ${phase === 'hadith' ? 'cursor-pointer' : ''} transition-opacity duration-[250ms] ease-in-out motion-reduce:transition-none ${
         isLeaving ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -161,7 +189,7 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
         style={{ imageRendering: 'pixelated' }}
       />
 
-      {/* The scene with the title: no button, no subtitle. */}
+      {/* The animated scene with the title and «ادخل». */}
       <div
         aria-hidden={phase !== 'scene'}
         data-testid="opening-scene"
@@ -169,13 +197,23 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
         dir="ltr"
         className="ui-opening-scene absolute inset-0 z-20"
       >
-        <PixelIlmHeroScene />
+        <PixelSplashScene layout={portrait ? PORTRAIT_LAYOUT : LANDSCAPE_LAYOUT} />
         <h1
           dir="rtl"
-          className="font-hadith absolute inset-x-0 top-[calc(18%+env(safe-area-inset-top))] text-center text-4xl sm:text-5xl font-bold text-[#faeccb] drop-shadow-[0_2px_14px_rgba(8,10,22,0.92)]"
+          className="ui-opening-title font-hadith absolute inset-x-0 top-[calc(16%+env(safe-area-inset-top))] text-center text-4xl sm:text-5xl font-bold text-[#faeccb] drop-shadow-[0_2px_14px_rgba(8,10,22,0.92)]"
         >
           الأربعون النووية
         </h1>
+        {phase === 'scene' && (
+          <div
+            dir="rtl"
+            className="ui-opening-enter absolute inset-x-0 bottom-[calc(44px+env(safe-area-inset-bottom))] flex justify-center px-6"
+          >
+            <GoldButton data-testid="splash-enter" autoFocus className="max-w-[320px]" onClick={enter}>
+              ادخل
+            </GoldButton>
+          </div>
+        )}
       </div>
 
       <div className="relative z-10 max-w-3xl w-full text-center space-y-6">

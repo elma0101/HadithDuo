@@ -170,9 +170,11 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       const params = new URLSearchParams(window.location.search);
       if (params.get('autostart') === '1') return false;
     }
-    // Native app: at most once a day.
-    return !startup?.introShownToday;
+    // The splash shows on every launch; the welcome hadith after it at most once a day.
+    return true;
   });
+  /** Native app: the welcome hadith follows the splash at most once a day. */
+  const [introHadithDue] = useState<boolean>(() => !startup?.introShownToday);
   /** After the app went to the background: ambience stays off until the next tap. */
   const [lifecyclePaused, setLifecyclePaused] = useState(false);
   /** Native app: notification permission for the daily reminder (Settings shows a notice). */
@@ -240,10 +242,12 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     return attachGlobalButtonHoverSounds(() => soundEnabledRef.current);
   }, []);
 
-  // Native app: the intro splash was shown today.
+  // Native app: the welcome hadith was shown today.
   useEffect(() => {
-    if (showIntro && isNativeApp() && startup) void startup.storage.set(INTRO_SHOWN_KEY, getLocalDateIso());
-  }, [showIntro, startup]);
+    if (showIntro && introHadithDue && isNativeApp() && startup) {
+      void startup.storage.set(INTRO_SHOWN_KEY, getLocalDateIso());
+    }
+  }, [showIntro, introHadithDue, startup]);
 
   // Safely attempt desktop fullscreen on the user's very first pointer click anywhere (never on touch devices)
   useEffect(() => {
@@ -670,6 +674,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     showIntro && !activeLesson && !activeFlashcardSession && !activeChainBoss ? (
       <IntroHadithSplash
         soundEnabled={progress.soundEnabled}
+        withHadith={introHadithDue}
         onUserInteraction={() => setHasUserInteracted(true)}
         onFinish={() => setShowIntro(false)}
       />

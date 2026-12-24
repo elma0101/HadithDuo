@@ -413,7 +413,7 @@ test('voiceSource defaults to unlimited free neural Arabic speech and normalizes
 test('pixel-locked 344x192 overlay defines lantern flicker, 5 upper-sky stars, and 6 crisp 1px dust motes', () => {
   assert.equal(SCENE_WIDTH, 344);
   assert.equal(SCENE_HEIGHT, 192);
-  assert.deepEqual(LANTERN_ANCHOR, { x: 122, y: 108 });
+  assert.deepEqual(LANTERN_ANCHOR, { x: 119, y: 110 });
 
   assert.equal(TWINKLE_STARS.length, 5);
   for (const star of TWINKLE_STARS) {

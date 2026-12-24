@@ -1,10 +1,8 @@
 export const SCENE_WIDTH = 344;
 export const SCENE_HEIGHT = 192;
 
-export const LANTERN_ANCHOR = {
-  x: Math.round(SCENE_WIDTH * 0.355), // 122
-  y: Math.round(SCENE_HEIGHT * 0.56), // 108
-} as const;
+/** The lantern's flame in public/cloud-scene.png (measured on the picture). */
+export const LANTERN_ANCHOR = { x: 119, y: 110 } as const;
 
 export const SKY_STAR_MAX_Y = Math.floor(SCENE_HEIGHT * 0.35); // 67
 

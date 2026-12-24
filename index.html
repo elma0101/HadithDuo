@@ -15,9 +15,18 @@
     <meta property="og:description" content="منصة تفاعلية ممتعة لحفظ حديث جبريل عليه السلام خطوة بخطوة بأسلوب التعلم الذكي." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" as="image" href="/splash-portrait.png" media="(max-aspect-ratio: 1/1)" />
+    <style>
+      /* Launch splash, drawn before any script: the same picture as the opening's first
+         phase (IntroHadithSplash), which replaces it without a visible change. */
+      #boot-splash { position: fixed; inset: 0; background: #14172b; overflow: hidden; }
+      #boot-splash img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+        object-position: 28% 50%; image-rendering: pixelated; user-select: none; }
+      @media (min-width: 640px) { #boot-splash img { object-position: center; } }
+    </style>
   </head>
   <body class="bg-[#14172b] text-[#faeccb] antialiased selection:bg-[#f2b857]/25 selection:text-[#faeccb]">
-    <div id="root"></div>
+    <div id="root"><div id="boot-splash" aria-busy="true"><picture><source media="(max-aspect-ratio: 1/1)" srcset="/splash-portrait.png" /><img src="/cloud-scene.png" alt="" draggable="false" /></picture></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

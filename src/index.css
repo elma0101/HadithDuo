@@ -834,12 +834,16 @@ button.ui-chip:focus-visible > span { outline: 3px solid var(--ui-gold); outline
 
 /* --- Opening ---------------------------------------------------------------- */
 .ui-opening-scene { opacity: 0; transition: opacity 400ms ease; }
-.ui-opening-scene[data-on='true'] { opacity: 1; }
+.ui-opening-scene[data-on='true'] { opacity: 1; transition: none; }
+.ui-opening-title { animation: ui-fade-in 350ms ease-out both; }
+.ui-opening-enter { animation: ui-rise-in 420ms 250ms ease-out both; }
+@keyframes ui-rise-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
   .ui-panel, .ui-panel[data-active='true'], .ui-tab svg, .ui-tab-pill, .ui-push, .ui-push[data-open='true'],
   .ui-gold, .ui-secondary, .ui-row, .ui-switch, .ui-switch > i, .ui-option, .ui-dim, .ui-sheet, .ui-sample > span, .ui-danger-btn,
-  .ui-opening-scene, .ui-sky-title, .ui-halo, .ui-node[data-pop='true'] .ui-star, .ui-road > svg path.grow,
+  .ui-opening-scene, .ui-opening-title, .ui-opening-enter, .ui-sky-title, .ui-halo, .ui-node[data-pop='true'] .ui-star, .ui-road > svg path.grow,
   .ui-student, .ui-bar > div > i, .ui-star b, .ui-star .ui-star-face {
     transition: none !important;
     animation: none !important;

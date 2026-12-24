@@ -27,7 +27,8 @@ const config: CapacitorConfig = {
   plugins: {
     SplashScreen: {
       launchAutoHide: true,
-      launchShowDuration: 600,
+      // 0: hand over as soon as the WebView draws; index.html shows the splash picture.
+      launchShowDuration: 0,
       backgroundColor: '#14172b',
       showSpinner: false,
     },
