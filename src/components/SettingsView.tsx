@@ -1,33 +1,38 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  BookOpen,
+  AudioLines,
+  Baseline,
   CalendarClock,
+  Check,
+  ChevronLeft,
+  Ellipsis,
   Keyboard,
+  Play,
   RotateCcw,
-  Sparkles,
+  ShieldCheck,
+  Sparkle,
   Sunrise,
-  Volume2,
-  VolumeX,
+  Target,
+  UserRound,
 } from 'lucide-react';
-import { UserProgress, type DailyNewCardsLimit } from '../logic/lessonEngine';
+import { formatHadithText, UserProgress, type DailyNewCardsLimit } from '../logic/lessonEngine';
 import { DAILY_GOAL_OPTIONS, dailyGoalDetail } from '../logic/dailyGoal';
 import type { ReminderSettings } from '../logic/reminders';
 import type { ReminderPermission } from '../utils/reminderNotifications';
-import { ReminderSettingsSection } from './ReminderControls';
-import {
-  computeHadithMasteryMetrics,
-  getDailySessionSummaryForProgress,
-  toArabicDigits,
-} from '../logic/manuscriptMap';
+import { ReminderRows } from './ReminderControls';
+import { toArabicDigits } from '../logic/manuscriptMap';
+import { listHadiths } from '../content/registry';
 import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
 import { BUNDLED_VOICES } from '../content/audioManifest';
 import { apiUrl } from '../utils/apiBase';
-import {
-  VOICE_OPTIONS,
-  VOICE_SOURCE_OPTIONS,
-  VoiceId,
-  VoiceSource,
-} from '../logic/speechPrompt';
+import { playArabicVoice, stopVoicePlayback } from '../utils/voicePlayer';
+import { VOICE_OPTIONS, VOICE_SOURCE_OPTIONS, VoiceId, VoiceSource } from '../logic/speechPrompt';
+import { dailyGoalName, settingsSample, voiceShortLabel } from '../logic/settingsView';
+import { ListGroup, ListRow } from './ui/ListGroup';
+import { LanternSwitch } from './ui/LanternSwitch';
+import { BottomSheet } from './ui/BottomSheet';
+import { tapLight } from './ui/haptics';
+import { PixelCharacter } from './PixelCharacter';
 
 interface SettingsViewProps {
   progress: UserProgress;
@@ -50,6 +55,32 @@ interface SettingsViewProps {
   } | null;
 }
 
+type SettingsSheet = 'goal' | 'voice' | 'advanced' | 'reset' | null;
+
+/** A selectable option in a sheet: the check shows the choice, not colour alone. */
+const OptionButton: React.FC<{
+  selected: boolean;
+  onClick: () => void;
+  testId?: string;
+  children: React.ReactNode;
+}> = ({ selected, onClick, testId, children }) => (
+  <button
+    type="button"
+    role="radio"
+    aria-checked={selected}
+    data-testid={testId}
+    onClick={onClick}
+    className="ui-option"
+    data-selected={selected}
+  >
+    <span className="flex-1 min-w-0">{children}</span>
+    <span className="ui-option-mark" aria-hidden="true">
+      {selected && <Check strokeWidth={3} />}
+    </span>
+  </button>
+);
+
+/** Settings (§6): grouped rows, details in sheets, no paragraph under any row. */
 export const SettingsView: React.FC<SettingsViewProps> = ({
   progress,
   onToggleSound,
@@ -65,378 +96,269 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetProgress,
   reminder = null,
 }) => {
-  const [dayAdvanceNotice, setDayAdvanceNotice] = useState(false);
-
-  const mastery = computeHadithMasteryMetrics(progress);
-  const dailySummary = getDailySessionSummaryForProgress(progress, false, {
-    contentOptions: CLIENT_CONTENT_OPTIONS,
-  });
+  const [sheet, setSheet] = useState<SettingsSheet>(null);
+  const [goalPick, setGoalPick] = useState(0);
+  const advancedRowRef = useRef<HTMLButtonElement>(null);
   const isDevBuild = Boolean(import.meta.env?.DEV);
+  const showVoices = isDevBuild || BUNDLED_VOICES.length > 1;
+  const sample = useMemo(() => settingsSample(listHadiths(CLIENT_CONTENT_OPTIONS)), []);
   const hasAnyProgress =
     progress.xp > 0 ||
     progress.dayOffset > 0 ||
     Object.keys(progress.flashcardStates ?? {}).length > 0 ||
     progress.completedStageIds.length > 0;
 
+  const closeSheet = () => {
+    if (sheet === 'voice') stopVoicePlayback();
+    setSheet(null);
+  };
+
+  const closeReset = () => {
+    setSheet(null);
+    // The reset sheet was opened from the advanced sheet, which is gone: focus its row.
+    window.setTimeout(() => {
+      if (document.activeElement === document.body) advancedRowRef.current?.focus({ preventScroll: true });
+    }, 340);
+  };
+
+  const pickVoice = (voice: VoiceId) => {
+    tapLight();
+    onSelectVoice(voice);
+    if (!sample) return;
+    void playArabicVoice({
+      text: sample.cardText,
+      keyId: 'settings-voice-sample',
+      styleMode: 'hadith',
+      voiceName: voice,
+      voiceSource: progress.voiceSource,
+      onStateChange: () => {},
+    });
+  };
+
   return (
-    <main className="ui-column px-4 pb-10 space-y-6">
-
-      <section className="bg-[#181b30] border border-[#f2b857]/20 rounded-2xl p-6 sm:p-8 space-y-6">
-        <header className="border-b border-[#f2b857]/15 pb-5">
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#faeccb]">
-            الإعدادات ونمط الحفظ
-          </h1>
-          <p className="text-sm text-[#989ec2] mt-1.5">
-            اضبط أسلوب المراجعة، ونبرة القارئ العربي، وأجواء الفجر الهادئة بما يناسب حفظك.
-          </p>
-        </header>
-
-        {/* Master Sound, Auto-Read, Tashkeel & Optional Typing Challenge */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-4 py-2">
-            <div className="min-w-0">
-              <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
-                {progress.soundEnabled ? (
-                  <Volume2 className="w-4 h-4 text-[#f2b857] shrink-0" />
-                ) : (
-                  <VolumeX className="w-4 h-4 text-[#989ec2] shrink-0" />
-                )}
-                <span>الأصوات والمؤثرات</span>
-              </div>
-              <p className="text-xs text-[#989ec2] mt-1 leading-relaxed">
-                تفعيل أو كتم القراءة الصوتية وأجواء الفجر ونغمات التفاعل.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onToggleSound}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                progress.soundEnabled
-                  ? 'bg-[#f2b857]/15 border-[#f2b857]/50 text-[#faeccb]'
-                  : 'bg-[#22253f] border-[#989ec2]/20 text-[#989ec2]'
-              }`}
-            >
-              {progress.soundEnabled ? 'مفعّل' : 'مكتوم'}
-            </button>
-          </div>
-
-          <div className="border-t border-[#f2b857]/15 pt-4 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-base font-bold text-[#faeccb]">
-                القراءة التلقائية عند عرض نص الحديث
-              </div>
-              <p className="text-xs text-[#989ec2] mt-1 leading-relaxed">
-                تقرأ نص البطاقة بصوت عربي هادئ في مرحلة القراءة الأولى فقط قبل التسميع.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onToggleAutoRead}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                progress.autoReadVoice
-                  ? 'bg-[#f2b857]/15 border-[#f2b857]/50 text-[#faeccb]'
-                  : 'bg-[#22253f] border-[#989ec2]/20 text-[#989ec2]'
-              }`}
-            >
-              {progress.autoReadVoice ? 'مفعّلة' : 'يدوية'}
-            </button>
-          </div>
-
-          <div className="border-t border-[#f2b857]/15 pt-4 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[#f2b857] shrink-0" />
-                <span>التشكيل الكامل للنص</span>
-              </div>
-              <p className="text-xs text-[#989ec2] mt-1 leading-relaxed">
-                إظهار أو إخفاء حركات التشكيل (الفتحة والضمة والكسرة والشدة) في نصوص الحديث.
-              </p>
-            </div>
-            <button
-              type="button"
-              data-testid="toggle-tashkeel-btn"
-              onClick={onToggleTashkeel}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                progress.tashkeelEnabled
-                  ? 'bg-[#f2b857]/15 border-[#f2b857]/50 text-[#faeccb]'
-                  : 'bg-[#22253f] border-[#989ec2]/20 text-[#989ec2]'
-              }`}
-            >
-              {progress.tashkeelEnabled ? 'إظهار التشكيل' : 'إخفاء التشكيل'}
-            </button>
-          </div>
-
-          <div className="border-t border-[#f2b857]/15 pt-4 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
-                <Keyboard className="w-4 h-4 text-[#f2b857] shrink-0" />
-                <span>وضع تحدي الكتابة للمتقنين</span>
-              </div>
-              <p className="text-xs text-[#989ec2] mt-1 leading-relaxed">
-                إتاحة تمارين الكتابة بالحرف الأول وإعادة بناء المقاطع كخيار إضافي في مسار الحفظ (الافتراضي: البطاقات الهادئة).
-              </p>
-            </div>
-            <button
-              type="button"
-              data-testid="toggle-typing-challenge-btn"
-              onClick={onToggleTypingChallenge}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                progress.typingChallengeEnabled
-                  ? 'bg-[#f2b857]/15 border-[#f2b857]/50 text-[#ffe496]'
-                  : 'bg-[#22253f] border-[#989ec2]/20 text-[#989ec2]'
-              }`}
-            >
-              {progress.typingChallengeEnabled ? 'مفعّل' : 'مغلق'}
-            </button>
-          </div>
-        </div>
-
-        {/* Daily goal: new cards per day (shared across hadiths) */}
-        <div data-testid="daily-goal-section" className="border-t border-[#f2b857]/15 pt-6 space-y-3">
-          <div className="min-w-0 space-y-1">
-            <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
-              <CalendarClock className="w-4 h-4 text-[#f2b857] shrink-0" />
-              <span>هدفك اليومي</span>
-            </div>
-            <p data-testid="daily-session-status" className="text-xs text-[#989ec2] tabular-nums">
-              مستحق للمراجعة الآن: {toArabicDigits(dailySummary.dueCount)} · جديدة متاحة اليوم:{' '}
-              {toArabicDigits(dailySummary.newCount)}
-            </p>
-          </div>
-          <div role="radiogroup" aria-label="هدفك اليومي" className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {DAILY_GOAL_OPTIONS.map((option) => {
-              const selected = progress.dailyNewCards === option.cards;
-              return (
-                <button
-                  key={option.cards}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  data-testid={`daily-new-cards-${option.cards}`}
-                  onClick={() => onSelectDailyNewCards(option.cards)}
-                  className={`rounded-xl px-3 py-2.5 text-right transition-colors cursor-pointer ${
-                    selected
-                      ? 'tactile-gold'
-                      : 'border border-[#f2b857]/30 bg-[#202442] hover:border-[#ffe496] text-[#faeccb]'
-                  }`}
-                >
-                  <span className="block text-sm font-bold">{option.name}</span>
-                  <span className="block text-xs tabular-nums opacity-85">
-                    {dailyGoalDetail(option, toArabicDigits)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Daily reminder (native app only) */}
+    <main className="ui-column pb-10" data-testid="settings-view">
+      <ListGroup title="الحفظ" testId="settings-group-memorize">
+        <ListRow
+          testId="daily-goal-row"
+          icon={<Target aria-hidden="true" />}
+          label="هدفك اليومي"
+          value={dailyGoalName(progress.dailyNewCards)}
+          onClick={() => setSheet('goal')}
+        />
         {reminder && (
-          <ReminderSettingsSection
+          <ReminderRows
             value={progress.reminder}
             permission={reminder.permission}
             onChange={reminder.onChange}
             onFixPermission={reminder.onFixPermission}
           />
         )}
+      </ListGroup>
 
-        {/* Dev builds only: simulate the next calendar day for spaced repetition */}
-        {isDevBuild && (
-          <div className="border-t border-[#f2b857]/15 pt-6 flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0 space-y-1">
-              <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
-                <CalendarClock className="w-4 h-4 text-[#f2b857] shrink-0" />
-                <span>محاكاة الأيام (للتطوير فقط)</span>
-              </div>
-              <p data-testid="simulated-day-status" className="text-xs text-[#989ec2] tabular-nums">
-                إزاحة الأيام الحالية: +{toArabicDigits(progress.dayOffset)}
-              </p>
-              {dayAdvanceNotice && (
-                <p className="text-xs text-[#ffe496] font-semibold">
-                  تم تقديم الجدول يومًا وتحديث بطاقات المراجعة المستحقة.
-                </p>
-              )}
+      <ListGroup title="الصوت" testId="settings-group-sound">
+        {showVoices && (
+          <ListRow
+            testId="voice-row"
+            icon={<AudioLines aria-hidden="true" />}
+            label="صوت القارئ"
+            value={voiceShortLabel(progress.voiceName)}
+            onClick={() => setSheet('voice')}
+          />
+        )}
+        <LanternSwitch
+          testId="toggle-auto-read"
+          icon={<Play aria-hidden="true" />}
+          label="القراءة التلقائية"
+          checked={progress.autoReadVoice}
+          onChange={onToggleAutoRead}
+        />
+        <LanternSwitch
+          testId="toggle-sound"
+          icon={<Sparkle aria-hidden="true" />}
+          label="المؤثرات الصوتية"
+          checked={progress.soundEnabled}
+          onChange={onToggleSound}
+        />
+        {/* The ambience plays only with effects on (unchanged), so it is dimmed while they are off. */}
+        <LanternSwitch
+          testId="toggle-fajr"
+          icon={<Sunrise aria-hidden="true" />}
+          label="أجواء الفجر"
+          checked={progress.fajrAmbienceEnabled && progress.soundEnabled}
+          disabled={!progress.soundEnabled}
+          onChange={onToggleFajrAmbience}
+        />
+      </ListGroup>
+
+      <ListGroup title="العرض" testId="settings-group-display">
+        {sample && (
+          <div className="ui-row ui-sample" data-tashkeel={progress.tashkeelEnabled} aria-hidden="true">
+            <span className="font-hadith" data-variant="on">{formatHadithText(sample.words, true)}</span>
+            <span className="font-hadith" data-variant="off">{formatHadithText(sample.words, false)}</span>
+          </div>
+        )}
+        <LanternSwitch
+          testId="toggle-tashkeel-btn"
+          icon={<Baseline aria-hidden="true" />}
+          label="إظهار التشكيل"
+          checked={progress.tashkeelEnabled}
+          onChange={onToggleTashkeel}
+        />
+        <LanternSwitch
+          testId="characters-toggle"
+          icon={<UserRound aria-hidden="true" />}
+          label="الشخصيات المتحركة"
+          checked={progress.charactersEnabled}
+          onChange={onToggleCharacters}
+        />
+      </ListGroup>
+
+      <ListGroup className="pt-5">
+        <button
+          ref={advancedRowRef}
+          type="button"
+          className="ui-row"
+          data-testid="settings-advanced"
+          onClick={() => setSheet('advanced')}
+        >
+          <Ellipsis aria-hidden="true" />
+          <span className="ui-row-label">خيارات متقدمة</span>
+          <ChevronLeft className="ui-chevron" aria-hidden="true" />
+        </button>
+      </ListGroup>
+
+      {/* Daily goal: the three existing options; the choice applies at once. */}
+      <BottomSheet open={sheet === 'goal'} onClose={closeSheet} labelledBy="goal-sheet-title" testId="daily-goal-section">
+        <div className="text-center">
+          {progress.charactersEnabled && (
+            <div className="flex justify-center" data-testid="goal-student">
+              <PixelCharacter who="student" state={goalPick ? 'happy' : 'idle'} rest="idle" playKey={`goal-${goalPick}`} size={112} />
             </div>
-
-            <button
-              type="button"
-              data-testid="simulate-next-day-btn"
-              onClick={() => {
-                onAdvanceDay();
-                setDayAdvanceNotice(true);
-              }}
-              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-[#f2b857]/45 bg-[#202442] hover:border-[#ffe496] hover:bg-[#262b4f] text-[#faeccb] inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-            >
-              <CalendarClock className="w-4 h-4 text-[#f2b857]" />
-              <span>محاكاة مرور يوم (+١ يوم)</span>
-            </button>
-          </div>
-        )}
-
-        {/* Voice Engine Source: the Gemini source exists in dev builds only. */}
-        {isDevBuild && (
-        <div className="border-t border-[#f2b857]/15 pt-6 space-y-3">
-          <div>
-            <h2 className="text-base font-bold text-[#faeccb]">مصدر الصوت</h2>
-            <p className="text-xs text-[#989ec2] mt-1">
-              الصوت العربي الطبيعي المجاني يعمل بجودة عالية وبلا حدود دون حاجة لبطاقة بنكية.
-            </p>
-          </div>
-
-          <div
-            role="group"
-            aria-label="اختيار مصدر الصوت"
-            className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
-          >
-            {VOICE_SOURCE_OPTIONS.map((src) => {
-              const selected = progress.voiceSource === src.id;
-              return (
-                <button
-                  key={src.id}
-                  type="button"
-                  onClick={() => onSelectVoiceSource(src.id)}
-                  className={`p-3.5 rounded-xl border text-right transition-colors cursor-pointer ${
-                    selected
-                      ? 'bg-[#f2b857]/15 border-[#f2b857] text-[#faeccb]'
-                      : 'bg-[#22253f] border-[#989ec2]/15 text-[#faeccb] hover:border-[#f2b857]/40'
-                  }`}
-                >
-                  <div className="text-sm font-bold">{src.label}</div>
-                  <div className="text-xs text-[#989ec2] mt-1 leading-relaxed">
-                    {src.hint}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          )}
+          <h2 id="goal-sheet-title" className="ui-title mt-2 mb-4">هدفك اليومي</h2>
         </div>
-        )}
+        <div role="radiogroup" aria-labelledby="goal-sheet-title">
+          {DAILY_GOAL_OPTIONS.map((option) => (
+            <OptionButton
+              key={option.cards}
+              testId={`daily-new-cards-${option.cards}`}
+              selected={progress.dailyNewCards === option.cards}
+              onClick={() => {
+                tapLight();
+                if (progress.dailyNewCards !== option.cards) {
+                  onSelectDailyNewCards(option.cards);
+                  setGoalPick((n) => n + 1);
+                }
+              }}
+            >
+              <span className="block font-bold">{option.name}</span>
+              <span className="block text-[14px] text-[var(--ui-soft)] tabular-nums">
+                {dailyGoalDetail(option, toArabicDigits)}
+              </span>
+            </OptionButton>
+          ))}
+        </div>
+      </BottomSheet>
 
-        {/* Deep Arabic Voice Selector: hidden when only one voice is bundled (non-dev builds). */}
-        {(isDevBuild || BUNDLED_VOICES.length > 1) && (
-        <div className="border-t border-[#f2b857]/15 pt-6 space-y-3">
-          <div>
-            <h2 className="text-base font-bold text-[#faeccb]">نبرة الصوت العربي</h2>
-            <p className="text-xs text-[#989ec2] mt-1">
-              اختر النبرة المفضلة لقراءة متن الحديث في مرحلة التلقين الأولى.
-            </p>
-          </div>
-
-          <div
-            role="group"
-            aria-label="اختيار نبرة الصوت العربي"
-            className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1.5 bg-[#22253f] rounded-xl border border-[#f2b857]/15"
-          >
+      {/* Voice: a tap selects and plays a sample from a reviewed hadith. */}
+      {showVoices && (
+        <BottomSheet open={sheet === 'voice'} onClose={closeSheet} labelledBy="voice-sheet-title" testId="voice-sheet">
+          <h2 id="voice-sheet-title" className="ui-title">صوت القارئ</h2>
+          <p className="text-[15px] text-[var(--ui-soft)] mb-4">اضغط لتسمع عيّنة ثم اختر</p>
+          <div role="radiogroup" aria-labelledby="voice-sheet-title">
             {VOICE_OPTIONS.map((v) => (
-              <button
+              <OptionButton
                 key={v.id}
-                type="button"
-                onClick={() => onSelectVoice(v.id)}
-                className={`px-3 py-2.5 text-sm font-semibold rounded-lg transition-colors cursor-pointer text-center whitespace-nowrap ${
-                  progress.voiceName === v.id
-                    ? 'bg-[#181b30] text-[#f2b857] border border-[#f2b857]/45'
-                    : 'text-[#989ec2] hover:text-[#faeccb]'
-                }`}
+                testId={`voice-option-${v.id}`}
+                selected={progress.voiceName === v.id}
+                onClick={() => pickVoice(v.id)}
               >
-                {v.label}
-              </button>
+                <span className="font-bold">{v.label}</span>
+              </OptionButton>
             ))}
           </div>
-        </div>
-        )}
+        </BottomSheet>
+      )}
 
-        {/* Fajr Study Atmosphere */}
-        <div className="border-t border-[#f2b857]/15 pt-6 flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
-              <Sunrise className="w-4 h-4 text-[#f2b857] shrink-0" />
-              <span>أجواء الفجر وحلقة العلم</span>
-            </div>
-            <p className="text-xs text-[#989ec2] mt-1 leading-relaxed">
-              نسيم فجري خفيف وزقزقة عصافير بعيدة خالية من الموسيقى، تنخفض تلقائياً عند قراءة الحديث.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onToggleFajrAmbience}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              progress.fajrAmbienceEnabled && progress.soundEnabled
-                ? 'bg-[#f2b857]/15 border-[#f2b857]/50 text-[#faeccb]'
-                : 'bg-[#22253f] border-[#989ec2]/20 text-[#989ec2]'
-            }`}
+      <BottomSheet open={sheet === 'advanced'} onClose={closeSheet} labelledBy="advanced-sheet-title" testId="advanced-sheet">
+        <h2 id="advanced-sheet-title" className="ui-title">خيارات متقدمة</h2>
+        <p className="text-[15px] text-[var(--ui-soft)] mb-4">إعدادات نادرة الاستخدام</p>
+        <div className="ui-group mx-0!">
+          <LanternSwitch
+            testId="toggle-typing-challenge-btn"
+            icon={<Keyboard aria-hidden="true" />}
+            label="تحدي الكتابة للمتقنين"
+            checked={progress.typingChallengeEnabled}
+            onChange={onToggleTypingChallenge}
+          />
+          <a
+            className="ui-row"
+            href={apiUrl('/privacy')}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="privacy-link"
           >
-            {progress.fajrAmbienceEnabled && progress.soundEnabled ? 'مفعّلة' : 'متوقفة'}
-          </button>
-        </div>
-
-        {/* Animated pixel characters */}
-        <div className="border-t border-[#f2b857]/15 pt-6 flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#f2b857] shrink-0" />
-              <span>الشخصيات المتحركة</span>
-            </div>
-            <p className="text-xs text-[#989ec2] mt-1 leading-relaxed">
-              الطالب والمعلّم والسراج يرافقونك في الجلسة ويتفاعلون مع إجاباتك، دون أي صوت.
-            </p>
-          </div>
+            <ShieldCheck aria-hidden="true" />
+            <span className="ui-row-label">سياسة الخصوصية</span>
+          </a>
+          {isDevBuild && (
+            <button type="button" className="ui-row" data-testid="simulate-next-day-btn" onClick={onAdvanceDay}>
+              <CalendarClock aria-hidden="true" />
+              <span className="ui-row-label">محاكاة مرور يوم (للتطوير)</span>
+              <span className="ui-row-value tabular-nums" data-testid="simulated-day-status">
+                +{toArabicDigits(progress.dayOffset)}
+              </span>
+            </button>
+          )}
           <button
             type="button"
-            data-testid="characters-toggle"
-            aria-pressed={progress.charactersEnabled}
-            onClick={onToggleCharacters}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              progress.charactersEnabled
-                ? 'bg-[#f2b857]/15 border-[#f2b857]/50 text-[#faeccb]'
-                : 'bg-[#22253f] border-[#989ec2]/20 text-[#989ec2]'
-            }`}
-          >
-            {progress.charactersEnabled ? 'مفعّلة' : 'متوقفة'}
-          </button>
-        </div>
-
-        {/* Reset Progress */}
-        <div className="border-t border-[#f2b857]/15 pt-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="text-base font-bold text-[#faeccb]">إدارة التقدم</div>
-            <p className="text-xs text-[#989ec2] mt-1 tabular-nums">
-              نسبة الإتقان الحالية {toArabicDigits(mastery.masteryPct)}٪ ({toArabicDigits(progress.xp)} نقطة ·{' '}
-              {toArabicDigits(mastery.flashcardsPracticedCount)}/{toArabicDigits(mastery.flashcardsTotalCount)}{' '}
-              بطاقات).
-            </p>
-          </div>
-
-          <button
-            type="button"
+            className="ui-row ui-row-danger"
             data-testid="reset-progress-btn"
             disabled={!hasAnyProgress}
-            onClick={() => {
-              setDayAdvanceNotice(false);
-              onResetProgress();
-            }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
-              hasAnyProgress
-                ? 'border-[#c96a63]/45 bg-[#2d1a22]/75 text-[#f5d5ce] hover:bg-[#3a222c] cursor-pointer'
-                : 'border-[#989ec2]/15 bg-[#22253f] text-[#989ec2]/60 cursor-not-allowed'
-            }`}
+            onClick={() => setSheet('reset')}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>إعادة ضبط التقدم</span>
+            <RotateCcw aria-hidden="true" />
+            <span className="ui-row-label">إعادة ضبط التقدم</span>
           </button>
         </div>
-      </section>
+        {isDevBuild && (
+          <div role="radiogroup" aria-label="مصدر الصوت (للتطوير)" className="mt-4">
+            <h3 className="ui-label px-1!">مصدر الصوت (للتطوير)</h3>
+            {VOICE_SOURCE_OPTIONS.map((src) => (
+              <OptionButton
+                key={src.id}
+                testId={`voice-source-${src.id}`}
+                selected={progress.voiceSource === src.id}
+                onClick={() => onSelectVoiceSource(src.id)}
+              >
+                <span className="font-bold text-[15px]">{src.label}</span>
+              </OptionButton>
+            ))}
+          </div>
+        )}
+      </BottomSheet>
 
-      <p className="text-center text-xs text-[#989ec2]">
-        <a
-          href={apiUrl('/privacy')}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-testid="privacy-link"
-          className="underline decoration-[#f2b857]/40 underline-offset-4 hover:text-[#f2b857]"
+      {/* Reset needs this second, explicit tap. Closing in any other way only cancels. */}
+      <BottomSheet open={sheet === 'reset'} onClose={closeReset} labelledBy="reset-sheet-title" testId="reset-sheet">
+        <h2 id="reset-sheet-title" className="ui-title">إعادة ضبط التقدم</h2>
+        <p className="text-[16px] leading-relaxed text-[var(--ui-cream)] mt-2 mb-5" data-testid="reset-warning">
+          سيُحذف تقدّمك كله: الأحاديث المحفوظة والسلسلة والنقاط. لا يمكن التراجع.
+        </p>
+        <button type="button" className="ui-gold w-full" data-testid="reset-cancel" onClick={closeReset}>
+          إلغاء
+        </button>
+        <button
+          type="button"
+          className="ui-danger-btn"
+          data-testid="reset-confirm"
+          onClick={() => {
+            setSheet(null);
+            onResetProgress();
+          }}
         >
-          سياسة الخصوصية
-        </a>
-      </p>
+          احذف تقدّمي
+        </button>
+      </BottomSheet>
     </main>
   );
 };
