@@ -69,7 +69,7 @@ import {
 } from '../logic/recitationScoring';
 import type { FlashcardRecitationSummary } from '../logic/flashcardEngine';
 import type { SessionSituation } from '../logic/characterCues';
-import { SessionCharacter } from './SessionCharacter';
+import { SessionCharacter, SummaryLantern } from './SessionCharacter';
 
 interface FlashcardSessionPlayerProps {
   progress: UserProgress;
@@ -900,9 +900,13 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
           className="relative z-10 flex-1 flex items-center justify-center px-4 py-8"
         >
           <div className="max-w-lg w-full rounded-2xl border border-[#f2b857]/45 bg-[#171a30]/95 p-6 sm:p-8 text-center space-y-6 shadow-[0_24px_70px_rgba(6,8,18,0.85),inset_0_0_40px_rgba(242,184,87,0.08)]">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-b from-[#ffe496] to-[#d88928] text-[#151018] flex items-center justify-center shadow-[0_0_26px_rgba(242,184,87,0.45)]">
-              <CheckCircle2 className="w-8 h-8" />
-            </div>
+            {progress.charactersEnabled ? (
+              <SummaryLantern hadItems={initialItems.length > 0} />
+            ) : (
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-b from-[#ffe496] to-[#d88928] text-[#151018] flex items-center justify-center shadow-[0_0_26px_rgba(242,184,87,0.45)]">
+                <CheckCircle2 className="w-8 h-8" />
+              </div>
+            )}
 
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[#f2b857]">

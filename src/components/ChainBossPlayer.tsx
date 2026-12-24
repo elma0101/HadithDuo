@@ -12,10 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
-import { getChainBossLinks, getHadith, JIBRIL_HADITH_ID } from '../content/registry';
+import { getCard, getChainBossLinks, getHadith, JIBRIL_HADITH_ID } from '../content/registry';
 import type { ChainBossLink } from '../content/types';
 import { HADITH_STAGES } from '../data/hadithJibril';
-import { formatHadithText, UserProgress } from '../logic/lessonEngine';
+import { formatHadithText, isChainBossPass, UserProgress } from '../logic/lessonEngine';
+import { chainBossResultCue, linkDescribesPerson } from '../logic/characterCues';
 import { computeHadithMasteryMetrics, toArabicDigits } from '../logic/manuscriptMap';
 import { playSoundEffect } from '../utils/sound';
 import {
@@ -26,6 +27,8 @@ import {
 import { LearningCloudBackdrop } from './LearningCloudBackdrop';
 import { RecitationFeedback } from './RecitationFeedback';
 import { RecitationRecorder, type RecitationFlowStatus } from './RecitationRecorder';
+import { PixelCharacter } from './PixelCharacter';
+import { ChainBossCharacter } from './SessionCharacter';
 import {
   isChainRatingAllowed,
   lowerRecitationGrade,
@@ -68,6 +71,8 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   const [revealed, setRevealed] = useState(false);
   const [ratingsByIndex, setRatingsByIndex] = useState<Record<number, LinkFluencyRating>>({});
   const [phase, setPhase] = useState<'reciting' | 'celebrate'>('reciting');
+  const [finalScore, setFinalScore] = useState<number | null>(null);
+  const [recorderNotice, setRecorderNotice] = useState(false);
   const [voiceState, setVoiceState] = useState<VoicePlaybackState>({
     status: 'idle',
     activeKey: null,
@@ -194,6 +199,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
         completionDispatchedRef.current = true;
         onComplete(finalFluencyPct);
       }
+      setFinalScore(finalFluencyPct);
       playSoundEffect('complete', progress.soundEnabled);
       setPhase('celebrate');
       return;
@@ -215,6 +221,8 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   const hadithTitle = previewContent?.title ?? getHadith(hadithId, CLIENT_CONTENT_OPTIONS)?.title ?? '';
 
   if (phase === 'celebrate') {
+    const { line: _line, key: playKey, ...lantern } = chainBossResultCue(isChainBossPass(finalScore ?? 0));
+    const resultCue = { ...lantern, playKey };
     return (
       <div className="relative min-h-[100dvh] bg-[#14172b] text-[#faeccb] flex flex-col">
         <LearningCloudBackdrop />
@@ -223,9 +231,15 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
           className="relative z-10 flex-1 flex items-center justify-center px-4 py-8"
         >
           <div className="max-w-lg w-full rounded-2xl border border-[#ffe496]/55 bg-[#171a30]/96 p-6 sm:p-8 text-center space-y-6 shadow-[0_26px_80px_rgba(6,8,18,0.88),inset_0_0_48px_rgba(242,184,87,0.12)]">
-            <div className="w-18 h-18 mx-auto rounded-2xl bg-gradient-to-b from-[#fff0a8] to-[#d88928] text-[#151018] flex items-center justify-center shadow-[0_0_32px_rgba(255,228,150,0.55)]">
-              <Crown className="w-9 h-9" />
-            </div>
+            {progress.charactersEnabled ? (
+              <div data-testid="chain-boss-lantern" className="flex justify-center">
+                <PixelCharacter {...resultCue} size={84} />
+              </div>
+            ) : (
+              <div className="w-18 h-18 mx-auto rounded-2xl bg-gradient-to-b from-[#fff0a8] to-[#d88928] text-[#151018] flex items-center justify-center shadow-[0_0_32px_rgba(255,228,150,0.55)]">
+                <Crown className="w-9 h-9" />
+              </div>
+            )}
 
             <div className="space-y-2">
               <span className="text-xs font-bold text-[#ffe496]">
@@ -367,6 +381,23 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
             </div>
           </section>
 
+          <ChainBossCharacter
+            enabled={progress.charactersEnabled}
+            situation={{
+              hadithId,
+              linkOrder: currentLink.passageOrder,
+              describesPerson: linkDescribesPerson(
+                currentLink.cardIds,
+                (cardId) => getCard(cardId, CLIENT_CONTENT_OPTIONS)?.describesPerson
+              ),
+              revealed,
+              recorder: recitationStatus,
+              recorderNotice,
+              grade: revealed && recitation?.status === 'graded' ? recitation.grade : null,
+              attempt: recitationAttempt,
+            }}
+          />
+
           {/* Active Passage Chain Link Card */}
           <article
             data-testid="chain-boss-active-card"
@@ -416,6 +447,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
                   onStatusChange={handleRecitationStatus}
                   onAssessed={handleRecitationAssessed}
                   onFallbackReveal={handleRevealLink}
+                  onNoticeChange={setRecorderNotice}
                 />
               </div>
             ) : (

@@ -705,6 +705,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       <DailyGoalOnboarding
         initialGoal={progress.dailyNewCards}
         soundEnabled={progress.soundEnabled}
+        charactersEnabled={progress.charactersEnabled}
         onComplete={handleCompleteOnboarding}
       >
         {isNativeApp() && <ReminderTimeStep value={onboardingReminder} onChange={setOnboardingReminder} />}

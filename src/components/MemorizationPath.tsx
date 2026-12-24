@@ -20,6 +20,8 @@ import { JIBRIL_HADITH_ID } from '../content/registry';
 import { UserProgress } from '../logic/lessonEngine';
 import { getHadithRequirement } from '../logic/hadithProgress';
 import { getDisplayedStreak } from '../logic/streak';
+import { streakLanternState } from '../logic/characterCues';
+import { PixelCharacter } from './PixelCharacter';
 import { getLocalDateIso } from '../logic/dates';
 import {
   buildHadithPathNodes,
@@ -384,6 +386,20 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                     <span data-testid="focus-hadith-state">
                       الحديث {toArabicDigits(selectedNode.hadith.order)} · {NODE_STATE_LABEL[selectedNode.state]}
                     </span>
+                    <span className="inline-flex items-center gap-1">
+                    {progress.charactersEnabled && (
+                      <span
+                        data-testid="streak-lantern"
+                        data-character-state={streakLanternState(streak.status, progress.lastPracticedDate)}
+                        className="inline-flex"
+                      >
+                        <PixelCharacter
+                          who="lantern"
+                          state={streakLanternState(streak.status, progress.lastPracticedDate)}
+                          size={56}
+                        />
+                      </span>
+                    )}
                     <span
                       data-testid="streak-badge"
                       data-status={streak.status}
@@ -401,6 +417,7 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                           <Snowflake className="w-3.5 h-3.5 text-[#9fd3f2]" aria-hidden="true" />
                         </span>
                       )}
+                    </span>
                     </span>
                   </div>
                   {streak.status === 'protected' && (

@@ -107,7 +107,14 @@ function reactionFor(s: SessionSituation): Reaction {
     return react('student', 'think', null, 'think');
   }
 
-  const reciter: CharacterId = teacherAllowed(s.describesPerson) ? 'teacher' : 'student';
+  return recitationReaction(teacherAllowed(s.describesPerson) ? 'teacher' : 'student', s);
+}
+
+/** Recitation rows of the §3 table, shared by the session and the Chain Boss. */
+function recitationReaction(
+  reciter: CharacterId,
+  s: Pick<SessionSituation, 'revealed' | 'grade' | 'recorder' | 'recorderNotice'>
+): Reaction {
   if (s.revealed) {
     if (s.grade === 'excellent') return react('lantern', 'celebrate', 'excellent', 'excellent', 'idle');
     if (s.grade === 'very_good' || s.grade === 'good') return react(reciter, 'happy', 'good', 'good', 'idle');
@@ -145,6 +152,20 @@ export function chooseLine(kind: CharacterLineKind | null, seed: string, previou
   return null;
 }
 
+function withLine(
+  r: Reaction,
+  key: string,
+  seed: string,
+  memory: CueMemory
+): CharacterCue & { memory: CueMemory } {
+  if (memory.key === key) {
+    return { who: r.who, state: r.state, rest: r.rest, line: memory.line, key, memory };
+  }
+  const previousLine = memory.line ?? memory.previousLine;
+  const line = chooseLine(r.kind, seed, previousLine);
+  return { who: r.who, state: r.state, rest: r.rest, line, key, memory: { key, line, previousLine } };
+}
+
 /**
  * The cue for a situation. Pass the memory returned by the previous call: the same event
  * (same key) keeps its line, a new event picks one that differs from the last line shown.
@@ -155,10 +176,63 @@ export function characterCue(
 ): CharacterCue & { memory: CueMemory } {
   const r = reactionFor(situation);
   const key = [situation.visit, situation.cardId, situation.step, situation.attempt, r.row].join('|');
-  if (memory.key === key) {
-    return { who: r.who, state: r.state, rest: r.rest, line: memory.line, key, memory };
-  }
-  const previousLine = memory.line ?? memory.previousLine;
-  const line = chooseLine(r.kind, `${situation.cardId}|${situation.step}`, previousLine);
-  return { who: r.who, state: r.state, rest: r.rest, line, key, memory: { key, line, previousLine } };
+  return withLine(r, key, `${situation.cardId}|${situation.step}`, memory);
+}
+
+// ---------------------------------------------------------------------------
+// Chain Boss, session summary, path and onboarding (characters prompt §6)
+// ---------------------------------------------------------------------------
+
+/** One Chain Boss link being recited. */
+export interface ChainBossSituation {
+  /** Hadith and link order: part of the event key. */
+  hadithId: string;
+  linkOrder: number;
+  /** A link describes a person if any card it covers does (`linkDescribesPerson`). */
+  describesPerson: boolean;
+  revealed: boolean;
+  recorder: RecorderStatus;
+  recorderNotice: boolean;
+  grade: RecitationGrade | null;
+  attempt: number;
+}
+
+/** The teacher during Chain Boss recitation, with the same recorder states and grades as §3. */
+export function chainBossCue(
+  situation: ChainBossSituation,
+  memory: CueMemory = INITIAL_CUE_MEMORY
+): CharacterCue & { memory: CueMemory } {
+  const r = recitationReaction(situation.describesPerson ? 'student' : 'teacher', situation);
+  const key = ['boss', situation.hadithId, situation.linkOrder, situation.attempt, r.row].join('|');
+  return withLine(r, key, `boss|${situation.hadithId}|${situation.linkOrder}`, memory);
+}
+
+/** Chain Boss final screen: the lantern celebrates a pass and encourages otherwise (no line). */
+export function chainBossResultCue(passed: boolean): CharacterCue {
+  return passed
+    ? { who: 'lantern', state: 'celebrate', rest: 'idle', line: null, key: 'boss-result|passed' }
+    : { who: 'lantern', state: 'encourage', rest: 'idle', line: null, key: 'boss-result|not-passed' };
+}
+
+/** Session summary: the lantern celebrates once a session is completed; idle when there was nothing to do. */
+export function summaryLanternCue(hadItems: boolean): CharacterCue {
+  return hadItems
+    ? { who: 'lantern', state: 'celebrate', rest: 'idle', line: null, key: 'summary|completed' }
+    : { who: 'lantern', state: 'idle', rest: 'idle', line: null, key: 'summary|empty' };
+}
+
+/**
+ * The path's streak lantern: lit while the streak is active or protected; asleep only when
+ * the streak has ended for a learner who has practised before; never asleep for a new learner.
+ */
+export function streakLanternState(
+  status: 'active' | 'protected' | 'broken',
+  lastPracticedDate: string | null
+): 'idle' | 'sleep' {
+  return status === 'broken' && lastPracticedDate ? 'sleep' : 'idle';
+}
+
+/** Daily-goal onboarding: the student greets the learner. */
+export function onboardingCue(): CharacterCue {
+  return { who: 'student', state: 'idle', rest: 'idle', line: CHARACTER_LINES.welcome[0], key: 'onboarding' };
 }

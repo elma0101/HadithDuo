@@ -136,6 +136,7 @@ The flow: **source file → `content:draft` → review screen → mark reviewed.
    - click the gap between two words to add or remove a card boundary;
    - edit the metadata (title, narrator, `source`, `edition`) and every card field; regenerate one field with the AI; "another variant" picks a different fill-blank word, word-order grouping and distractors;
    - **preview** each card's exercises and the Chain Boss exactly as a learner sees them (nothing is saved to progress);
+   - tick «يصف هذا المقطع شخصًا (لا يظهر المعلّم)» on every card that describes a person (for example a man in white clothes). This sets the card's `describesPerson` field. The teacher character appears only on cards where it is explicitly unticked (`false`); a card left unset shows the student instead, and the validator warns about it. The AI never fills this field: you decide it;
    - approve each card, then **mark reviewed**. That needs zero errors and every card approved; it sets `reviewedAt` and removes the approval flags.
    - A reviewed hadith opens read-only. "Reopen" turns it back into a draft; changing its cards then affects learners who already study it.
 4. The hadith now appears on the learner path (dev builds show drafts too; production builds ship reviewed hadiths only).

@@ -118,7 +118,8 @@ src/hooks/useRecitationRecorder.ts   Microphone recording (web backend, swappabl
     "comprehension": { "question": "...", "correct": "...", "distractors": ["...", "...", "..."] },
     "overrides": {},                                   // optional hand-written warm-ups (win over generated)
     "approved": false,                                 // drafts only: the owner's per-card approval
-    "generatorSalt": 1                                 // optional: another stable variant of the generated warm-ups
+    "generatorSalt": 1,                                // optional: another stable variant of the generated warm-ups
+    "describesPerson": true                            // optional: the card describes a person → no teacher character (owner's decision)
   }],
   "chainBossOverride": null                           // optional custom links
 }
@@ -126,6 +127,7 @@ src/hooks/useRecitationRecorder.ts   Microphone recording (web backend, swappabl
 - **Drafts never ship:** in `vite build`, the `strip-draft-hadiths` plugin (`src/content/stripDrafts.ts`) replaces every non-reviewed file by `null`, so draft text is not in the production bundle (checked in CI by `scripts/check-bundle-drafts.ts`).
 - **Registry** (`registry.ts`) imports every file through `hadithFiles.generated.ts` (explicit imports work in Vite, the `tsx` server and tests); a test fails if that list is out of date. Callers decide draft visibility: the client passes `import.meta.env.DEV`, the server `NODE_ENV !== 'production'`.
 - **Validator** (`validate.ts`, run by `npm test`): card texts joined equal `text` exactly (whitespace-normalized only), unique ids, card ids prefixed by the hadith id (Jibril's legacy `jibril-c*` ids are the documented exception), `order` ↔ `volume` ↔ file name, review fields, 3 distinct distractors, Chain Boss override covering every card once. Messages name file and field. It returns **errors and warnings**: in drafts, empty explanation fields are warnings ("incomplete draft"); in reviewed files they are errors. `approved` is an error in a reviewed file; a reviewed file without `edition` is a warning.
+- **`describesPerson`**: only an explicit `false` lets the teacher character appear on the card; `true` or missing shows the student (safe default). A missing value is a validator warning (one per hadith, listing the cards), a non-boolean an error. Set in the review screen's checkbox, never by AI drafting. Jibril: cards 1, 2, 3, 9 `true`, cards 4–8 `false`.
 - **`generatorSalt`** is mixed into the generator's seeds: the next distinct word to blank, another word-order grouping, another distractor draw. Without a salt the seeds are exactly the Phase 1 ones (Jibril, #1 and #16 unchanged).
 
 ### 3.2 Generated warm-ups (`exerciseGenerator.ts`)
@@ -178,8 +180,35 @@ Routing is a state machine in `App.tsx`. Hash views: `#/` (hero), `#/stages`, `#
 4. **Chain Boss** (`ChainBossPlayer`) for the selected hadith: recite each link from its opening, reveal, rate Forgot / Hard / Fluent; optional voice recitation per link.
 5. **Lesson player** (Jibril only): stage quizzes, typing tiers with fading cues, reinforcement drill.
 6. **Reader** (`FullHadithView`, `#/reader/<id>`): full text with TTS and word highlighting; Jibril by stages, other hadiths by cards.
-7. **Settings**: sound, auto-read, Fajr ambience, tashkeel, typing challenge, voice and voice source, **«عدد المقاطع الجديدة يوميًا»** (3 / 5 / 8), reset progress, and — **dev builds only** — "simulate next day".
+7. **Settings**: sound, auto-read, Fajr ambience, **«الشخصيات المتحركة»** (animated characters, default on), tashkeel, typing challenge, voice and voice source, **«عدد المقاطع الجديدة يوميًا»** (3 / 5 / 8), reset progress, and — **dev builds only** — "simulate next day".
 8. **Top bar**: navigation and the overall count «N/٤٢ محفوظ · M برُتبة الإتقان».
+
+### 4.1 Animated pixel characters (characters prompt)
+Three pixel characters from the home scene: **student** (الطالب), **teacher** (المعلّم), **lantern** (السراج). They have no names, never voice, quote or explain a hadith, never answer for the learner, never show disappointment, and never cover text or a control. No sounds.
+- **Drawing:** `src/characters/pixelRig.ts`, a typed port of the approved prototype (`docs/prompts/characters/characters.js`). Each frame is drawn in code on a 56 × 56 grid; a golden test (`characters.golden.json`) pins the pixels of all 27 character/state pairs. States: `idle`, `listen`, `think`, `cover`, `hear`, `sleep` (loops) and `happy` (1.75 s), `encourage` (2.75 s), `celebrate` (3.5 s) one-shots.
+- **`PixelCharacter`:** canvas, `aria-hidden`, `pointer-events: none`. One shared 8 fps clock (`characterClock.ts`) that stops when nothing is mounted, the page is hidden or the native app is in the background. One-shots end by elapsed time, then return to the state that applies. Reduced motion: one still frame per state (tick 3). Sizes are rounded down to whole device pixels per art pixel: 112 px, 84 px on screens up to 720 px tall, 56 px on the path. A frame costs about 0.9 ms with 4× CPU throttling.
+- **Decisions:** all in `src/logic/characterCues.ts`; lines in `src/characters/lines.ts` (a test checks no line shares 3 consecutive words with any hadith). Lines are chosen by card and step, never the same line twice in a row; bubbles are hidden from screen readers.
+- **Where:**
+  - **Daily session:** on the top edge of the card, start side. Student for listen and exercises; teacher for the recitation steps (ex5, tier 2, tier 3) only on cards with `describesPerson: false`, otherwise the student; lantern for an excellent grade.
+
+    | Situation | Character · state | Line |
+    | --- | --- | --- |
+    | listen, audio playing / not | `listen` / `idle` | «استمع معي بتركيز» / none |
+    | exercise open | `think` | none |
+    | correct / wrong answer | `happy` / `encourage` → `idle` | «أحسنت!» · «إجابة صحيحة» · «ممتاز، تابع» / «لا بأس، سنثبّتها معًا» · «اقتربت، تأمّل العبارة الصحيحة» |
+    | word order partly right | `encourage` → `think` | «بعضها في مكانه، أكمل الباقي» |
+    | recitation: text hidden / recording / analysing | `cover` / `hear` / `think` | «لن أنظر! سمّع من حفظك» / «أنا أنصت إليك» / «لحظة من فضلك…» |
+    | revealed without recitation | `idle` | «قارن ما قلته بالنص» |
+    | grade excellent | lantern `celebrate` → `idle` | «ما شاء الله!» |
+    | grade very good / good | `happy` → `idle` | «أحسنت، واصل التثبيت» |
+    | grade mediocre / bad | `encourage` → `idle` | «راجع المواضع المعلّمة ثم أعد المحاولة» |
+    | no speech, wrong passage, offline, recorder error | `idle` | none (the app shows its own message) |
+  - **Chain Boss:** the same recitation rows on the active link (student when any card of the link describes a person or is unmarked). Final screen: the lantern replaces the crown, `celebrate` on a pass, `encourage` otherwise (with today's scoring floor of 75 % a Chain Boss always passes).
+  - **Session summary:** the lantern replaces the check icon: `celebrate` once when a session was completed, `idle` when there was nothing to do.
+  - **Path:** a 56 px lantern next to the streak badge: lit (`idle`) when the streak is active or protected, `sleep` when it has ended for a learner who has practised before, never asleep for a new learner.
+  - **Daily-goal onboarding:** the student at the top with «أهلًا بك! لنبدأ بخطوة صغيرة كل يوم».
+- **Small screens:** when a step opens, a character row is hidden for that step if it would push the step's main button (visible without scrolling today) out of view. The decision is made once per step, so nothing jumps; on a 360 × 640 phone this hides it on many steps and on the onboarding.
+- **Setting `charactersEnabled`** (progress v5, default `true`): off removes every character, bubble and reserved space and shows the previous icons (check, crown).
 
 ---
 
@@ -247,7 +276,8 @@ hadithStates: Record<hadithId, { status: 'locked'|'learning'|'learned', unlocked
 newCardsIntroducedDay, newCardsIntroducedCount, dailyNewCards: 3|5|8, dayOffset (dev only),
 xp, streakDays, lastPracticedDate,
 completedStageIds, bestAccuracyByStage, passageProgressByStage, scheduledReviews,   // Jibril stage lessons
-preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voiceSource, fajrAmbienceEnabled, tashkeelEnabled
+preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voiceSource, fajrAmbienceEnabled, tashkeelEnabled,
+             charactersEnabled (added after v5 shipped: missing or invalid → true)
 ```
 - **v4 → v5:** Jibril keeps every card state, its stage / tier / passage progress, its Chain Boss result, XP, streak and preferences; simulated days become real dates (`dueDay → today + (dueDay − currentDay)`). Jibril starts `learning`; the unlock rules mark it `learned` if complete, which unlocks the next hadith (#1 in a dev build).
 - Dates are the device's **local** calendar date (`getLocalDateIso()`); streak and schedule compare calendar days.
@@ -271,6 +301,7 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 - 42-node path by volume, focus card per hadith, library, reader per hadith, overall top-bar count.
 - Natural Arabic TTS, word highlighting, voice recitation grading with weak points.
 - Content pipeline (Phase 2): source files, text checks, rule-based splitter, AI drafting with checks and fallback, `content:draft` / `content:status`, dev content API and review screen with learner preview.
+- Animated pixel characters (§4.1) in the session, Chain Boss, summary, path streak and onboarding, with a setting to turn them off.
 - 206 unit tests and CI on every push (CI also checks that no draft hadith, review screen or dev API is in the production bundle).
 
 ### ⚠️ Partially implemented

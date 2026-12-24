@@ -5,10 +5,16 @@ import { DAILY_GOAL_OPTIONS, dailyGoalDetail } from '../logic/dailyGoal';
 import type { DailyNewCardsLimit } from '../logic/lessonEngine';
 import { toArabicDigits } from '../logic/manuscriptMap';
 import { playSoundEffect } from '../utils/sound';
+import { onboardingCue } from '../logic/characterCues';
+import { CharacterRow } from './CharacterRow';
+
+const ONBOARDING_MAIN_BUTTONS = ['[data-testid="onboarding-start-btn"]'];
 
 interface DailyGoalOnboardingProps {
   initialGoal: DailyNewCardsLimit;
   soundEnabled: boolean;
+  /** Animated characters setting (the student greets the learner). */
+  charactersEnabled?: boolean;
   /** Extra steps (the reminder time in the native app, PR B) render between goal and start. */
   children?: React.ReactNode;
   onComplete: (dailyNewCards: DailyNewCardsLimit) => void;
@@ -18,6 +24,7 @@ interface DailyGoalOnboardingProps {
 export const DailyGoalOnboarding: React.FC<DailyGoalOnboardingProps> = ({
   initialGoal,
   soundEnabled,
+  charactersEnabled = true,
   children,
   onComplete,
 }) => {
@@ -30,6 +37,15 @@ export const DailyGoalOnboarding: React.FC<DailyGoalOnboardingProps> = ({
     >
       <LearningCloudBackdrop />
       <main className="relative z-10 flex-1 w-full max-w-md mx-auto px-5 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] flex flex-col gap-6">
+        <CharacterRow
+          cue={onboardingCue()}
+          enabled={charactersEnabled}
+          fitKey={children ? 'onboarding-with-steps' : 'onboarding'}
+          fitScope='[data-testid="daily-goal-onboarding"]'
+          mainButtons={ONBOARDING_MAIN_BUTTONS}
+          testId="onboarding-character"
+          className="-mb-3"
+        />
         <header className="text-center space-y-2">
           <Target className="w-8 h-8 mx-auto text-[#f2b857]" aria-hidden="true" />
           <h1 className="font-hadith text-3xl font-bold text-[#faeccb]">ما هدفك اليومي؟</h1>
