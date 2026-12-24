@@ -5,12 +5,23 @@
   :root {
     --font-ui: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
     --font-hadith: 'Amiri', 'Traditional Arabic', serif;
+    /* The only place that reads the insets. Android: Capacitor's SystemBars sets
+       --safe-area-inset-* (env() is wrong in WebViews before 140); iOS and the web use env(). */
+    --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    --screen-h: calc(100dvh - var(--safe-bottom)); /* #root adds the bottom inset itself */
+    --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
   }
 
   html,
   body {
     width: 100%;
     overflow-x: hidden;
+  }
+
+  body {
+    overflow-x: clip; /* `hidden` here would make body a scroll container and break sticky headers */
   }
 
   html {
@@ -206,13 +217,13 @@
 }
 
 /* ------------------------------------------------------------------------
- * Phones (Phase 3 §9). Safe areas: the top edges add env(safe-area-inset-top)
+ * Phones (Phase 3 §9). Safe areas: the top edges add var(--safe-top)
  * themselves (top bar, player headers); the page keeps the side and bottom insets.
  * ---------------------------------------------------------------------- */
 #root {
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+  padding-bottom: var(--safe-bottom);
 }
 
 /* Touch devices: no long-press callout or text selection on buttons and links;
@@ -304,7 +315,7 @@
 }
 .ui-panels {
   position: absolute;
-  inset: 0 var(--ui-rail-w) calc(var(--ui-tabbar-h) + env(safe-area-inset-bottom)) 0;
+  inset: 0 var(--ui-rail-w) calc(var(--ui-tabbar-h) + var(--safe-bottom)) 0;
   overflow: clip;
 }
 .ui-panel {
@@ -330,15 +341,15 @@
   max-width: 640px;
   margin-inline: auto;
 }
-.ui-safe-top { padding-top: env(safe-area-inset-top); }
+.ui-safe-top { padding-top: var(--safe-top); }
 
 /* --- Tab bar -------------------------------------------------------------- */
 .ui-tabbar {
   position: absolute;
   inset: auto 0 0 0;
   z-index: 30;
-  height: calc(var(--ui-tabbar-h) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
+  height: calc(var(--ui-tabbar-h) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
   background: var(--ui-deep);
   border-top: 1px solid var(--ui-edge);
   display: grid;
@@ -384,7 +395,7 @@
     inset: 0 0 0 auto;
     width: var(--ui-rail-w);
     height: auto;
-    padding: calc(24px + env(safe-area-inset-top)) 0 0;
+    padding: calc(24px + var(--safe-top)) 0 0;
     border-top: 0;
     border-inline-start: 1px solid var(--ui-edge);
     grid-template-columns: 1fr;
@@ -392,7 +403,7 @@
     align-content: start;
   }
   .ui-tab-pill {
-    top: calc(24px + env(safe-area-inset-top) + 9px);
+    top: calc(24px + var(--safe-top) + 9px);
     width: 100%;
     height: 32px;
     transform: translateY(calc(var(--tab-index, 0) * 84px));
@@ -425,7 +436,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: calc(12px + env(safe-area-inset-top)) 8px 8px;
+  padding: calc(12px + var(--safe-top)) 8px 8px;
 }
 .ui-push-head h1 { font: var(--ui-t-title); }
 
@@ -642,7 +653,7 @@ label.ui-row { cursor: default; }
   background: var(--ui-sheet);
   color: var(--ui-cream);
   border-radius: var(--ui-r-sheet) var(--ui-r-sheet) 0 0;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--safe-bottom);
   transform: translateY(105%);
   transition: transform var(--ui-sheet-ms) cubic-bezier(.2, .9, .25, 1.02);
   touch-action: none;
@@ -681,7 +692,7 @@ label.ui-row { cursor: default; }
   position: sticky;
   top: -72px;
   z-index: 5;
-  height: calc(132px + env(safe-area-inset-top));
+  height: calc(132px + var(--safe-top));
   background:
     linear-gradient(#2f376300, #2f376344 50%, var(--ui-world-top)),
     url('/cloud-scene.png') 50% 8% / 720px auto;
@@ -702,8 +713,8 @@ label.ui-row { cursor: default; }
 .ui-sky-bar {
   position: sticky;
   top: 0;
-  height: calc(60px + env(safe-area-inset-top));
-  padding: calc(8px + env(safe-area-inset-top)) 14px 0;
+  height: calc(60px + var(--safe-top));
+  padding: calc(8px + var(--safe-top)) 14px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;

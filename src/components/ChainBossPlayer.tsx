@@ -224,7 +224,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
     const { line: _line, key: playKey, ...lantern } = chainBossResultCue(isChainBossPass(finalScore ?? 0));
     const resultCue = { ...lantern, playKey };
     return (
-      <div className="relative min-h-[100dvh] bg-[#14172b] text-[#faeccb] flex flex-col">
+      <div className="relative min-h-(--screen-h) bg-[#14172b] text-[#faeccb] flex flex-col">
         <LearningCloudBackdrop />
         <main
           data-testid="chain-boss-celebration"
@@ -298,12 +298,13 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   return (
     <div
       data-testid="chain-boss-view"
-      className="relative min-h-[100dvh] bg-[#14172b] text-[#faeccb] flex flex-col"
+      className="relative min-h-(--screen-h) bg-[#14172b] text-[#faeccb] flex flex-col"
     >
       <LearningCloudBackdrop />
 
       {/* Minimal Calm Header */}
-      <header className="relative z-20 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-[calc(1rem+env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-20 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-[calc(0.5rem+var(--safe-top))] pb-2 flex items-center justify-between gap-4">
+        <div className="pz-veil is-plain" aria-hidden="true" />
         <button
           type="button"
           data-testid="chain-boss-exit-btn"

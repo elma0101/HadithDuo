@@ -114,6 +114,9 @@ export interface RecitationAssessment {
   words: RecitationWordResult[];
   inserted: RecitationInsertedWord[];
   weakPoints: RecitationWeakPoint[];
+  /** Words recited from the text before / after the passage: right, and not scored. Absent from an older server. */
+  wordsBefore?: number;
+  wordsAfter?: number;
 }
 
 export interface AlignRecitationOptions {

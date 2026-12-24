@@ -36,27 +36,46 @@ function useInForeground(): boolean {
   return shown;
 }
 
-/** `dawn`: 0 (night) to 1 (sunrise). */
-export const SessionSky: React.FC<{ dawn: number }> = ({ dawn }) => {
+/** The tall picture at its place for `dawn`. */
+const SkyArt: React.FC<{ dawn: number }> = ({ dawn }) => {
   const [{ scale, step: stepArt }, setLayout] = useState(currentLayout);
-  const moving = useInForeground();
   useEffect(() => {
     const onResize = () => setLayout(currentLayout());
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const step = Math.min(1, Math.max(0, dawn)) * SKY_STEPS;
+  return (
+    <div
+      className="pz-sky-art"
+      style={{
+        width: SKY_ART.width * scale,
+        height: SKY_ART.height * scale,
+        marginLeft: (-SKY_ART.width * scale) / 2,
+        transform: `translateY(${-Math.round(stepOf(dawn) * stepArt) * scale}px)`,
+      }}
+    />
+  );
+};
+
+const stepOf = (dawn: number) => Math.min(1, Math.max(0, dawn)) * SKY_STEPS;
+
+/**
+ * Behind a fixed header: the same sky again, over the content, so what scrolls up fades out
+ * below the header instead of running under the status bar.
+ */
+export const SkyVeil: React.FC<{ dawn: number }> = ({ dawn }) => (
+  <div className="pz-veil" aria-hidden="true">
+    <SkyArt dawn={dawn} />
+  </div>
+);
+
+/** `dawn`: 0 (night) to 1 (sunrise). */
+export const SessionSky: React.FC<{ dawn: number }> = ({ dawn }) => {
+  const moving = useInForeground();
+  const step = stepOf(dawn);
   return (
     <div className="pz-sky" aria-hidden="true" data-testid="session-sky" data-paused={!moving || undefined}>
-      <div
-        className="pz-sky-art"
-        style={{
-          width: SKY_ART.width * scale,
-          height: SKY_ART.height * scale,
-          marginLeft: (-SKY_ART.width * scale) / 2,
-          transform: `translateY(${-Math.round(step * stepArt) * scale}px)`,
-        }}
-      />
+      <SkyArt dawn={dawn} />
       <div className="pz-cloud is-far" style={{ filter: `brightness(${0.5 + step * 0.085}) saturate(${0.8 + step * 0.04})` }} />
       <div className="pz-cloud is-near" style={{ filter: `brightness(${0.7 + step * 0.06})` }} />
     </div>

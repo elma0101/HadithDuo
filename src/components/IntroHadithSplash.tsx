@@ -199,7 +199,7 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({ soundEnabl
       </h1>
 
       <div
-        className="ui-splash-enter absolute inset-x-0 bottom-[calc(40px+env(safe-area-inset-bottom))] flex justify-center"
+        className="ui-splash-enter absolute inset-x-0 bottom-[calc(40px+var(--safe-bottom))] flex justify-center"
         data-off={off || undefined}
         style={off && !reduced ? { transitionDelay: leaveAt } : undefined}
       >

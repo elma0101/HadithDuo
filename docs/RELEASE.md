@@ -34,6 +34,8 @@ your machine, or in CI secrets.
 - **iOS:** let Xcode manage signing (target App › Signing & Capabilities › your team). Certificates stay in your Keychain / Apple account.
 
 ## 3. Build
+**After every content change** (a hadith added, published or corrected): deploy the recitation API again **first**, then build and publish the app. A server built from older content does not know the new cards and cannot grade them. To check, `curl https://<your-api>/api/health` and compare `contentVersion` with the app's: the app logs one warning in its console («Recitation server content … differs») when they differ.
+
 ```bash
 npm ci
 git lfs pull                 # the bundled audio

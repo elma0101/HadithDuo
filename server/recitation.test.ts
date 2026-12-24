@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { HADITH_JIBRIL_FLASHCARDS, CHAIN_BOSS_LINKS } from '../src/data/hadithFlashcards.ts';
-import { ALL_HADITH_CONTENT } from '../src/content/registry.ts';
-import { normalizeArabicForTyping } from '../src/logic/arabicText.ts';
+import { ALL_HADITH_CONTENT, getChainBossLinks, getHadithCards } from '../src/content/registry.ts';
+import { normalizeArabicForTyping, splitDisplayWords } from '../src/logic/arabicText.ts';
 import {
   BLIND_TRANSCRIPTION_PROMPT,
   cleanTranscriptText,
@@ -191,8 +191,7 @@ test('POST /api/recitation/assess returns the graded response shape', async () =
       'status',
       'transcript',
       'weakPoints',
-      'words',
-    ]);
+      'words', 'wordsAfter', 'wordsBefore']);
     assert.equal(body.status, 'graded');
     assert.equal(body.grade, 'excellent');
     assert.equal(body.words.length, card4.text.split(/\s+/).length);
@@ -343,5 +342,64 @@ test('the route assesses a draft card in dev builds only', async (t) => {
   await withServer({ provider, includeDrafts: false }, async (base) => {
     const res = await assess(base, `targetType=card&targetId=${card.id}&mode=full`, makeWav(1500));
     assert.equal(res.status, 404);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Going on into the next part, or starting before the passage
+// ---------------------------------------------------------------------------
+
+const grade = async (query: string, transcript: string) => {
+  let body: Record<string, unknown> = {};
+  await withServer({ provider: mockProvider(transcript) }, async (base) => {
+    const res = await assess(base, query, makeWav(1500));
+    assert.equal(res.status, 200);
+    body = await res.json();
+  });
+  return body;
+};
+const [n1, n2, n3] = getHadithCards('nawawi-1');
+const words = (text: string) => splitDisplayWords(text).length;
+
+test('continuing into the next card, or starting from the one before, keeps the full grade', async () => {
+  const on = await grade(`targetType=card&targetId=${n1.id}&mode=full`, `${n1.text} ${n2.text}`);
+  assert.deepEqual([on.score, on.grade, on.wordsBefore, on.wordsAfter], [100, 'excellent', 0, words(n2.text)]);
+  assert.deepEqual(on.inserted, []);
+  const before = await grade(`targetType=card&targetId=${n2.id}&mode=full`, `${n1.text} ${n2.text} ${n3.text}`);
+  assert.deepEqual([before.score, before.wordsBefore, before.wordsAfter], [100, words(n1.text), words(n3.text)]);
+  const alone = await grade(`targetType=card&targetId=${n1.id}&mode=full`, n1.text);
+  assert.deepEqual([alone.score, alone.wordsBefore, alone.wordsAfter], [100, 0, 0]);
+});
+
+test('chain links know their neighbouring links', async () => {
+  const [first, second, third] = getChainBossLinks('nawawi-2');
+  const body = await grade(`targetType=chainLink&targetId=nawawi-2:${second.passageOrder}&mode=full`, `${first.text} ${second.text} ${third.text}`);
+  assert.deepEqual([body.score, body.wordsBefore, body.wordsAfter], [100, words(first.text), words(third.text)]);
+  // With the opening words on screen, what comes before them was already free.
+  const anchored = await grade(`targetType=chainLink&targetId=nawawi-2:${second.passageOrder}&mode=after_anchor`, `${first.text} ${second.text} ${third.text}`);
+  assert.deepEqual([anchored.score, anchored.wordsAfter], [100, words(third.text)]);
+});
+
+test('mistakes inside the passage still cost the same when the learner goes on', async () => {
+  const missing = splitDisplayWords(n1.text).filter((_, i) => i !== 4).join(' ');
+  const q = `targetType=card&targetId=${n1.id}&mode=full`;
+  const [alone, on] = [await grade(q, missing), await grade(q, `${missing} ${n2.text}`)];
+  assert.ok((alone.score as number) < 100);
+  assert.equal(on.score, alone.score);
+});
+
+test('reciting another passage is still another passage, not silence', async () => {
+  const q = `targetType=card&targetId=${n1.id}&mode=full`;
+  assert.equal((await grade(q, n3.text)).status, 'wrong_passage');
+  assert.equal((await grade(q, `نعم ${n2.text}`)).status, 'wrong_passage', 'one stray word, then the next part');
+});
+
+test('an unknown card answers 404 with calm words and a code', async () => {
+  await withServer({ provider: mockProvider('') }, async (base) => {
+    const res = await assess(base, 'targetType=card&targetId=nope&mode=full', makeWav(500));
+    assert.equal(res.status, 404);
+    const body = await res.json();
+    assert.equal(body.code, 'unknown_target');
+    assert.doesNotMatch(body.error, /غير موجود/);
   });
 });

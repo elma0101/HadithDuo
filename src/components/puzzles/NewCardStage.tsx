@@ -6,7 +6,7 @@ import { toArabicDigits } from '../../logic/manuscriptMap';
 import { useCueMemory } from '../CharacterRow';
 import { PuzzleCast } from './PuzzleCast';
 import { PuzzleFooter, type PuzzleBoard } from './PuzzleFooter';
-import { SessionSky } from './SessionSky';
+import { SessionSky, SkyVeil } from './SessionSky';
 import { StepPips } from './StepPips';
 
 interface NewCardStageProps {
@@ -59,6 +59,7 @@ export const NewCardStage: React.FC<NewCardStageProps> = (p) => {
     <div ref={root} data-testid="flashcard-session-view" className="pz-stage">
       <SessionSky dawn={done / p.labels.length} />
       <header className="pz-top">
+        <SkyVeil dawn={done / p.labels.length} />
         <button type="button" data-testid="flashcard-exit-btn" aria-label="إغلاق الجلسة والعودة إلى المسار" onClick={p.onExit} className="pz-exit">
           <X className="w-5 h-5" />
         </button>

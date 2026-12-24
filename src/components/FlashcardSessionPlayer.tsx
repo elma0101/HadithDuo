@@ -83,7 +83,7 @@ import { MeaningPuzzle } from './puzzles/MeaningPuzzle';
 import { NewCardStage } from './puzzles/NewCardStage';
 import { PixelGoldButton } from './puzzles/PixelGoldButton';
 import type { PuzzleBoard } from './puzzles/PuzzleFooter';
-import { SessionSky } from './puzzles/SessionSky';
+import { SessionSky, SkyVeil } from './puzzles/SessionSky';
 import { StairsPuzzle, type PhraseTile } from './puzzles/StairsPuzzle';
 import { StepPips } from './puzzles/StepPips';
 import { ThreadPuzzle } from './puzzles/ThreadPuzzle';
@@ -766,7 +766,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
   if (phase === 'summary') {
     return (
-      <div className="relative min-h-[100dvh] bg-[#14172b] text-[#faeccb] flex flex-col">
+      <div className="relative min-h-(--screen-h) bg-[#14172b] text-[#faeccb] flex flex-col">
         <LearningCloudBackdrop />
         <main
           data-testid="flashcard-session-summary"
@@ -1031,7 +1031,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   return (
     <div
       data-testid="flashcard-session-view"
-      className="relative min-h-[100dvh] bg-[#14172b] text-[#faeccb] flex flex-col"
+      className="relative min-h-(--screen-h) bg-[#14172b] text-[#faeccb] flex flex-col"
     >
       {inNewCardTrail && currentItem.isNew ? (
         <SessionSky dawn={activeStepIdx / stepLabels.length} />
@@ -1040,7 +1040,12 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       )}
 
       {/* Minimal Calm Session Header */}
-      <header className="relative z-20 max-w-3xl w-full mx-auto px-4 sm:px-6 pt-[calc(1rem+env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-20 max-w-3xl w-full mx-auto px-4 sm:px-6 pt-[calc(0.5rem+var(--safe-top))] pb-2 flex items-center justify-between gap-4">
+        {inNewCardTrail && currentItem.isNew ? (
+          <SkyVeil dawn={activeStepIdx / stepLabels.length} />
+        ) : (
+          <div className="pz-veil is-plain" aria-hidden="true" />
+        )}
         <button
           type="button"
           data-testid="flashcard-exit-btn"
@@ -1054,21 +1059,28 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
           <X className="w-4 h-4" />
         </button>
 
-        {/* Quiet Progress Bar */}
-        <div className="flex-1 max-w-md">
-          <div
-            role="progressbar"
-            aria-valuenow={progressRatio}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="h-2 rounded-full bg-[#121528] border border-[#f2b857]/20 overflow-hidden"
-          >
+        {inNewCardTrail && activeStepIdx >= 0 ? (
+          <StepPips
+            labels={stepLabels.map((step) => step.label)}
+            done={activeStepIdx + (revealed ? 1 : 0)}
+            current={activeStepIdx}
+          />
+        ) : (
+          <div className="flex-1 max-w-md">
             <div
-              className="h-full bg-gradient-to-l from-[#ffe496] to-[#d88928] transition-all duration-300"
-              style={{ width: `${progressRatio}%` }}
-            />
+              role="progressbar"
+              aria-valuenow={progressRatio}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-2 rounded-full bg-[#121528] border border-[#f2b857]/20 overflow-hidden"
+            >
+              <div
+                className="h-full bg-gradient-to-l from-[#ffe496] to-[#d88928] transition-all duration-300"
+                style={{ width: `${progressRatio}%` }}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="text-xs font-semibold text-[#b4bad6] tabular-nums whitespace-nowrap shrink-0 flex items-center gap-2">
           <Flame className="w-3.5 h-3.5 text-[#f2b857]" />
@@ -1112,13 +1124,6 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
               </span>
             </div>
 
-            {inNewCardTrail && activeStepIdx >= 0 && (
-              <StepPips
-                labels={stepLabels.map((step) => step.label)}
-                done={activeStepIdx + (revealed ? 1 : 0)}
-                current={activeStepIdx}
-              />
-            )}
 
             {/* ==================== EXERCISE 5 & TIER 2/3 FLASHCARD FRONT ==================== */}
             {!revealed &&

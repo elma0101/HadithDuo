@@ -32,6 +32,13 @@ const config: CapacitorConfig = {
       backgroundColor: '#14172b',
       showSpinner: false,
     },
+    SystemBars: {
+      // Sets --safe-area-inset-* on the page (used by --safe-top… in src/index.css): env() is
+      // wrong in Android WebViews before 140.
+      insetsHandling: 'css',
+      initialViewportFitValueHint: 'cover',
+      style: 'DARK',
+    },
     StatusBar: {
       // Light text on the dark navy theme, drawn under the status bar (safe areas in CSS).
       style: 'DARK',

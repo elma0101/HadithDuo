@@ -10,8 +10,9 @@
  */
 import express from 'express';
 import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
-import { getCard, getChainBossLinks, type ContentOptions } from '../src/content/registry.ts';
+import { getCard, getChainBossLinks, getHadithCards, type ContentOptions } from '../src/content/registry.ts';
 import { splitDisplayWords } from '../src/logic/arabicText.ts';
+import { trimNeighbourText } from '../src/logic/recitationContinuation.ts';
 import {
   assessRecitation,
   type RecitationAssessment,
@@ -149,6 +150,32 @@ export interface ResolvedRecitationTarget {
   referenceText: string;
   /** Number of leading words shown on screen as an anchor. */
   anchorWordCount: number;
+  /** Words of the same hadith before and after the passage, in order. */
+  before: string[];
+  after: string[];
+}
+
+function neighbourWords<T extends { text: string }>(passages: T[], index: number) {
+  const words = (list: T[]) => list.flatMap((p) => splitDisplayWords(p.text));
+  return { before: words(passages.slice(0, index)), after: words(passages.slice(index + 1)) };
+}
+
+/**
+ * Grades a transcript. A learner who started before the passage or went on after it recited
+ * more of the hadith, not extra words, so those words are set aside first. When what is left
+ * cannot be graded, the whole transcript decides: it is then another passage, not silence.
+ */
+export function gradeTranscript(target: ResolvedRecitationTarget, transcript: string, mode: RecitationMode): RecitationAssessment {
+  const { referenceText, before, after } = target;
+  const anchorWordCount = mode === 'after_anchor' ? target.anchorWordCount : 0;
+  const trimmed = trimNeighbourText(splitDisplayWords(referenceText), splitDisplayWords(transcript), { before, after }, anchorWordCount);
+  if (trimmed.wordsBefore + trimmed.wordsAfter > 0) {
+    const assessment = assessRecitation({ referenceText, transcript: trimmed.transcriptWords.join(' '), anchorWordCount });
+    if (assessment.status === 'graded') {
+      return { ...assessment, transcript: transcript.trim(), wordsBefore: trimmed.wordsBefore, wordsAfter: trimmed.wordsAfter };
+    }
+  }
+  return { ...assessRecitation({ referenceText, transcript, anchorWordCount }), wordsBefore: 0, wordsAfter: 0 };
 }
 
 function countAnchorWords(anchorOpening: string): number {
@@ -171,7 +198,9 @@ export function resolveRecitationTarget(
     const card = getCard(targetId, options);
     if (!card) return null;
     const wordCount = splitDisplayWords(card.text).length;
+    const cards = getHadithCards(card.hadithId, options);
     return {
+      ...neighbourWords(cards, cards.findIndex((c) => c.id === card.id)),
       referenceText: card.text,
       anchorWordCount: Math.max(1, Math.min(card.anchorWordCount || 2, wordCount - 1)),
     };
@@ -179,9 +208,14 @@ export function resolveRecitationTarget(
   if (targetType === 'chainLink') {
     const match = CHAIN_LINK_TARGET_ID.exec(targetId);
     if (!match) return null;
-    const link = getChainBossLinks(match[1], options).find((l) => String(l.passageOrder) === match[2]);
-    if (!link) return null;
-    return { referenceText: link.text, anchorWordCount: countAnchorWords(link.anchorOpening) };
+    const links = getChainBossLinks(match[1], options);
+    const index = links.findIndex((l) => String(l.passageOrder) === match[2]);
+    if (index < 0) return null;
+    return {
+      ...neighbourWords(links, index),
+      referenceText: links[index].text,
+      anchorWordCount: countAnchorWords(links[index].anchorOpening),
+    };
   }
   return null;
 }
@@ -318,6 +352,8 @@ export interface RecitationApiResponse {
   words: RecitationAssessment['words'];
   inserted: RecitationAssessment['inserted'];
   weakPoints: RecitationAssessment['weakPoints'];
+  wordsBefore?: number;
+  wordsAfter?: number;
 }
 
 export function registerRecitationRoutes(
@@ -362,7 +398,9 @@ export function registerRecitationRoutes(
     }
     const target = resolveRecitationTarget(targetType, targetId, { includeDrafts });
     if (!target) {
-      res.status(404).json({ error: 'المقطع المطلوب غير موجود.' });
+      // Most likely this server was built from older content (compare `contentVersion`). An app
+      // that shows the server's own words must not blame the learner for it.
+      res.status(404).json({ error: 'تعذّر التقييم الآن. ليس الخطأ منك.', code: 'unknown_target', fallback: true });
       return;
     }
     if (!ALLOWED_AUDIO_TYPES.has(baseMimeType(req.headers['content-type']))) {
@@ -429,11 +467,7 @@ export function registerRecitationRoutes(
     try {
       const transcript = await withTimeout(provider!.transcribe(audio, mimeType), timeoutMs);
       audio = null; // discard the recording as soon as it is transcribed
-      const assessment = assessRecitation({
-        referenceText: target.referenceText,
-        transcript,
-        anchorWordCount: mode === 'after_anchor' ? target.anchorWordCount : 0,
-      });
+      const assessment = gradeTranscript(target, transcript, mode);
       const body: RecitationApiResponse = {
         status: assessment.status,
         grade: assessment.grade,
@@ -442,6 +476,8 @@ export function registerRecitationRoutes(
         words: assessment.words,
         inserted: assessment.inserted,
         weakPoints: assessment.weakPoints,
+        wordsBefore: assessment.wordsBefore,
+        wordsAfter: assessment.wordsAfter,
       };
       res.setHeader('Cache-Control', 'no-store');
       res.json(body);
