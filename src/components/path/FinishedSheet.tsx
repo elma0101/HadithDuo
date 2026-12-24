@@ -37,7 +37,7 @@ export const FinishedSheet: React.FC<FinishedSheetProps> = ({ milestone, node, c
             {charactersEnabled ? (
               <PixelCharacter who="lantern" state="celebrate" rest="idle" playKey={`finished-${shown.milestone.hadithId}`} size={112} />
             ) : (
-              <span className="block w-[88px] h-[88px]" data-testid="finished-star">
+              <span className="ui-star" data-testid="finished-star">
                 <StarIcon state={shown.milestone.kind === 'mastered' ? 'mastered' : 'learned'} />
               </span>
             )}
