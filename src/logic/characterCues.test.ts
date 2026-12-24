@@ -75,7 +75,7 @@ for (const step of ['ex5_mnemonic', 'tier2_anchor', 'tier3_blind'] as const) {
       [{ recorder: 'recording' }, 'teacher', 'hear', 'hear', 'أنا أنصت إليك'],
       [{ recorder: 'analysing' }, 'teacher', 'think', 'think', 'لحظة من فضلك…'],
       [{ revealed: true }, 'teacher', 'idle', 'idle', 'قارن ما قلته بالنص'],
-      [{ revealed: true, grade: 'excellent' }, 'lantern', 'celebrate', 'idle', 'ما شاء الله!'],
+      [{ revealed: true, grade: 'excellent' }, 'teacher', 'happy', 'idle', 'ما شاء الله!'],
       [{ revealed: true, grade: 'very_good' }, 'teacher', 'happy', 'idle', 'أحسنت، واصل التثبيت'],
       [{ revealed: true, grade: 'good' }, 'teacher', 'happy', 'idle', 'أحسنت، واصل التثبيت'],
       [{ revealed: true, grade: 'mediocre' }, 'teacher', 'encourage', 'idle', 'راجع المواضع المعلّمة ثم أعد المحاولة'],
@@ -92,12 +92,10 @@ for (const step of ['ex5_mnemonic', 'tier2_anchor', 'tier3_blind'] as const) {
 
 test('the student replaces the teacher when describesPerson is true or missing', () => {
   for (const describesPerson of [true, undefined]) {
-    for (const patch of [{}, { recorder: 'recording' as const }, { recorder: 'analysing' as const }, { revealed: true }, { revealed: true, grade: 'good' as const }, { revealed: true, grade: 'bad' as const }]) {
+    for (const patch of [{}, { recorder: 'recording' as const }, { recorder: 'analysing' as const }, { revealed: true }, { revealed: true, grade: 'excellent' as const }, { revealed: true, grade: 'good' as const }, { revealed: true, grade: 'bad' as const }]) {
       const c = cue({ step: 'tier3_blind', describesPerson, ...patch });
       assert.equal(c.who, 'student', `${describesPerson} ${JSON.stringify(patch)}`);
     }
-    // The lantern is not a person: it still celebrates an excellent grade.
-    assert.equal(cue({ step: 'tier3_blind', describesPerson, revealed: true, grade: 'excellent' }).who, 'lantern');
   }
   assert.equal(teacherAllowed(false), true);
   assert.equal(teacherAllowed(true), false);
@@ -191,7 +189,7 @@ test('Chain Boss: the teacher follows the recorder and the grade, like the sessi
     [{ recorder: 'analysing' }, 'teacher', 'think', 'لحظة من فضلك…'],
     [{ recorderNotice: true }, 'teacher', 'idle', null],
     [{ revealed: true }, 'teacher', 'idle', 'قارن ما قلته بالنص'],
-    [{ revealed: true, grade: 'excellent' }, 'lantern', 'celebrate', 'ما شاء الله!'],
+    [{ revealed: true, grade: 'excellent' }, 'teacher', 'happy', 'ما شاء الله!'],
     [{ revealed: true, grade: 'good' }, 'teacher', 'happy', 'أحسنت، واصل التثبيت'],
     [{ revealed: true, grade: 'mediocre' }, 'teacher', 'encourage', 'راجع المواضع المعلّمة ثم أعد المحاولة'],
   ];

@@ -262,9 +262,14 @@ export function useRecitationRecorder(options: {
     setElapsedMs(0);
     setState('requesting');
     try {
+      let shownAt = 0;
       const session = await backend.start({
+        // About 8 times a second, like the characters: enough for the meter, and cheap.
         onLevel: (value) => {
-          if (mountedRef.current) setLevel(value);
+          const at = now();
+          if (!mountedRef.current || (value > 0 && at - shownAt < 120)) return;
+          shownAt = at;
+          setLevel(value);
         },
       });
       if (!mountedRef.current) {
