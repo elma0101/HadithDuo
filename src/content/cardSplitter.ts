@@ -11,14 +11,33 @@ export const MIN_CARD_WORDS = 4;
 export const MAX_CARD_WORDS = 25;
 
 const ENDS_CLAUSE = /[.،,؛;:؟?!»]$/;
-const CLAUSE_OPENERS = new Set(['قال', 'فقال', 'ثم', 'فان', 'ومن', 'واذا'].map((w) => normalizeArabicForTyping(w)));
+const CLAUSE_OPENERS = new Set(['قال', 'فقال', 'ثم', 'فان', 'ومن', 'واذا', 'حتى'].map((w) => normalizeArabicForTyping(w)));
+
+export type CutKind = 'forbidden' | 'punctuation' | 'after-honorific' | 'opener' | 'fallback';
+
+/**
+ * What kind of cut starting a card at word `i` would be. An honorific phrase is never split
+ * nor separated from the words before it («رَسُولُ اللَّهِ | صلى الله عليه وسلم»).
+ */
+export function cutKind(words: readonly string[], honorific: readonly boolean[], i: number): CutKind {
+  if (honorific[i]) return 'forbidden';
+  if (ENDS_CLAUSE.test(words[i - 1])) return 'punctuation';
+  if (honorific[i - 1]) return 'after-honorific';
+  if (CLAUSE_OPENERS.has(normalizeArabicForTyping(words[i]))) return 'opener';
+  return 'fallback';
+}
+
+const CUT_COST: Record<CutKind, number> = {
+  forbidden: Infinity,
+  punctuation: 0,
+  'after-honorific': 1,
+  opener: 1,
+  fallback: 3, // even-size fallback
+};
 
 /** Cost of starting a card at word `i` (lower is better); Infinity = forbidden. */
 function cutCost(words: string[], honorific: boolean[], i: number): number {
-  if (honorific[i - 1] && honorific[i]) return Infinity; // never inside «صلى الله عليه وسلم» etc.
-  if (ENDS_CLAUSE.test(words[i - 1])) return 0; // after punctuation
-  if (CLAUSE_OPENERS.has(normalizeArabicForTyping(words[i]))) return 1; // before a clause opener
-  return 3; // even-size fallback
+  return CUT_COST[cutKind(words, honorific, i)];
 }
 
 /** Cost of a card of `length` words: none inside 8–20, rising outside, forbidden past the hard limits. */

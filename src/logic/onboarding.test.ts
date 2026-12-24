@@ -41,7 +41,13 @@ test('a pre-Phase-4 v5 save loads unchanged, plus the new fields (existing learn
   assert.equal(source, 'v5');
   // Every field that existed before this phase keeps its value.
   for (const [key, value] of Object.entries(v5Snapshot)) {
+    if (key === 'hadithStates') continue;
     assert.deepEqual(progress[key as keyof typeof progress], value, `field ${key} changed`);
+  }
+  // Saved hadith states are kept; hadiths published since then are added, locked.
+  for (const [id, state] of Object.entries(v5Snapshot.hadithStates)) assert.deepEqual(progress.hadithStates[id], state, id);
+  for (const [id, state] of Object.entries(progress.hadithStates)) {
+    if (!(id in v5Snapshot.hadithStates)) assert.equal(state.status, 'locked', `${id} added locked`);
   }
   assert.equal(progress.onboardingCompletedAt, TODAY);
   assert.equal(progress.goalNoticePending, true);

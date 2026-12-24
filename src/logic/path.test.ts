@@ -39,13 +39,14 @@ const stateOf = (nodes: ReturnType<typeof buildHadithPathNodes>, order: number) 
 // testing the same rules as hadiths are drafted and reviewed (Phase 2 content pipeline).
 const reviewedIds = () => ALL_HADITH_CONTENT.filter((h) => h.reviewStatus === 'reviewed').map((h) => h.id);
 
-test('production shows only reviewed hadiths; dev also shows the drafts (#1 and #16 among them)', () => {
+test('production shows only reviewed hadiths; dev also shows the drafts', () => {
   assert.deepEqual(listHadiths(PROD).map((h) => h.id), reviewedIds());
   assert.ok(reviewedIds().includes(JIBRIL_HADITH_ID));
   assert.deepEqual(listHadiths(DEV).map((h) => h.id), ALL_HADITH_CONTENT.map((h) => h.id));
-  assert.equal(getHadith('nawawi-1')?.reviewStatus, undefined, 'drafts are hidden by default');
-  assert.equal(getHadith('nawawi-1', DEV)?.reviewStatus, 'draft');
-  assert.equal(getHadith('nawawi-16', DEV)?.reviewStatus, 'draft');
+  for (const draft of ALL_HADITH_CONTENT.filter((h) => h.reviewStatus === 'draft')) {
+    assert.equal(getHadith(draft.id), undefined, `${draft.id}: drafts are hidden by default`);
+    assert.equal(getHadith(draft.id, DEV)?.reviewStatus, 'draft');
+  }
 });
 
 test('production path: the first reviewed hadith is current, other reviewed ones locked, the rest "coming soon"', () => {
@@ -57,8 +58,6 @@ test('production path: the first reviewed hadith is current, other reviewed ones
     const index = reviewed.indexOf(node.hadith.id);
     assert.equal(node.state, index === 0 ? 'learning' : index > 0 ? 'locked' : 'coming_soon', node.hadith.id);
   }
-  assert.equal(stateOf(nodes, 1), 'coming_soon', '#1 is a draft');
-  assert.equal(stateOf(nodes, 42), 'coming_soon');
 });
 
 test('dev path on a fresh install: #1 is current, every other file locked, the rest coming soon', () => {
@@ -121,9 +120,9 @@ function learnHadith(p: UserProgress, hadithId: string, firstDay: number): UserP
   return rateAll(p, hadithId, 'good', DAYS[firstDay + 1]);
 }
 
-test('a fresh install learns every hadith in path order (#1 → Jibril → … → #16) through the real unlock rules', () => {
+test('a fresh install learns every hadith in path order (#1 → Jibril → … → #42) through the real unlock rules', () => {
   const pathIds = listHadiths(DEV).map((h) => h.id);
-  assert.deepEqual([pathIds[0], pathIds[1], pathIds.at(-1)], ['nawawi-1', JIBRIL_HADITH_ID, 'nawawi-16']);
+  assert.deepEqual([pathIds[0], pathIds[1], pathIds.at(-1)], ['nawawi-1', JIBRIL_HADITH_ID, 'nawawi-42']);
   const p = learnWholePath(pathIds);
   assert.equal(getCurrentHadithId(p, pathIds), null, 'no more available hadiths in this build');
   const nodes = buildHadithPathNodes(p, { contentOptions: DEV, todayIso: DAYS.at(-1)! });

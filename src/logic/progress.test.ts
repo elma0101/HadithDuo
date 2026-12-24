@@ -28,12 +28,15 @@ import {
 import { buildDailyFlashcardQueue, type FlashcardProgress } from './flashcardEngine';
 import { createProgressionContext, getDailySessionSummaryForProgress } from './manuscriptMap';
 import { isoDateToDayNumber } from './dates';
-import { getHadithCards, JIBRIL_HADITH_ID } from '../content/registry';
+import { getHadithCards, JIBRIL_HADITH_ID, listHadiths } from '../content/registry';
 import type { HadithFlashcard } from '../content/types';
 
 const TODAY = '2026-12-19';
 const TODAY_DAY = isoDateToDayNumber(TODAY)!;
 const JIBRIL_CARD_IDS = getHadithCards(JIBRIL_HADITH_ID).map((c) => c.id);
+/** The first reviewed hadith in path order: where a fresh production install starts. */
+const FIRST_HADITH_ID = listHadiths()[0].id;
+const FIRST_CARD_ID = getHadithCards(FIRST_HADITH_ID)[0].id;
 
 function memoryStorage(initial: Record<string, string> = {}): ProgressStorageLike & { data: Record<string, string> } {
   const data = { ...initial };
@@ -89,8 +92,9 @@ test('fresh install: the first available hadith in path order is learning, the r
   const { progress, source } = loadProgress(memoryStorage(), realOptions());
   assert.equal(source, 'fresh');
   assert.equal(progress.version, 5);
-  assert.equal(progress.hadithStates[JIBRIL_HADITH_ID].status, 'learning');
-  assert.equal(progress.hadithStates[JIBRIL_HADITH_ID].unlockedAt, TODAY);
+  assert.equal(progress.hadithStates[FIRST_HADITH_ID].status, 'learning');
+  assert.equal(progress.hadithStates[FIRST_HADITH_ID].unlockedAt, TODAY);
+  for (const h of listHadiths().slice(1)) assert.equal(progress.hadithStates[h.id].status, 'locked', h.id);
 
   const withPath = createFreshProgress(fakeOptions());
   assert.equal(withPath.hadithStates['nawawi-1'].status, 'learning');
@@ -207,7 +211,12 @@ test('corrupted v5 fields never crash and fall back to safe values', () => {
   assert.ok(JIBRIL_HADITH_ID in progress.hadithStates);
   assert.ok(!('not-a-hadith' in progress.hadithStates), 'unknown hadith ids are dropped');
   const jibril = progress.hadithStates[JIBRIL_HADITH_ID];
-  assert.equal(jibril.status, 'learning', 'invalid status → locked → reconciled to the current hadith');
+  assert.equal(
+    jibril.status,
+    FIRST_HADITH_ID === JIBRIL_HADITH_ID ? 'learning' : 'locked',
+    'invalid status → locked (then reconciled: the first hadith in path order becomes current)'
+  );
+  assert.equal(progress.hadithStates[FIRST_HADITH_ID].status, 'learning');
   assert.equal(jibril.chainBossPassed, false);
   assert.equal(jibril.chainBossBestScore, 100);
   assert.equal(jibril.masteredAt, null);
@@ -262,21 +271,21 @@ test('unreadable storage falls back: broken v5 JSON → v4 migration, broken bot
 
 test('a card due tomorrow is not in today’s queue, and is the next calendar day', () => {
   let p = createFreshProgress(realOptions());
-  p = recordFlashcardRating(p, 'jibril-c1', 'good', TODAY); // interval 1 day
-  assert.equal(p.flashcardStates['jibril-c1'].dueDay, TODAY_DAY + 1);
+  p = recordFlashcardRating(p, FIRST_CARD_ID, 'good', TODAY); // interval 1 day
+  assert.equal(p.flashcardStates[FIRST_CARD_ID].dueDay, TODAY_DAY + 1);
   const today = getDailySessionSummaryForProgress(p, false, { todayIso: TODAY });
-  assert.ok(!today.items.some((i) => i.card.id === 'jibril-c1'));
+  assert.ok(!today.items.some((i) => i.card.id === FIRST_CARD_ID));
   const tomorrow = getDailySessionSummaryForProgress(p, false, { todayIso: '2026-12-20' });
-  const item = tomorrow.items.find((i) => i.card.id === 'jibril-c1');
+  const item = tomorrow.items.find((i) => i.card.id === FIRST_CARD_ID);
   assert.ok(item && item.isDueReview);
 });
 
 test('the dev day offset moves "today" forward, and is dropped outside dev builds', () => {
   let p = createFreshProgress(realOptions());
-  p = recordFlashcardRating(p, 'jibril-c1', 'good', TODAY);
+  p = recordFlashcardRating(p, FIRST_CARD_ID, 'good', TODAY);
   const shifted = { ...p, dayOffset: 1 };
   const summary = getDailySessionSummaryForProgress(shifted, false, { todayIso: TODAY });
-  assert.ok(summary.items.some((i) => i.card.id === 'jibril-c1' && i.isDueReview));
+  assert.ok(summary.items.some((i) => i.card.id === FIRST_CARD_ID && i.isDueReview));
   const raw = JSON.stringify(shifted);
   assert.equal(loadProgress(memoryStorage({ [PROGRESS_KEY_V5]: raw }), realOptions(TODAY, false)).progress.dayOffset, 0);
   assert.equal(loadProgress(memoryStorage({ [PROGRESS_KEY_V5]: raw }), realOptions(TODAY, true)).progress.dayOffset, 1);

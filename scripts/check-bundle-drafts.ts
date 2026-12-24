@@ -12,15 +12,19 @@ const bundle = jsFiles.map((f) => fs.readFileSync(path.join(assetsDir, f), 'utf8
 
 const leaks: string[] = [];
 let drafts = 0;
-for (const file of fs.readdirSync(hadithDir).filter((f) => f.endsWith('.json'))) {
-  const hadith = JSON.parse(fs.readFileSync(path.join(hadithDir, file), 'utf8'));
+const files = fs.readdirSync(hadithDir).filter((f) => f.endsWith('.json'));
+const hadiths = files.map((file) => ({ file, hadith: JSON.parse(fs.readFileSync(path.join(hadithDir, file), 'utf8')) }));
+// Words that a reviewed hadith ships too (e.g. a shared narrator line «عَنْ أَبِي هُرَيْرَةَ…») prove nothing.
+const reviewedTexts = hadiths.filter(({ hadith }) => hadith.reviewStatus === 'reviewed').map(({ hadith }) => hadith.text as string);
+const sharedWithReviewed = (text: string) => reviewedTexts.some((t) => t.includes(text));
+for (const { file, hadith } of hadiths) {
   if (hadith.reviewStatus === 'reviewed') {
     if (!bundle.includes(hadith.cards[0].id)) leaks.push(`${file}: reviewed hadith missing from the bundle`);
     continue;
   }
   drafts += 1;
   for (const card of hadith.cards) {
-    if (bundle.includes(card.id) || bundle.includes(card.text)) leaks.push(`${file}: draft card ${card.id} found in dist/`);
+    if (bundle.includes(card.id) || (!sharedWithReviewed(card.text) && bundle.includes(card.text))) leaks.push(`${file}: draft card ${card.id} found in dist/`);
   }
 }
 // The review screen (#/review) and its API client exist in dev builds only.

@@ -83,6 +83,7 @@ src/content/
   writeHadithFile.ts           The one JSON writer (schema key order, atomic write, index refresh)
   reviewEdits.ts               Pure review operations (boundaries, text edit, review / reopen, blockers)
   style.json                   Project conventions (honorificStyle: null until the owner chooses)
+  phraseBoundaries.ts          Where a hadith text may be cut into exercise pieces
   exerciseGenerator.ts         Deterministic warm-ups and Chain Boss links from card text
   distractorWords.json         Fixed distractor list (203 vocalized words + 30 neutral phrases)
   clientContent.ts             Draft visibility for the browser (import.meta.env.DEV)
@@ -137,8 +138,9 @@ src/hooks/useRecitationRecorder.ts   Microphone recording (web backend, swappabl
 
 ### 3.2 Generated warm-ups (`exerciseGenerator.ts`)
 Deterministic (seeded by card id) and stable (each card depends only on its own hadith and the fixed list):
-- **Fill blank:** a long meaningful word; never honorifics (صلى الله عليه وسلم، رضي الله عنه، عليه السلام) or particles; 3 distractors of similar length, from the same hadith first, then the fixed list.
-- **Word order:** 4–6 groups cut at punctuation first, honorifics kept whole; cards under 4 words get none; plus a 2-option step-down cloze.
+- **Word order:** 4–6 groups cut at punctuation first (3 in a very short card, with the salutation as its own group); cards under 4 words get none; plus a 2-option step-down cloze.
+- **Spot bridge:** answer = the next card's opening (3–4 words, up to 9 to finish a phrase); no wrong option is the beginning of the right one; none on the last card or in single-card hadiths.
+- **Where a text may be cut** (`phraseBoundaries.ts`, used by all generated exercises and the Chain Boss openings): never inside a salutation, «رسول الله» or «لا إله إلا الله», nor after a word that needs the next one (negations, prepositions, «قال» without a colon, «أبي», «بن»...). A cut that is not allowed moves to the next allowed place; past 9 words, to the previous one. `phraseBoundaries.test.ts` checks every visible card.
 - **Spot bridge:** answer = the next card's opening (3–4 words); none on the last card or in single-card hadiths.
 - **Chain Boss links:** one per card, merging cards under 6 words; fewer than 3 links → no Chain Boss.
 The flashcard trail skips steps a card does not have and shows only its own steps.
