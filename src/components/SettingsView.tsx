@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  ArrowRight,
   BookOpen,
   CalendarClock,
   Keyboard,
@@ -32,7 +31,6 @@ import {
 
 interface SettingsViewProps {
   progress: UserProgress;
-  onBackToLearn: () => void;
   onToggleSound: () => void;
   onToggleAutoRead: () => void;
   onToggleFajrAmbience: () => void;
@@ -54,7 +52,6 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   progress,
-  onBackToLearn,
   onToggleSound,
   onToggleAutoRead,
   onToggleFajrAmbience,
@@ -82,21 +79,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     progress.completedStageIds.length > 0;
 
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <button
-          type="button"
-          onClick={onBackToLearn}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-[#989ec2] hover:text-[#f2b857] transition-colors cursor-pointer py-1.5"
-        >
-          <ArrowRight className="w-4 h-4" />
-          <span>العودة إلى مسار الحفظ</span>
-        </button>
-
-        <span className="text-xs font-semibold text-[#f2b857]">
-          إعدادات الحفظ والأجواء الصوتية
-        </span>
-      </div>
+    <main className="ui-column px-4 pb-10 space-y-6">
 
       <section className="bg-[#181b30] border border-[#f2b857]/20 rounded-2xl p-6 sm:p-8 space-y-6">
         <header className="border-b border-[#f2b857]/15 pb-5">

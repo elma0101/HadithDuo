@@ -8,6 +8,12 @@ import {
 } from '../logic/pixelHeroScene';
 import { requestDesktopFullscreen } from '../utils/fullscreen';
 import { playSoundEffect } from '../utils/sound';
+import { PixelIlmHeroScene } from './PixelIlmHeroScene';
+
+/** Opening (mobile UI §2): the welcome hadith, then the scene with the title, then the app. */
+const HADITH_MS = 1600;
+const SCENE_MS = 1150;
+const LEAVE_MS = 250;
 
 interface IntroHadithSplashProps {
   soundEnabled: boolean;
@@ -21,6 +27,7 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
   onFinish,
 }) => {
   const [isLeaving, setIsLeaving] = useState(false);
+  const [phase, setPhase] = useState<'hadith' | 'scene'>('hadith');
   const completedRef = useRef(false);
   const dustCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -36,18 +43,33 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
         playSoundEffect('welcome', soundEnabled);
       }
       setIsLeaving(true);
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       window.setTimeout(() => {
         onFinish();
-      }, 800);
+      }, reduced ? 0 : LEAVE_MS);
     },
     [onFinish, onUserInteraction, soundEnabled]
   );
 
   useEffect(() => {
-    const timerId = window.setTimeout(() => {
-      triggerExit(false);
-    }, 1750);
-    return () => window.clearTimeout(timerId);
+    const toScene = window.setTimeout(() => setPhase('scene'), HADITH_MS);
+    const toApp = window.setTimeout(() => triggerExit(false), HADITH_MS + SCENE_MS);
+    return () => {
+      window.clearTimeout(toScene);
+      window.clearTimeout(toApp);
+    };
+  }, [triggerExit]);
+
+  // Keyboard: any of these keys skips the opening, like a tap.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        triggerExit(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [triggerExit]);
 
   // Subtle slow-drifting golden dust motes floating behind the Hadith from second zero
@@ -113,7 +135,8 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
       aria-label="الحديث الترحيبي"
       data-testid="intro-hadith-splash"
       onClick={() => triggerExit(true)}
-      className={`fixed inset-0 z-50 bg-gradient-to-b from-[#14172b] to-[#21233c] flex items-center justify-center px-6 py-12 cursor-pointer transition-opacity duration-[800ms] ease-in-out motion-reduce:transition-none ${
+      data-phase={phase}
+      className={`fixed inset-0 z-50 bg-gradient-to-b from-[#14172b] to-[#21233c] flex items-center justify-center px-6 py-12 cursor-pointer transition-opacity duration-[250ms] ease-in-out motion-reduce:transition-none ${
         isLeaving ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -137,6 +160,23 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
         className="pointer-events-none absolute inset-0 w-full h-full object-cover select-none"
         style={{ imageRendering: 'pixelated' }}
       />
+
+      {/* The scene with the title: no button, no subtitle. */}
+      <div
+        aria-hidden={phase !== 'scene'}
+        data-testid="opening-scene"
+        data-on={phase === 'scene'}
+        dir="ltr"
+        className="ui-opening-scene absolute inset-0 z-20"
+      >
+        <PixelIlmHeroScene />
+        <h1
+          dir="rtl"
+          className="font-hadith absolute inset-x-0 top-[calc(18%+env(safe-area-inset-top))] text-center text-4xl sm:text-5xl font-bold text-[#faeccb] drop-shadow-[0_2px_14px_rgba(8,10,22,0.92)]"
+        >
+          الأربعون النووية
+        </h1>
+      </div>
 
       <div className="relative z-10 max-w-3xl w-full text-center space-y-6">
         <p className="text-sm sm:text-base font-semibold text-[#f2b857]">

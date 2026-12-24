@@ -13,5 +13,5 @@ test('review routes: list, one hadith, anything else is not a review route', () 
   assert.equal(reviewHash('nawawi-3'), '#/review/nawawi-3');
   assert.equal(reviewHash(), '#/review');
   // the learner app never treats a review hash as one of its views
-  assert.equal(parseAppViewFromHash('#/review'), 'hero');
+  assert.equal(parseAppViewFromHash('#/review'), 'stages');
 });
