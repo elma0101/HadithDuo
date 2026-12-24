@@ -84,6 +84,14 @@ test('a good AI answer: cards are slices of the owner text, explanations from th
   assert.deepEqual(validateHadithDetailed(result.hadith).errors, []);
 });
 
+test('AI drafting never sets describesPerson, even if the model sends it (the owner decides)', async () => {
+  const answer = goodAnswer([0, 12, 23]) as unknown as { cards: Record<string, unknown>[] };
+  answer.cards.forEach((c) => (c.describesPerson = false));
+  const result = await draftHadith(SOURCE, mockProvider([answer]));
+  assert.equal(result.usedAi, true);
+  assert.ok(result.hadith.cards.every((c) => !('describesPerson' in c)));
+});
+
 test('invalid boundaries are rejected and the exact errors are sent back on retry', async () => {
   const provider = mockProvider([goodAnswer([1, 12]), goodAnswer([0, 12, 10]), goodAnswer([0, 2])]);
   const result = await draftHadith(SOURCE, provider);

@@ -37,6 +37,7 @@ const CARD_KEYS = [
   'overrides',
   'approved',
   'generatorSalt',
+  'describesPerson',
 ] as const;
 const COMPREHENSION_KEYS = ['question', 'correct', 'distractors'] as const;
 

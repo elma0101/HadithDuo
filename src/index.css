@@ -399,3 +399,15 @@
     -webkit-tap-highlight-color: transparent;
   }
 }
+
+/* Pixel characters: a quick fade when the character or its bubble changes (none with reduced motion). */
+@keyframes character-swap {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.character-swap {
+  animation: character-swap 140ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .character-swap { animation: none; }
+}

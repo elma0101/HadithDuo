@@ -74,6 +74,8 @@ export interface UserProgress {
   voiceSource: VoiceSource;
   fajrAmbienceEnabled: boolean;
   tashkeelEnabled: boolean;
+  /** Animated pixel characters in the sessions (Settings «الشخصيات المتحركة»). */
+  charactersEnabled: boolean;
   /** Local date the daily-goal onboarding was completed (or skipped for an existing learner). */
   onboardingCompletedAt: string | null;
   /** Existing learner who skipped onboarding: show the one-time «جديد: اختر هدفك اليومي» card. */
@@ -126,6 +128,7 @@ export const INITIAL_USER_PROGRESS: UserProgress = {
   voiceSource: 'neural',
   fajrAmbienceEnabled: true,
   tashkeelEnabled: true,
+  charactersEnabled: true,
   onboardingCompletedAt: null,
   goalNoticePending: false,
   streakFreezeUsedFor: null,

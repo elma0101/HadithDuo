@@ -15,7 +15,7 @@ import {
   JIBRIL_HADITH_ID,
   listHadiths,
 } from './registry';
-import { validateAllHadiths, validateHadith } from './validate';
+import { validateAllHadiths, validateHadith, validateHadithDetailed } from './validate';
 import type { HadithContent } from './types';
 import { NAWAWI_FORTY_HADITHS } from '../data/nawawiForty';
 import { CANONICAL_HADITH_TEXT } from '../data/hadithJibril';
@@ -135,7 +135,42 @@ test('validator: cross-file duplicates are reported', () => {
 // ---------------------------------------------------------------------------
 
 test('Jibril from JSON is identical to the old TypeScript data: every card and warm-up', () => {
-  assert.deepEqual(getHadithCards(JIBRIL_HADITH_ID), legacySnapshot.cards);
+  // `describesPerson` (characters) was added after the migration; everything else is unchanged.
+  const cards = getHadithCards(JIBRIL_HADITH_ID).map(({ describesPerson: _d, ...card }) => card);
+  assert.deepEqual(cards, legacySnapshot.cards);
+});
+
+test('Jibril cards say which ones describe a person (owner-confirmed values)', () => {
+  assert.deepEqual(
+    Object.fromEntries(getHadithCards(JIBRIL_HADITH_ID).map((c) => [c.id, c.describesPerson])),
+    {
+      'jibril-c1': true,
+      'jibril-c2': true,
+      'jibril-c3': true,
+      'jibril-c4': false,
+      'jibril-c5': false,
+      'jibril-c6': false,
+      'jibril-c7': false,
+      'jibril-c8': false,
+      'jibril-c9': true,
+    }
+  );
+});
+
+test('validator: describesPerson missing is a warning, a wrong type is an error', () => {
+  assert.deepEqual(validateHadithDetailed(jibril()).warnings.filter((w) => w.includes('describesPerson')), []);
+  const unmarked = jibril();
+  delete unmarked.cards[1].describesPerson;
+  delete unmarked.cards[4].describesPerson;
+  const result = validateHadithDetailed(unmarked);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(
+    result.warnings.filter((w) => w.includes('describesPerson')),
+    ['nawawi-2.json › cards[1,4].describesPerson: not set on 2 card(s): the teacher character stays hidden there until the owner decides']
+  );
+  const wrongType = jibril();
+  (wrongType.cards[0] as { describesPerson?: unknown }).describesPerson = 'yes';
+  assert.ok(validateHadith(wrongType).some((e) => e.includes('cards[0].describesPerson: must be true or false')));
 });
 
 test('Jibril from JSON is identical to the old TypeScript data: every Chain Boss link', () => {

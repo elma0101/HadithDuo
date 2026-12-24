@@ -146,6 +146,7 @@ function sanitizeSharedFields(parsed: Raw): Omit<
     voiceSource: normalizeVoiceSource(parsed.voiceSource),
     fajrAmbienceEnabled: bool('fajrAmbienceEnabled'),
     tashkeelEnabled: bool('tashkeelEnabled'),
+    charactersEnabled: bool('charactersEnabled'),
     onboardingCompletedAt: isoOrNull(parsed.onboardingCompletedAt),
     goalNoticePending: parsed.goalNoticePending === true,
     streakFreezeUsedFor: isoOrNull(parsed.streakFreezeUsedFor),

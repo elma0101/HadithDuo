@@ -68,6 +68,8 @@ import {
   type RecitationAssessment,
 } from '../logic/recitationScoring';
 import type { FlashcardRecitationSummary } from '../logic/flashcardEngine';
+import type { SessionSituation } from '../logic/characterCues';
+import { SessionCharacter } from './SessionCharacter';
 
 interface FlashcardSessionPlayerProps {
   progress: UserProgress;
@@ -202,6 +204,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const [recitationCap, setRecitationCap] = useState<RecitationAssessment | null>(null);
   const [recitationStatus, setRecitationStatus] = useState<RecitationFlowStatus>('idle');
   const [recitationAttempt, setRecitationAttempt] = useState(0);
+  const [recorderNotice, setRecorderNotice] = useState(false);
 
   const formatCardText = useCallback(
     (raw: string) => formatHadithText(raw, progress.tashkeelEnabled),
@@ -1002,6 +1005,21 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const fillBlankWarmup = currentItem.card.fillBlank;
   const wordOrderWarmup = currentItem.card.wordOrder;
   const spotBridgeWarmup = currentItem.card.spotBridge;
+  // What the character reacts to (all decisions are in logic/characterCues.ts).
+  const characterSituation: SessionSituation = {
+    cardId: currentItem.card.id,
+    visit: currentIndex,
+    step: cardStep,
+    describesPerson: currentItem.card.describesPerson,
+    audioPlaying: isVoicePlaying,
+    revealed,
+    feedback: warmupFeedback?.status ?? null,
+    partialNudge: partialNudgeActive,
+    recorder: recitationStatus,
+    recorderNotice,
+    grade: revealed && recitation?.status === 'graded' ? recitation.grade : null,
+    attempt: recitationAttempt,
+  };
 
   return (
     <div
@@ -1053,6 +1071,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       {/* Main Session Stage */}
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-4">
         <div className="max-w-2xl w-full space-y-5">
+          <SessionCharacter situation={characterSituation} enabled={progress.charactersEnabled} />
           <article
             data-testid="flashcard-card"
             data-card-id={currentItem.card.id}
@@ -1846,6 +1865,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                       onStatusChange={handleRecitationStatus}
                       onAssessed={handleRecitationAssessed}
                       onFallbackReveal={handleRevealCard}
+                      onNoticeChange={setRecorderNotice}
                     />
 
                     {cardStep === 'tier3_blind' &&

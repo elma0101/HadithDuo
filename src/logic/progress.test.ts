@@ -220,6 +220,22 @@ test('corrupted v5 fields never crash and fall back to safe values', () => {
   assert.equal(progress.flashcardStates['jibril-c2'], undefined);
 });
 
+test('characters setting: old v5 data loads with characters on; a corrupted value falls back to on', () => {
+  const v4Raw = JSON.stringify(v4Snapshot);
+  const migrated = loadProgress(memoryStorage({ [PROGRESS_KEY_V4]: v4Raw }), realOptions()).progress;
+  const { charactersEnabled: _omit, ...oldV5 } = migrated;
+  const old = loadProgress(memoryStorage({ [PROGRESS_KEY_V5]: JSON.stringify(oldV5) }), realOptions());
+  assert.equal(old.source, 'v5');
+  assert.equal(old.progress.charactersEnabled, true);
+  assert.deepEqual({ ...old.progress, charactersEnabled: undefined }, { ...migrated, charactersEnabled: undefined }, 'everything else unchanged');
+  for (const bad of ['no', 0, null, {}, [true]]) {
+    const raw = JSON.stringify({ ...oldV5, charactersEnabled: bad });
+    assert.equal(loadProgress(memoryStorage({ [PROGRESS_KEY_V5]: raw }), realOptions()).progress.charactersEnabled, true);
+  }
+  const off = JSON.stringify({ ...oldV5, charactersEnabled: false });
+  assert.equal(loadProgress(memoryStorage({ [PROGRESS_KEY_V5]: off }), realOptions()).progress.charactersEnabled, false);
+});
+
 test('unreadable storage falls back: broken v5 JSON → v4 migration, broken both → fresh', () => {
   const v4Only = loadProgress(
     memoryStorage({ [PROGRESS_KEY_V5]: '{not json', [PROGRESS_KEY_V4]: JSON.stringify(v4Snapshot) }),
