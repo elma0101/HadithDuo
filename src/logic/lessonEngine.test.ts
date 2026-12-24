@@ -34,7 +34,6 @@ import {
   type UserProgress,
 } from './lessonEngine';
 import {
-  buildDailyFlashcardQueue,
   classifySilentConfidence,
   computeNextFlashcardState,
   DAILY_NEW_CARDS_LIMIT,
@@ -101,6 +100,7 @@ import {
   MASTERY_BADGE_THRESHOLD,
   applyProgressionRules,
   toArabicDigits,
+  getDailySessionSummaryForProgress,
 } from './manuscriptMap';
 
 test('canonical Hadith Jibril text reconstructs word-for-word without any error', () => {
@@ -883,13 +883,24 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   // Real calendar day numbers (days since 1970-01-01) replace the simulated day counter.
   const D1 = isoDateToDayNumber('2026-12-09')!;
 
-  // Day 1 queue starts with 3 calm new cards, 0 due reviews
-  const day1Queue = buildDailyFlashcardQueue({
-    flashcardStates: INITIAL_USER_PROGRESS.flashcardStates,
-    today: D1,
-    newCardsIntroducedDay: 0,
-    newCardsIntroducedCount: 0,
+  // A learner whose current hadith is Jibril (other hadiths come before it in path order).
+  const onJibril = (progress: UserProgress): UserProgress => ({
+    ...progress,
+    hadithStates: {
+      ...progress.hadithStates,
+      'nawawi-2': {
+        status: 'learning' as const,
+        unlockedAt: '2026-12-09',
+        learnedAt: null,
+        masteredAt: null,
+        chainBossPassed: false,
+        chainBossBestScore: 0,
+      },
+    },
   });
+
+  // Day 1 queue starts with 3 calm new cards, 0 due reviews
+  const day1Queue = getDailySessionSummaryForProgress(onJibril({ ...INITIAL_USER_PROGRESS }), false, { todayIso: '2026-12-09' });
   assert.equal(day1Queue.newCount, DAILY_NEW_CARDS_LIMIT);
   assert.equal(day1Queue.dueCount, 0);
   assert.equal(day1Queue.items.length, 3);
@@ -917,22 +928,6 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   assert.ok(g3.intervalDays >= 7);
   assert.equal(g3.tier, 3);
 
-  // A learner whose current hadith is Jibril (other hadiths come before it in path order).
-  const onJibril = (progress: UserProgress): UserProgress => ({
-    ...progress,
-    hadithStates: {
-      ...progress.hadithStates,
-      'nawawi-2': {
-        status: 'learning' as const,
-        unlockedAt: '2026-12-09',
-        learnedAt: null,
-        masteredAt: null,
-        chainBossPassed: false,
-        chainBossBestScore: 0,
-      },
-    },
-  });
-
   // Complete Day 1's 3 cards via recordFlashcardRating (the date drives the schedule day)
   let p = onJibril({ ...INITIAL_USER_PROGRESS });
   p = recordFlashcardRating(p, 'jibril-c1', 'good', '2026-12-09');
@@ -942,21 +937,11 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   assert.equal(p.newCardsIntroducedDay, D1);
 
   // Remaining Day 1 queue should now be empty (all 3 done!)
-  const afterDay1Done = buildDailyFlashcardQueue({
-    flashcardStates: p.flashcardStates,
-    today: getScheduleDay(p, '2026-12-09'),
-    newCardsIntroducedDay: p.newCardsIntroducedDay,
-    newCardsIntroducedCount: p.newCardsIntroducedCount,
-  });
+  const afterDay1Done = getDailySessionSummaryForProgress(p, false, { todayIso: '2026-12-09' });
   assert.equal(afterDay1Done.items.length, 0);
 
   // Next calendar day: c1 (good, due D1+1, Tier 2) and c2 (hard, due D1+1, Tier 1) are due, plus 3 new cards!
-  const day2Queue = buildDailyFlashcardQueue({
-    flashcardStates: p.flashcardStates,
-    today: getScheduleDay(p, '2026-12-10'),
-    newCardsIntroducedDay: p.newCardsIntroducedDay,
-    newCardsIntroducedCount: p.newCardsIntroducedCount,
-  });
+  const day2Queue = getDailySessionSummaryForProgress(p, false, { todayIso: '2026-12-10' });
   assert.equal(day2Queue.dueCount, 2);
   assert.equal(day2Queue.newCount, 3);
   const dueC1 = day2Queue.items.find((it) => it.card.id === 'jibril-c1');

@@ -16,13 +16,14 @@ import {
   type HadithRequirement,
   type ProgressionContext,
 } from './hadithProgress';
+import { splitDisplayWords } from './arabicText';
 import { getLocalDateIso } from './dates';
+import { arrange, planSession, unitsOf, type PlanHadith, type PlanItem, type PlanPassage, type SessionPlan } from './sessionPlan';
 import { NAWAWI_FORTY_HADITHS, NAWAWI_THEMATIC_VOLUMES, NawawiHadithEntry } from '../data/nawawiForty';
 import { formatHadithText, getScheduleDay, isStageUnlocked, UserProgress } from './lessonEngine';
 import {
   buildRepeatQueue,
   type DailySessionItem,
-  buildDailyFlashcardQueue,
   DailyQueueSummary,
   getFlashcardMasteryContribution,
 } from './flashcardEngine';
@@ -652,25 +653,119 @@ export function getRepeatItemsForProgress(
   });
 }
 
-/** Today's session: due reviews of every learning/learned hadith + new cards of the current one. */
+/** The player shows a whole hadith and a second recall from PR B of the spacing work on. */
+const PLAYER_SHOWS_WHOLE_HADITHS = false;
+const EXTRA_PRACTICE_ITEMS = 5;
+
+/** Started hadiths as the planner sees them. */
+function planHadiths(progress: UserProgress, contentOptions: ContentOptions, wholeHadiths: boolean): PlanHadith[] {
+  const states = progress.flashcardStates ?? {};
+  return getReviewHadithIds(progress, getPathHadithIds(contentOptions)).map((id) => ({
+    id,
+    // Without whole hadiths, a learned one keeps coming back passage by passage.
+    learned: wholeHadiths && progress.hadithStates?.[id]?.status === 'learned',
+    whole: wholeHadiths ? progress.hadithReviews?.[id] : undefined,
+    passages: getHadithCards(id, contentOptions).map((card) => ({
+      id: card.id,
+      hadithId: id,
+      order: card.order,
+      words: splitDisplayWords(card.text).length,
+      state: states[card.id],
+    })),
+  }));
+}
+
+/**
+ * Review units already done on `today`. Passages introduced today are not reviews; a passage
+ * has no introduction date, so they are the least practised ones of the day.
+ */
+function reviewUnitsDone(progress: UserProgress, hadiths: PlanHadith[], today: number): number {
+  const states = progress.flashcardStates ?? {};
+  const practice = (id: string) => states[id].reps + states[id].lapses;
+  const introduced = progress.newCardsIntroducedDay === today ? progress.newCardsIntroducedCount ?? 0 : 0;
+  return hadiths
+    .flatMap((h) => h.passages)
+    .filter((p) => p.state?.lastRatedDay === today)
+    .sort((a, b) => practice(a.id) - practice(b.id))
+    .slice(introduced)
+    .reduce((sum, p) => sum + unitsOf(p.words), 0);
+}
+
+/** The plan of schedule day `today`: what to review, what is new, in which order. */
+export function getSessionPlan(
+  progress: UserProgress,
+  today: number,
+  ctx: SessionContext = {},
+  { wholeHadiths = PLAYER_SHOWS_WHOLE_HADITHS } = {}
+): SessionPlan {
+  const contentOptions = ctx.contentOptions ?? {};
+  const hadiths = planHadiths(progress, contentOptions, wholeHadiths);
+  const usedNew = progress.newCardsIntroducedDay === today ? Math.max(0, progress.newCardsIntroducedCount ?? 0) : 0;
+  return planSession({
+    hadiths,
+    currentHadithId: getCurrentHadithId(progress, getPathHadithIds(contentOptions)),
+    today,
+    dailyNew: progress.dailyNewCards,
+    newLeftToday: Math.max(0, progress.dailyNewCards - usedNew),
+    unitsDone: reviewUnitsDone(progress, hadiths, today),
+  });
+}
+
+/** Extra practice: the passages closest to being due, one per hadith first, not yet seen today if possible. */
+function extraPracticeItems(progress: UserProgress, today: number, contentOptions: ContentOptions): PlanItem[] {
+  const seenToday = (p: PlanPassage) => (p.state!.lastRatedDay >= today ? 1 : 0);
+  const closest = planHadiths(progress, contentOptions, false)
+    .flatMap((h) => h.passages.filter((p) => p.state))
+    .sort((a, b) => seenToday(a) - seenToday(b) || a.state!.dueDay - b.state!.dueDay);
+  const firstOfHadith = closest.filter((p, i) => closest.findIndex((q) => q.hadithId === p.hadithId) === i);
+  const chosen = [...firstOfHadith, ...closest.filter((p) => !firstOfHadith.includes(p))].slice(0, EXTRA_PRACTICE_ITEMS);
+  return arrange(chosen.map((p) => ({ kind: 'review', id: p.id, hadithId: p.hadithId, order: p.order })), []);
+}
+
+/** Today's session for the player: the plan of the day, or extra practice when nothing is left and it is asked for. */
 export function getDailySessionSummaryForProgress(
   progress: UserProgress,
   allowExtraPractice = false,
   ctx: SessionContext = {}
 ): DailyQueueSummary {
+  return getSessionSummaryForDay(progress, getScheduleDay(progress, ctx.todayIso), allowExtraPractice, ctx);
+}
+
+/** The same for any schedule day (the reminders look ahead). */
+export function getSessionSummaryForDay(
+  progress: UserProgress,
+  today: number,
+  allowExtraPractice = false,
+  ctx: SessionContext = {}
+): DailyQueueSummary {
   const contentOptions = ctx.contentOptions ?? {};
-  const pathIds = getPathHadithIds(contentOptions);
-  return buildDailyFlashcardQueue({
-    flashcardStates: progress.flashcardStates ?? {},
-    today: getScheduleDay(progress, ctx.todayIso),
-    newCardsIntroducedDay: progress.newCardsIntroducedDay ?? 0,
-    newCardsIntroducedCount: progress.newCardsIntroducedCount ?? 0,
-    dailyNewCards: progress.dailyNewCards,
-    reviewHadithIds: getReviewHadithIds(progress, pathIds),
-    currentHadithId: getCurrentHadithId(progress, pathIds),
-    getCards: (hadithId) => getHadithCards(hadithId, contentOptions),
-    allowExtraPractice,
+  const states = progress.flashcardStates ?? {};
+  const currentHadithId = getCurrentHadithId(progress, getPathHadithIds(contentOptions));
+  const plan = getSessionPlan(progress, today, ctx);
+  const toItem = (item: PlanItem, scheduled: boolean): DailySessionItem => ({
+    card: getHadithCards(item.hadithId, contentOptions).find((c) => c.id === item.id)!,
+    hadithId: item.hadithId,
+    tier: states[item.id]?.tier ?? 1,
+    isNew: item.kind === 'new',
+    isDueReview: scheduled && item.kind === 'review',
+    progressSnapshot: states[item.id] ?? null,
   });
+  const shown = plan.items.filter((item) => item.kind === 'review' || item.kind === 'new');
+  const items =
+    shown.length === 0 && allowExtraPractice
+      ? extraPracticeItems(progress, today, contentOptions).map((item) => toItem(item, false))
+      : shown.map((item) => toItem(item, true));
+  const unseen = currentHadithId ? getHadithCards(currentHadithId, contentOptions).filter((c) => !states[c.id]).length : 0;
+  return {
+    items,
+    dueCount: items.filter((i) => i.isDueReview).length,
+    newCount: items.filter((i) => i.isNew).length,
+    totalRemainingNewCards: unseen,
+    allCardsIntroduced: unseen === 0,
+    currentHadithId,
+    waiting: plan.waiting,
+    newHeldBack: plan.newHeldBack,
+  };
 }
 
 /**

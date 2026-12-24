@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { splitDisplayWords } from './arabicText';
+import { REVIEW_LIMIT, unitsOf } from './sessionPlan';
 import assert from 'node:assert/strict';
 import { ALL_HADITH_CONTENT, getChainBossLinks, getHadith, getHadithCards, JIBRIL_HADITH_ID, listHadiths } from '../content/registry';
 import { HADITH_STAGES } from '../data/hadithJibril';
@@ -143,12 +145,15 @@ function learnWholePath(pathIds: string[]): UserProgress {
   return p;
 }
 
-test('one daily session mixes due reviews from every hadith', () => {
+test('months later, one daily session mixes many hadiths and stays within the daily limit', () => {
   const pathIds = listHadiths(DEV).map((h) => h.id);
   const p = learnWholePath(pathIds);
-  // months later, every hadith has due cards: they come in one session
   const session = getDailySessionSummaryForProgress(p, false, { contentOptions: DEV, todayIso: DAYS.at(-1)! });
-  assert.deepEqual([...new Set(session.items.filter((i) => i.isDueReview).map((i) => i.hadithId))].sort(), [...pathIds].sort());
+  const units = session.items.reduce((n, i) => n + unitsOf(splitDisplayWords(i.card.text).length), 0);
+  assert.ok(units <= REVIEW_LIMIT[8], `${units} units`);
+  assert.ok(new Set(session.items.map((i) => i.hadithId)).size >= 10);
+  session.items.forEach((x, i) => i && assert.notEqual(x.hadithId, session.items[i - 1].hadithId));
+  assert.ok(session.waiting > 0, 'the rest waits for the next days');
 });
 
 // ---------------------------------------------------------------------------

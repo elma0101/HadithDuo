@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { HADITH_STAGES } from '../data/hadithJibril';
 import {
-  computeNextFlashcardState,
   DailySessionItem,
   FlashcardCardStep,
   FlashcardRating,
@@ -28,6 +27,7 @@ import {
   getNextTrailStep,
   type SilentConfidenceTelemetry,
 } from '../logic/flashcardEngine';
+import { scheduleReview } from '../logic/spacing';
 import {
   deterministicShuffle,
   formatHadithText,
@@ -740,7 +740,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     if (!currentItem) return null;
     const ratings: FlashcardRating[] = ['again', 'hard', 'good', 'easy'];
     return ratings.map((r) => {
-      const simulated = computeNextFlashcardState(
+      const simulated = scheduleReview(
         currentSnapshot,
         currentItem.card.id,
         r,
@@ -749,7 +749,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       );
       return {
         rating: r,
-        intervalLabel: formatIntervalLabelAr(simulated.intervalDays, r),
+        intervalLabel: formatIntervalLabelAr(Math.max(0, simulated.dueDay - today), r),
       };
     });
   }, [currentItem, currentSnapshot, today, currentTelemetry]);

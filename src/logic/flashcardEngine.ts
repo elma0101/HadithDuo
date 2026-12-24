@@ -100,6 +100,7 @@ export interface DailySessionItem {
 
 export interface DailyQueueSummary {
   items: DailySessionItem[];
+  /** Reviews in the session. */
   dueCount: number;
   newCount: number;
   /** Unseen cards left in the current hadith. */
@@ -107,6 +108,10 @@ export interface DailyQueueSummary {
   /** Every card of the current hadith has been introduced (or there is no current hadith). */
   allCardsIntroduced: boolean;
   currentHadithId: string | null;
+  /** Due items left for the next days (never shown as a debt). */
+  waiting: number;
+  /** New cards held back because reviews fill the day. */
+  newHeldBack: boolean;
 }
 
 /** Default new cards per day (preference `dailyNewCards`: 3, 5 or 8). */
@@ -313,107 +318,6 @@ export function formatIntervalLabelAr(intervalDays: number, rating: FlashcardRat
   if (intervalDays === 2) return 'بعد يومين';
   if (intervalDays <= 10) return `بعد ${toAr(intervalDays)} أيام`;
   return `بعد ${toAr(intervalDays)} يوماً`;
-}
-
-/**
- * One daily session across all hadiths being learned or reviewed:
- * 1. due reviews from every `reviewHadithIds` hadith, most overdue first;
- * 2. then new cards from the current hadith only, in card order, up to the daily limit
- *    (shared across hadiths);
- * 3. when nothing is due and no new card is left, optional extra practice.
- */
-export function buildDailyFlashcardQueue(params: {
-  flashcardStates: Record<string, FlashcardProgress>;
-  /** Schedule day number (local date + dev offset). */
-  today: number;
-  newCardsIntroducedDay: number;
-  newCardsIntroducedCount: number;
-  dailyNewCards?: number;
-  /** Learning + learned hadiths, in path order. Default: Jibril only. */
-  reviewHadithIds?: string[];
-  /** Hadith that new cards come from. Default: the first review hadith. */
-  currentHadithId?: string | null;
-  getCards?: (hadithId: string) => HadithFlashcard[];
-  allowExtraPractice?: boolean;
-}): DailyQueueSummary {
-  const {
-    flashcardStates,
-    today,
-    newCardsIntroducedDay,
-    newCardsIntroducedCount,
-    dailyNewCards = DAILY_NEW_CARDS_LIMIT,
-    reviewHadithIds = [JIBRIL_HADITH_ID],
-    getCards = (hadithId: string) => getHadithCards(hadithId),
-    allowExtraPractice = false,
-  } = params;
-  const currentHadithId =
-    params.currentHadithId === undefined ? reviewHadithIds[0] ?? null : params.currentHadithId;
-
-  const pathIndex = new Map(reviewHadithIds.map((id, i) => [id, i]));
-  const reviewCards = reviewHadithIds.flatMap((hadithId) =>
-    getCards(hadithId).map((card) => ({ card, hadithId }))
-  );
-
-  const toItem = (card: HadithFlashcard, hadithId: string, isDueReview: boolean): DailySessionItem => {
-    const state = flashcardStates[card.id];
-    return {
-      card,
-      hadithId,
-      tier: state?.tier ?? 1,
-      isNew: false,
-      isDueReview,
-      progressSnapshot: state ?? null,
-    };
-  };
-  const byOverdue = (
-    a: { card: HadithFlashcard; hadithId: string },
-    b: { card: HadithFlashcard; hadithId: string }
-  ) =>
-    (flashcardStates[a.card.id]?.dueDay ?? 0) - (flashcardStates[b.card.id]?.dueDay ?? 0) ||
-    (pathIndex.get(a.hadithId) ?? 0) - (pathIndex.get(b.hadithId) ?? 0) ||
-    a.card.order - b.card.order;
-
-  const dueItems = reviewCards
-    .filter(({ card }) => {
-      const state = flashcardStates[card.id];
-      return Boolean(state) && state.dueDay <= today;
-    })
-    .sort(byOverdue)
-    .map(({ card, hadithId }) => toItem(card, hadithId, true));
-
-  const unseenCards = currentHadithId
-    ? getCards(currentHadithId).filter((card) => !flashcardStates[card.id])
-    : [];
-  const usedNewToday = newCardsIntroducedDay === today ? Math.max(0, newCardsIntroducedCount) : 0;
-  const remainingNewQuota = Math.max(0, dailyNewCards - usedNewToday);
-  const selectedNewItems: DailySessionItem[] = unseenCards.slice(0, remainingNewQuota).map((card) => ({
-    card,
-    hadithId: currentHadithId as string,
-    tier: 1,
-    isNew: true,
-    isDueReview: false,
-    progressSnapshot: null,
-  }));
-
-  let items = [...dueItems, ...selectedNewItems];
-
-  // Nothing scheduled today and the learner explicitly asks for more practice.
-  if (items.length === 0 && allowExtraPractice) {
-    items = reviewCards
-      .filter(({ card }) => Boolean(flashcardStates[card.id]))
-      .sort(byOverdue)
-      .slice(0, 3)
-      .map(({ card, hadithId }) => toItem(card, hadithId, false));
-  }
-
-  return {
-    items,
-    dueCount: dueItems.length,
-    newCount: selectedNewItems.length,
-    totalRemainingNewCards: unseenCards.length,
-    allCardsIntroduced: unseenCards.length === 0,
-    currentHadithId,
-  };
 }
 
 /**
