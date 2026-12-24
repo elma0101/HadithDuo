@@ -10,24 +10,35 @@ import { requestDesktopFullscreen } from '../utils/fullscreen';
 import { playSoundEffect } from '../utils/sound';
 import { PixelIlmHeroScene } from './PixelIlmHeroScene';
 
-/** Opening (mobile UI §2): the welcome hadith, then the scene with the title, then the app. */
+/**
+ * Opening: the splash (the teacher and the student, with the title) on every launch, then
+ * the welcome hadith when it is due (once a day in the native app), then the app.
+ * One tap skips all of it.
+ */
+const SCENE_MS = 1400;
 const HADITH_MS = 1600;
-const SCENE_MS = 1150;
 const LEAVE_MS = 250;
+
+/** Portrait screens get the composition made for them (scripts/splash-images.py). */
+const portraitQuery = '(max-aspect-ratio: 1/1)';
 
 interface IntroHadithSplashProps {
   soundEnabled: boolean;
+  /** Show the welcome hadith after the splash. */
+  withHadith: boolean;
   onUserInteraction: () => void;
   onFinish: () => void;
 }
 
 export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
   soundEnabled,
+  withHadith,
   onUserInteraction,
   onFinish,
 }) => {
   const [isLeaving, setIsLeaving] = useState(false);
-  const [phase, setPhase] = useState<'hadith' | 'scene'>('hadith');
+  const [phase, setPhase] = useState<'hadith' | 'scene'>('scene');
+  const [portrait] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(portraitQuery).matches));
   const completedRef = useRef(false);
   const dustCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -52,10 +63,10 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
   );
 
   useEffect(() => {
-    const toScene = window.setTimeout(() => setPhase('scene'), HADITH_MS);
-    const toApp = window.setTimeout(() => triggerExit(false), HADITH_MS + SCENE_MS);
+    const toHadith = withHadith ? window.setTimeout(() => setPhase('hadith'), SCENE_MS) : 0;
+    const toApp = window.setTimeout(() => triggerExit(false), SCENE_MS + (withHadith ? HADITH_MS : 0));
     return () => {
-      window.clearTimeout(toScene);
+      window.clearTimeout(toHadith);
       window.clearTimeout(toApp);
     };
   }, [triggerExit]);
@@ -132,7 +143,7 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
   return (
     <div
       role="region"
-      aria-label="الحديث الترحيبي"
+      aria-label={phase === 'scene' ? 'الأربعون النووية' : 'الحديث الترحيبي'}
       data-testid="intro-hadith-splash"
       onClick={() => triggerExit(true)}
       data-phase={phase}
@@ -169,10 +180,21 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
         dir="ltr"
         className="ui-opening-scene absolute inset-0 z-20"
       >
-        <PixelIlmHeroScene />
+        {portrait ? (
+          <img
+            src="/splash-portrait.png"
+            alt=""
+            draggable={false}
+            data-testid="splash-portrait"
+            className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
+            style={{ imageRendering: 'pixelated' }}
+          />
+        ) : (
+          <PixelIlmHeroScene />
+        )}
         <h1
           dir="rtl"
-          className="font-hadith absolute inset-x-0 top-[calc(18%+env(safe-area-inset-top))] text-center text-4xl sm:text-5xl font-bold text-[#faeccb] drop-shadow-[0_2px_14px_rgba(8,10,22,0.92)]"
+          className="font-hadith absolute inset-x-0 top-[calc(16%+env(safe-area-inset-top))] text-center text-4xl sm:text-5xl font-bold text-[#faeccb] drop-shadow-[0_2px_14px_rgba(8,10,22,0.92)]"
         >
           الأربعون النووية
         </h1>

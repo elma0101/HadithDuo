@@ -834,7 +834,7 @@ button.ui-chip:focus-visible > span { outline: 3px solid var(--ui-gold); outline
 
 /* --- Opening ---------------------------------------------------------------- */
 .ui-opening-scene { opacity: 0; transition: opacity 400ms ease; }
-.ui-opening-scene[data-on='true'] { opacity: 1; }
+.ui-opening-scene[data-on='true'] { opacity: 1; transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .ui-panel, .ui-panel[data-active='true'], .ui-tab svg, .ui-tab-pill, .ui-push, .ui-push[data-open='true'],
