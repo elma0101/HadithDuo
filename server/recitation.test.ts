@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { HADITH_JIBRIL_FLASHCARDS, CHAIN_BOSS_LINKS } from '../src/data/hadithFlashcards.ts';
+import { ALL_HADITH_CONTENT } from '../src/content/registry.ts';
+import { normalizeArabicForTyping } from '../src/logic/arabicText.ts';
 import {
   BLIND_TRANSCRIPTION_PROMPT,
   cleanTranscriptText,
@@ -311,29 +313,35 @@ test('fallback: provider failure → 502, timeout → 504, both flagged', async 
   );
 });
 
-test('recitation targets for draft hadiths resolve in dev only (cards and chain links)', () => {
+test('recitation targets: reviewed hadiths resolve everywhere, drafts in dev only', () => {
   const dev = { includeDrafts: true };
-  const card16 = resolveRecitationTarget('card', 'nawawi-16-c2', dev);
-  assert.ok(card16?.referenceText.includes('تَغْضَبْ'));
-  assert.equal(resolveRecitationTarget('card', 'nawawi-16-c2'), null, 'drafts hidden in production');
-  assert.equal(resolveRecitationTarget('card', 'nawawi-1-c1', dev)?.anchorWordCount, 2);
-  const link = resolveRecitationTarget('chainLink', 'nawawi-1:2', dev);
+  // #1 and #16 are reviewed: their cards and Chain Boss links resolve in production.
+  assert.ok(resolveRecitationTarget('card', 'nawawi-16-c2')?.referenceText.includes('تَغْضَبْ'));
+  assert.equal(resolveRecitationTarget('card', 'nawawi-1-c1')?.anchorWordCount, 2);
+  const link = resolveRecitationTarget('chainLink', 'nawawi-1:2');
   assert.ok(link?.referenceText.startsWith('«إنَّمَا'));
   assert.equal(link?.anchorWordCount, 3); // «إنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ...»
-  assert.equal(resolveRecitationTarget('chainLink', 'nawawi-1:2'), null);
   assert.equal(resolveRecitationTarget('chainLink', 'nawawi-16:1', dev), null, '#16 has no Chain Boss');
+  for (const draft of ALL_HADITH_CONTENT.filter((h) => h.reviewStatus === 'draft')) {
+    const cardId = draft.cards[0].id;
+    assert.ok(resolveRecitationTarget('card', cardId, dev), `${cardId} resolves in dev`);
+    assert.equal(resolveRecitationTarget('card', cardId), null, `${cardId}: drafts hidden in production`);
+  }
 });
 
-test('the route assesses a draft card in dev builds', async () => {
-  const provider = mockProvider('قال لا تغضب فردد مرارا قال لا تغضب');
+test('the route assesses a draft card in dev builds only', async (t) => {
+  const draft = ALL_HADITH_CONTENT.find((h) => h.reviewStatus === 'draft');
+  if (!draft) return t.skip('every hadith is reviewed');
+  const card = draft.cards[0];
+  const provider = mockProvider(normalizeArabicForTyping(card.text));
   await withServer({ provider, includeDrafts: true }, async (base) => {
-    const res = await assess(base, 'targetType=card&targetId=nawawi-16-c2&mode=full', makeWav(1500));
+    const res = await assess(base, `targetType=card&targetId=${card.id}&mode=full`, makeWav(1500));
     const body = await res.json();
     assert.equal(res.status, 200);
     assert.equal(body.grade, 'excellent');
   });
   await withServer({ provider, includeDrafts: false }, async (base) => {
-    const res = await assess(base, 'targetType=card&targetId=nawawi-16-c2&mode=full', makeWav(1500));
+    const res = await assess(base, `targetType=card&targetId=${card.id}&mode=full`, makeWav(1500));
     assert.equal(res.status, 404);
   });
 });

@@ -12,6 +12,7 @@ import {
   cardIdsFor,
   MAX_CARD_WORDS,
   MIN_CARD_WORDS,
+  cutKind,
   proposeCardBoundaries,
 } from './cardSplitter';
 import { parseSourceFile, serializeSourceFile, SourceFileError } from './sourceFile';
@@ -133,13 +134,18 @@ test('splitter: never cuts inside an honorific phrase', () => {
   }
 });
 
-test('splitter: prefers cuts after punctuation; short texts stay one card', () => {
+test('splitter: cuts at clause boundaries (punctuation, after an honorific, before an opener); short texts stay one card', () => {
   for (const h of ALL_HADITH_CONTENT) {
     const words = splitDisplayWords(h.text);
+    const honorific = markOptionalHonorifics(words.map((w) => normalizeArabicForTyping(w)));
     for (const start of proposeCardBoundaries(h.text).slice(1)) {
-      assert.match(words[start - 1], /[.،؛:؟!»]$/, `${h.id}: cut after «${words[start - 1]}»`);
+      const kind = cutKind(words, honorific, start);
+      assert.match(kind, /^(punctuation|after-honorific|opener)$/, `${h.id}: ${kind} cut «${words[start - 1]} | ${words[start]}»`);
     }
   }
+  // never right before an honorific: «رَسُولِ اللَّهِ | صلى الله عليه وسلم»
+  const nearHonorific = ['قَالَ', 'رَسُولُ', 'اللَّهِ', 'صلى', 'الله', 'عليه', 'وسلم', 'كَلَامًا'];
+  assert.equal(cutKind(nearHonorific, markOptionalHonorifics(nearHonorific.map((w) => normalizeArabicForTyping(w))), 3), 'forbidden');
   assert.deepEqual(proposeCardBoundaries(fakeTextOfWords(3)), [0]);
   assert.deepEqual(proposeCardBoundaries(fakeTextOfWords(12)), [0]);
   // #16 is split exactly as authored by hand
@@ -213,7 +219,7 @@ test('the writer orders keys by schema, writes atomically and refreshes the inde
 // ---------------------------------------------------------------------------
 
 function emptyFieldsDraft(): HadithContent {
-  const h = clone(getHadith('nawawi-16', DEV)!);
+  const h = { ...clone(getHadith('nawawi-16', DEV)!), reviewStatus: 'draft' as const, reviewedAt: null };
   h.cards[0].topicCue = '';
   h.cards[0].meaning = '';
   h.cards[1].comprehension = { question: '', correct: '', distractors: ['', '', ''] };
@@ -230,7 +236,7 @@ test('validator: empty explanation fields are warnings in a draft, errors once r
 });
 
 test('validator: approval flags are rejected in a reviewed file; generatorSalt must be a non-negative integer', () => {
-  const draft = clone(getHadith('nawawi-16', DEV)!);
+  const draft = { ...clone(getHadith('nawawi-16', DEV)!), reviewStatus: 'draft' as const, reviewedAt: null };
   draft.cards[0].approved = true;
   draft.cards[1].generatorSalt = 2;
   assert.deepEqual(validateHadithDetailed(draft).errors, []);

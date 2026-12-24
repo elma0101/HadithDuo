@@ -2,11 +2,89 @@
 // One import per file in src/content/hadiths/ (registry.ts reads this list).
 import nawawi1 from './hadiths/nawawi-1.json';
 import nawawi2 from './hadiths/nawawi-2.json';
+import nawawi3 from './hadiths/nawawi-3.json';
+import nawawi4 from './hadiths/nawawi-4.json';
+import nawawi5 from './hadiths/nawawi-5.json';
+import nawawi6 from './hadiths/nawawi-6.json';
+import nawawi7 from './hadiths/nawawi-7.json';
+import nawawi8 from './hadiths/nawawi-8.json';
+import nawawi9 from './hadiths/nawawi-9.json';
+import nawawi10 from './hadiths/nawawi-10.json';
+import nawawi11 from './hadiths/nawawi-11.json';
+import nawawi12 from './hadiths/nawawi-12.json';
+import nawawi13 from './hadiths/nawawi-13.json';
+import nawawi14 from './hadiths/nawawi-14.json';
+import nawawi15 from './hadiths/nawawi-15.json';
 import nawawi16 from './hadiths/nawawi-16.json';
+import nawawi17 from './hadiths/nawawi-17.json';
+import nawawi18 from './hadiths/nawawi-18.json';
+import nawawi19 from './hadiths/nawawi-19.json';
+import nawawi20 from './hadiths/nawawi-20.json';
+import nawawi21 from './hadiths/nawawi-21.json';
+import nawawi22 from './hadiths/nawawi-22.json';
+import nawawi23 from './hadiths/nawawi-23.json';
+import nawawi24 from './hadiths/nawawi-24.json';
+import nawawi25 from './hadiths/nawawi-25.json';
+import nawawi26 from './hadiths/nawawi-26.json';
+import nawawi27 from './hadiths/nawawi-27.json';
+import nawawi28 from './hadiths/nawawi-28.json';
+import nawawi29 from './hadiths/nawawi-29.json';
+import nawawi30 from './hadiths/nawawi-30.json';
+import nawawi31 from './hadiths/nawawi-31.json';
+import nawawi32 from './hadiths/nawawi-32.json';
+import nawawi33 from './hadiths/nawawi-33.json';
+import nawawi34 from './hadiths/nawawi-34.json';
+import nawawi35 from './hadiths/nawawi-35.json';
+import nawawi36 from './hadiths/nawawi-36.json';
+import nawawi37 from './hadiths/nawawi-37.json';
+import nawawi38 from './hadiths/nawawi-38.json';
+import nawawi39 from './hadiths/nawawi-39.json';
+import nawawi40 from './hadiths/nawawi-40.json';
+import nawawi41 from './hadiths/nawawi-41.json';
+import nawawi42 from './hadiths/nawawi-42.json';
 
 /** Every hadith file, in Nawawi order (a draft becomes `null` in production builds). */
 export const HADITH_FILES: readonly unknown[] = [
   nawawi1,
   nawawi2,
+  nawawi3,
+  nawawi4,
+  nawawi5,
+  nawawi6,
+  nawawi7,
+  nawawi8,
+  nawawi9,
+  nawawi10,
+  nawawi11,
+  nawawi12,
+  nawawi13,
+  nawawi14,
+  nawawi15,
   nawawi16,
+  nawawi17,
+  nawawi18,
+  nawawi19,
+  nawawi20,
+  nawawi21,
+  nawawi22,
+  nawawi23,
+  nawawi24,
+  nawawi25,
+  nawawi26,
+  nawawi27,
+  nawawi28,
+  nawawi29,
+  nawawi30,
+  nawawi31,
+  nawawi32,
+  nawawi33,
+  nawawi34,
+  nawawi35,
+  nawawi36,
+  nawawi37,
+  nawawi38,
+  nawawi39,
+  nawawi40,
+  nawawi41,
+  nawawi42,
 ];
