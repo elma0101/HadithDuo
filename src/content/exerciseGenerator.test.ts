@@ -176,13 +176,19 @@ test('word order: honorific phrases are never split across groups', () => {
   }
 });
 
+test('word order: a short card may have 3 groups, with the salutation apart', () => {
+  const short = getHadith('nawawi-12')!.cards[0];
+  const groups = splitIntoWordGroups(short.text);
+  assert.equal(groups.length, 3);
+  assert.equal(normalizeArabicForTyping(groups[1]), 'رضي الله عنه');
+});
+
 test('word order: cards under 4 words get no word-order step', () => {
   // «قَالَ: صَدَقْتَ.» (2 words) taken from Jibril's text
   const words = splitDisplayWords(getHadith(JIBRIL_HADITH_ID)!.text);
   const start = words.findIndex((w) => w.startsWith('صَدَقْتَ')) - 1;
   assert.deepEqual(splitIntoWordGroups(words.slice(start, start + 2).join(' ')), []);
   assert.deepEqual(splitIntoWordGroups(words.slice(0, 3).join(' ')), []);
-  assert.equal(splitIntoWordGroups(words.slice(0, 4).join(' ')).length, 4);
 });
 
 // ---------------------------------------------------------------------------
@@ -199,7 +205,7 @@ test('spot bridge: the answer is the opening of the next card; the last card has
     const sb = card.spotBridge!;
     assert.ok(normalizeArabicText(next.text).startsWith(normalizeArabicText(sb.correctAnswer)), card.id);
     const words = splitDisplayWords(sb.correctAnswer).length;
-    assert.ok(words >= 3 && words <= 4, `${card.id} opening has ${words} words`);
+    assert.ok(words >= 3 && words <= 9, `${card.id} opening has ${words} words`);
     assert.equal(sb.options.filter((o) => playerAccepts(o, sb.correctAnswer)).length, 1, card.id);
     assert.equal(new Set(sb.options.map((o) => normalizeArabicForTyping(o))).size, 4);
   });

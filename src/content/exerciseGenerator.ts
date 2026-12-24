@@ -12,6 +12,7 @@ import {
   normalizeArabicForTyping,
   splitDisplayWords,
 } from '../logic/arabicText';
+import { allowedCuts, closingStart, needsNextWord, openingEnd, wordsInFixedPhrases } from './phraseBoundaries';
 import type {
   CardContent,
   ChainBossLink,
@@ -27,6 +28,7 @@ import type {
 export const DEFAULT_ANCHOR_WORD_COUNT = 2;
 /** Cards shorter than this get no word-order step. */
 export const MIN_WORD_ORDER_WORDS = 4;
+export const MIN_WORD_ORDER_GROUPS = 3;
 /** Chain Boss links shorter than this are merged with a neighbour. */
 export const MIN_CHAIN_LINK_WORDS = 6;
 /** Hadiths with fewer links than this have no Chain Boss. */
@@ -100,9 +102,10 @@ function splitPunctuation(word: string): { lead: string; core: string; trail: st
   return { lead, core: core || word, trail };
 }
 
-/** First `count` words of a text, without punctuation at the edges. */
+/** The first words of a text (about `count`, never cutting a phrase), without punctuation at the edges. */
 function openingOf(text: string, count: number): string {
-  const words = splitDisplayWords(text).slice(0, count);
+  const all = splitDisplayWords(text);
+  const words = all.slice(0, openingEnd(all, count));
   if (words.length === 0) return '';
   words[0] = words[0].replace(LEADING_PUNCT, '');
   words[words.length - 1] = words[words.length - 1].replace(TRAILING_PUNCT, '');
@@ -125,6 +128,12 @@ function pickDistinct(candidates: string[], count: number, exclude: Set<string>)
     if (picked.length === count) break;
   }
   return picked;
+}
+
+/** Would both answers be true? (One is the beginning of the other: pieces differ in length.) */
+function sameBeginning(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((t) => `${normalizeArabicForTyping(t)} `);
+  return x.startsWith(y) || y.startsWith(x);
 }
 
 function cardIndexOf(hadith: HadithContent, card: CardContent): number {
@@ -184,13 +193,17 @@ export function generateFillBlank(
   scored.sort((a, b) => b.score - a.score);
   // A salt walks down the ranking of DISTINCT words: «another variant» blanks a different
   // word. The top choice (no salt) is unchanged.
+  // A word inside a phrase that stays whole («رَسُولُ اللَّهِ») is never the blank, nor a word like «وَلَا».
+  const fixedPhrase = wordsInFixedPhrases(words);
   const seenWords = new Set<string>();
   const ranking = scored.filter(({ i }) => {
+    if (fixedPhrase[i] || (needsNextWord(words[i]) && !ENDS_WITH_BREAK.test(words[i]))) return false;
     const norm = normalizeArabicForTyping(splitPunctuation(words[i]).core);
     if (seenWords.has(norm)) return false;
     seenWords.add(norm);
     return true;
   });
+  if (ranking.length === 0) return undefined;
   const index = ranking[(card.generatorSalt ?? 0) % ranking.length].i;
   const { lead, core, trail } = splitPunctuation(words[index]);
   const correctNorm = normalizeArabicForTyping(core);
@@ -232,13 +245,22 @@ export function generateFillBlank(
 // Word order
 // ---------------------------------------------------------------------------
 
-/** Splits a card into 4–6 groups, at punctuation first, then evenly. Honorifics stay whole. */
+/**
+ * Splits a card into 4–6 groups, at punctuation first, then evenly, only where a cut is allowed.
+ * A short card may put a salutation in a group of its own, or have 3 groups; fewer → no exercise.
+ */
 export function splitIntoWordGroups(text: string, salt = 0): string[] {
   const words = splitDisplayWords(text);
+  const groups = groupWords(words, allowedCuts(words), salt);
+  if (groups.length >= 4) return groups;
+  const apart = groupWords(words, allowedCuts(words, true), salt);
+  return apart.length >= MIN_WORD_ORDER_GROUPS ? apart : [];
+}
+
+function groupWords(words: string[], allowed: boolean[], salt: number): string[] {
   const n = words.length;
   if (n < MIN_WORD_ORDER_WORDS) return [];
-  const honorific = markOptionalHonorifics(words.map((w) => normalizeArabicForTyping(w)));
-  const canSplitAfter = (i: number) => !(honorific[i] && honorific[i + 1]);
+  const canSplitAfter = (i: number) => allowed[i + 1];
 
   const baseTarget = Math.min(n, Math.max(4, Math.min(6, Math.round(n / 3))));
   // A salt cycles the group count through 4..6 (where the card is long enough).
@@ -279,7 +301,6 @@ export function splitIntoWordGroups(text: string, salt = 0): string[] {
     }
     if (!splitDone) break;
   }
-  if (segments.length < 4) return [];
   return segments.map(([a, b]) => words.slice(a, b + 1).join(' '));
 }
 
@@ -303,7 +324,7 @@ export function generateWordOrder(
       random
     ),
   ];
-  const [distractor] = pickDistinct(candidates, 1, new Set([normalizeArabicForTyping(last)]));
+  const [distractor] = pickDistinct(candidates.filter((c) => !sameBeginning(c, last)), 1, new Set([normalizeArabicForTyping(last)]));
   if (!distractor) return undefined;
   return {
     instruction: 'رتّب عبارات المقطع بالترتيب الصحيح',
@@ -335,7 +356,8 @@ export function generateSpotBridge(
   const nextWordCount = splitDisplayWords(next.text).length;
   const openingLength = Math.min(nextWordCount, nextWordCount >= 8 ? 4 : 3);
   const correct = openingOf(next.text, openingLength);
-  const tail = splitDisplayWords(card.text).slice(-4).join(' ');
+  const cardWords = splitDisplayWords(card.text);
+  const tail = cardWords.slice(closingStart(cardWords, 4)).join(' ');
 
   const inHadith = hadithNormalizedWords(hadith);
   const candidates = [
@@ -348,7 +370,11 @@ export function generateSpotBridge(
       random
     ),
   ];
-  const distractors = pickDistinct(candidates, 3, new Set([normalizeArabicForTyping(correct)]));
+  const distractors = pickDistinct(
+    candidates.filter((c) => !sameBeginning(c, correct)),
+    3,
+    new Set([normalizeArabicForTyping(correct)])
+  );
   if (distractors.length < 3) return undefined;
   return {
     instruction: 'ماذا يأتي بعد هذا الموضع مباشرة في الحديث؟',
