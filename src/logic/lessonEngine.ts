@@ -724,6 +724,13 @@ export function recordFlashcardRating(
   };
 }
 
+/** Lowest Chain Boss score that passes (unlocks the next hadith). */
+export const CHAIN_BOSS_PASS_SCORE = 70;
+
+export function isChainBossPass(fluencyPct: number): boolean {
+  return Math.max(0, Math.min(100, Math.round(fluencyPct))) >= CHAIN_BOSS_PASS_SCORE;
+}
+
 export function recordChainBossCompletion(
   progress: UserProgress,
   fluencyPct: number,
@@ -731,7 +738,7 @@ export function recordChainBossCompletion(
   hadithId: string = JIBRIL_HADITH_ID
 ): UserProgress {
   const clampedScore = Math.max(0, Math.min(100, Math.round(fluencyPct)));
-  const passed = clampedScore >= 70;
+  const passed = isChainBossPass(clampedScore);
 
   const streak = practiceStreakFields(progress, todayIso);
 

@@ -31,6 +31,8 @@ export const CHARACTER_LINES = {
   good: ['أحسنت، واصل التثبيت'],
   /** Recitation graded mediocre or bad. */
   retry: ['راجع المواضع المعلّمة ثم أعد المحاولة'],
+  /** Daily-goal onboarding greeting. */
+  welcome: ['أهلًا بك! لنبدأ بخطوة صغيرة كل يوم'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type CharacterLineKind = keyof typeof CHARACTER_LINES;
