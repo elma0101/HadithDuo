@@ -1,6 +1,8 @@
 /**
  * المسار, the home screen (mobile UI §4): sky header with the streak and the count, the 42
- * stars on a winding road, the student beside the current star, and one gold button.
+ * stars on a road of stones, the student beside the current star, and one gold button.
+ * Behind the road, one pixel-art journey (path world): night sky, mountains, dunes, a village
+ * at dawn, one place per volume. What lies beyond the learner stays under the night.
  * Details live in the hadith sheet; a finished hadith plays once on the way back.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -18,8 +20,14 @@ import {
 } from '../../logic/manuscriptMap';
 import { hadithStateLine } from '../../logic/hadithList';
 import {
+  WORLD_ABOVE_PX,
+  WORLD_BELOW_PX,
   layoutPath,
+  nightTop,
+  roadStones,
+  sceneryBands,
   sessionButtonText,
+  starLeftPx,
   starState,
   studentX,
   volumeTheme,
@@ -31,6 +39,8 @@ import { StarIcon } from './StarIcon';
 import { FinishedSheet } from './FinishedSheet';
 
 const WIN_MS = 550;
+/** New stones light up one after another. */
+const STONE_STAGGER_MS = 110;
 
 interface PathScreenProps {
   progress: UserProgress;
@@ -69,7 +79,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
   const rootRef = useRef<HTMLDivElement>(null);
   const roadRef = useRef<HTMLDivElement>(null);
   const studentRef = useRef<HTMLDivElement>(null);
-  const haloRef = useRef<SVGPolygonElement>(null);
+  const haloRef = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(344);
   const [compact, setCompact] = useState(false);
   const [volumeIndex, setVolumeIndex] = useState(0);
@@ -98,6 +108,10 @@ export const PathScreen: React.FC<PathScreenProps> = ({
       ? currentIdx
       : ordered.reduce((last, n, i) => (n.state === 'learned' || n.state === 'mastered' ? i : last), -1);
   const studentIdx = waiting >= 0 ? waiting : currentIdx;
+  const night = nightTop(ordered, layout, waiting >= 0 ? indexOf(milestone?.nextHadithId) : -1);
+  const worldHeight = layout.height + WORLD_ABOVE_PX + WORLD_BELOW_PX;
+  const bands = useMemo(() => sceneryBands(layout), [layout]);
+  const stones = useMemo(() => roadStones(layout, width), [layout, width]);
 
   // Width of the road, for the curves.
   useLayoutEffect(() => {
@@ -175,7 +189,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
     const from = layout.stars[roadAnim.from];
     const to = layout.stars[roadAnim.to];
     if (!from || !to) return;
-    const dx = ((studentX(from.x) - studentX(to.x)) / 100) * width;
+    const dx = starLeftPx(studentX(from.x), width) - starLeftPx(studentX(to.x), width);
     el.style.transition = 'none';
     el.style.transform = `translate(${dx}px, ${from.y - to.y}px)`;
     el.getBoundingClientRect();
@@ -197,12 +211,9 @@ export const PathScreen: React.FC<PathScreenProps> = ({
     window.setTimeout(() => setAnim(null), reducedMotion() ? 0 : WIN_MS * 2 + 200);
   };
 
-  const x = (pct: number) => (pct / 100) * width;
-  const segment = (i: number) => {
-    const a = layout.stars[i];
-    const b = layout.stars[i + 1];
-    return `M${x(a.x)} ${a.y}C${x(a.x)} ${a.y + 66} ${x(b.x)} ${b.y - 66} ${x(b.x)} ${b.y}`;
-  };
+  const x = (pct: number) => starLeftPx(pct, width);
+  const growing = (seg: number) => roadAnim !== null && seg >= roadAnim.from && seg < roadAnim.to;
+  let newStone = 0;
   const pops = (i: number) =>
     (roadAnim && (i === roadAnim.from || i === roadAnim.to)) || (anim?.kind === 'crown' && anim.at === i);
 
@@ -275,13 +286,32 @@ export const PathScreen: React.FC<PathScreenProps> = ({
         aria-label="مسار الأحاديث"
         data-testid="winding-path-nodes"
       >
-        <svg viewBox={`0 0 ${width} ${layout.height}`} aria-hidden="true">
-          {layout.stars.slice(1).map((_, i) => {
-            const lit = i < litUntil || (roadAnim !== null && i >= roadAnim.from && i < roadAnim.to);
-            const grow = roadAnim !== null && i >= roadAnim.from && i < roadAnim.to;
-            return <path key={i} d={segment(i)} pathLength={grow ? 1 : undefined} className={`${lit ? 'lit' : ''}${grow ? ' grow' : ''}`} />;
+        <div className="ui-world" aria-hidden="true" style={{ top: -WORLD_ABOVE_PX, height: worldHeight }}>
+          {bands.map((b) => (
+            <i key={b.src} style={{ top: b.top + WORLD_ABOVE_PX, height: b.height, backgroundImage: `url(${b.src})` }} />
+          ))}
+          <div
+            className="ui-night"
+            data-testid="path-night"
+            data-top={night ?? undefined}
+            style={{ transform: `translateY(${night === null ? worldHeight : night + WORLD_ABOVE_PX}px)` }}
+          />
+        </div>
+
+        <div className="ui-stones" aria-hidden="true">
+          {stones.map((st) => {
+            const grow = growing(st.segment);
+            const lit = st.segment < litUntil || grow;
+            return (
+              <i
+                key={`${st.segment}-${st.x}-${st.y}`}
+                data-lit={lit || undefined}
+                data-new={grow || undefined}
+                style={{ left: st.x, top: st.y, animationDelay: grow ? `${newStone++ * STONE_STAGGER_MS}ms` : undefined }}
+              />
+            );
           })}
-        </svg>
+        </div>
 
         {volumes.map((v, i) =>
           i === 0 ? null : (
@@ -301,7 +331,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
               key={node.hadith.id}
               type="button"
               className="ui-node"
-              style={{ left: `${pos.x}%`, top: pos.y }}
+              style={{ left: x(pos.x), top: pos.y }}
               data-testid={`winding-hadith-node-${node.hadith.order}`}
               data-node-status={node.state}
               data-star={state}
@@ -325,7 +355,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
             className="ui-student"
             data-testid="path-student"
             aria-hidden="true"
-            style={{ left: `${studentX(layout.stars[studentIdx].x)}%`, top: layout.stars[studentIdx].y }}
+            style={{ left: x(studentX(layout.stars[studentIdx].x)), top: layout.stars[studentIdx].y }}
           >
             <PixelCharacter who="student" state={roadAnim ? 'happy' : 'idle'} rest="idle" playKey={roadAnim ? `walk-${roadAnim.to}` : 'idle'} size={84} />
           </div>

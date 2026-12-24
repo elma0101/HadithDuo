@@ -244,6 +244,7 @@
    ========================================================================== */
 :root {
   --ui-night: #14172b;
+  --ui-world-top: #2f3763; /* top colour of volume 1 (path world) */
   --ui-deep: #1c2040;
   --ui-sheet: #20254a;
   --ui-raise: #272c52;
@@ -681,9 +682,21 @@ label.ui-row { cursor: default; }
   z-index: 5;
   height: calc(132px + env(safe-area-inset-top));
   background:
-    linear-gradient(#14172b22, #14172b33 55%, var(--ui-night)),
+    linear-gradient(#2f376300, #2f376344 50%, var(--ui-world-top)),
     url('/cloud-scene.png') 50% 8% / 720px auto;
   image-rendering: pixelated;
+}
+/* A dithered lower edge into the scenery (night-edge.png flipped, 2 CSS px per art pixel). */
+.ui-sky::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 16px;
+  background: var(--ui-world-top);
+  -webkit-mask: url('/path/night-edge.png') 0 100% / 8px 32px repeat-x;
+  mask: url('/path/night-edge.png') 0 100% / 8px 32px repeat-x;
+  transform: scaleY(-1);
+  pointer-events: none;
 }
 .ui-sky-bar {
   position: sticky;
@@ -742,25 +755,73 @@ button.ui-chip:focus-visible > span { outline: 3px solid var(--ui-gold); outline
   color: var(--ui-cream);
 }
 .ui-road { position: relative; margin-top: 6px; }
-.ui-road > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.ui-road > svg path { fill: none; stroke: #2f3563; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1 17; }
-.ui-road > svg path.lit { stroke: var(--ui-gold); stroke-dasharray: none; stroke-width: 7; opacity: .85; }
-.ui-road > svg path.grow { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ui-grow var(--ui-win) ease-out forwards; }
-@keyframes ui-grow { to { stroke-dashoffset: 0; } }
+/* Path world: the scenery behind the road, 2 CSS px per art pixel, repeating sideways. */
+.ui-world {
+  position: absolute;
+  inset-inline: -1200px;
+  overflow: clip;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.ui-world > i {
+  position: absolute;
+  inset-inline: 0;
+  background-position: 50% 0;
+  background-size: 480px auto;
+  background-repeat: repeat-x;
+}
+/* What lies ahead stays in the dark; it slides down as hadiths are finished. */
+.ui-night {
+  position: absolute;
+  inset: 0;
+  opacity: .62;
+  transition: transform 1.1s cubic-bezier(.3, .7, .3, 1);
+}
+.ui-night::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 32px;
+  background: url('/path/night-edge.png') 0 0 / 8px 32px repeat-x;
+}
+.ui-night::after { content: ''; position: absolute; inset: 32px 0 0; background: #0f122a; }
+.ui-stones { position: absolute; inset: 0; pointer-events: none; image-rendering: pixelated; }
+.ui-stones > i {
+  position: absolute;
+  width: 20px;
+  height: 14px;
+  margin: -7px -10px 0;
+  background: url('/path/stone-dark.png') 0 0 / 100% 100%;
+}
+.ui-stones > i[data-lit] { background-image: url('/path/stone-lit.png'); }
+.ui-stones > i[data-new] { animation: ui-stone 300ms var(--ui-spring) both; }
+@keyframes ui-stone {
+  0% { transform: none; background-image: url('/path/stone-dark.png'); }
+  50% { transform: translateY(-7px) scale(1.15); }
+  100% { transform: none; }
+}
 .ui-volume-title {
   position: absolute;
   inset-inline: 0;
   text-align: center;
-  font: 600 15px/1.4 var(--font-ui);
-  color: var(--ui-soft);
+  font: 700 16px/1.4 var(--font-ui);
+  color: var(--ui-cream);
   transform: translateY(-50%);
   pointer-events: none;
 }
-.ui-volume-title > span { background: var(--ui-night); padding: 2px 10px; border-radius: 8px; }
+.ui-volume-title > span {
+  display: inline-block;
+  max-width: calc(100% - 2 * var(--ui-gutter));
+  background: #14172bf0;
+  border-radius: 12px;
+  padding: 5px 18px;
+  box-shadow: 0 0 0 2px #f6c15c66;
+  text-wrap: balance;
+}
 .ui-node {
   position: absolute;
-  width: 140px;
-  margin: -38px -70px 0;
+  width: 152px;
+  margin: -41px -76px 0;
   text-align: center;
   font: 600 14px/1.35 var(--font-ui);
   color: var(--ui-soft);
@@ -769,12 +830,13 @@ button.ui-chip:focus-visible > span { outline: 3px solid var(--ui-gold); outline
   -webkit-tap-highlight-color: transparent;
 }
 .ui-node:focus-visible { outline: none; }
-.ui-node:focus-visible .ui-star { outline: 3px solid var(--ui-gold); outline-offset: 4px; border-radius: 22px; }
-.ui-star { display: block; width: 76px; height: 76px; margin: 0 auto 2px; position: relative; }
-.ui-star svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.ui-node:focus-visible .ui-star { outline: 3px solid var(--ui-gold); outline-offset: 2px; border-radius: 24px; }
+/* Pixel star: 44 × 46 art px at 2×, the face over the base. */
+.ui-star { display: block; width: 88px; height: 92px; margin: -3px auto 0; position: relative; image-rendering: pixelated; }
+.ui-star > i { position: absolute; inset: 0; background-size: 100% 100%; }
 .ui-star b {
   position: absolute;
-  inset: 0 0 7px;
+  inset: 0 0 9px;
   display: grid;
   place-items: center;
   font: 700 23px/1 var(--font-ui);
@@ -782,21 +844,29 @@ button.ui-chip:focus-visible > span { outline: 3px solid var(--ui-gold); outline
   transition: transform var(--ui-press);
 }
 .ui-star .ui-star-face { transition: transform var(--ui-press); }
-.ui-node:active .ui-star-face, .ui-node:active .ui-star b { transform: translateY(5px); }
+.ui-node:active .ui-star-face, .ui-node:active .ui-star b { transform: translateY(6px); }
+/* One label for the title, both lines (never one background per line). */
 .ui-node > em {
   font-style: normal;
-  background: var(--ui-night);
-  border-radius: 6px;
-  padding: 1px 5px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+  display: inline-block;
+  max-width: 148px;
+  background: #14172be6;
+  border-radius: 9px;
+  padding: 2px 9px 3px;
+  text-wrap: balance;
 }
 .ui-node[data-star='learned'], .ui-node[data-star='mastered'], .ui-node[data-star='current'], .ui-node[data-star='learning'] { color: var(--ui-cream); }
 .ui-node[data-star='learned'] b, .ui-node[data-star='mastered'] b, .ui-node[data-star='current'] b, .ui-node[data-star='learning'] b { color: var(--ui-ink); }
 .ui-node[data-star='coming_soon'] b { color: var(--ui-mute); }
-.ui-node[data-star='mastered'] b { inset: 34px 0 0; font-size: 17px; }
-.ui-halo { transform-origin: 38px 35px; animation: ui-halo 2.4s ease-in-out infinite; }
-@keyframes ui-halo { 50% { transform: scale(1.09); opacity: .35; } }
+.ui-node[data-star='mastered'] b { inset: 30px 0 18px; font-size: 17px; }
+/* The current star's ring (54 × 54 art px), centred on the face. */
+.ui-star > .ui-halo {
+  inset: -12px -10px auto;
+  height: 108px;
+  background: url('/path/star-halo.png') 0 0 / 100% 100%;
+  animation: ui-halo 2.4s ease-in-out infinite;
+}
+@keyframes ui-halo { 0%, 100% { opacity: .85; } 50% { transform: scale(1.07); opacity: .3; } }
 .ui-panel:not([data-active='true']) .ui-halo, .ui-halo[data-offscreen='true'] { animation-play-state: paused; }
 .ui-node[data-pop='true'] .ui-star { animation: ui-pop 500ms var(--ui-spring); }
 @keyframes ui-pop { 35% { transform: scale(.82); } 70% { transform: scale(1.18); } }
@@ -843,11 +913,10 @@ button.ui-chip:focus-visible > span { outline: 3px solid var(--ui-gold); outline
 @media (prefers-reduced-motion: reduce) {
   .ui-panel, .ui-panel[data-active='true'], .ui-tab svg, .ui-tab-pill, .ui-push, .ui-push[data-open='true'],
   .ui-gold, .ui-secondary, .ui-row, .ui-switch, .ui-switch > i, .ui-option, .ui-dim, .ui-sheet, .ui-sample > span, .ui-danger-btn,
-  .ui-opening-scene, .ui-opening-title, .ui-opening-enter, .ui-sky-title, .ui-halo, .ui-node[data-pop='true'] .ui-star, .ui-road > svg path.grow,
+  .ui-opening-scene, .ui-opening-title, .ui-opening-enter, .ui-sky-title, .ui-halo, .ui-node[data-pop='true'] .ui-star, .ui-night, .ui-stones > i,
   .ui-student, .ui-bar > div > i, .ui-star b, .ui-star .ui-star-face {
     transition: none !important;
     animation: none !important;
   }
-  .ui-road > svg path.grow { stroke-dashoffset: 0; }
   .ui-tab[aria-selected='true'] svg { transform: none; }
 }
