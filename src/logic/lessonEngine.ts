@@ -668,6 +668,22 @@ export function recordPassageTierCompletion(
   };
 }
 
+const XP_BY_RATING: Record<FlashcardRating, number> = { again: 2, hard: 8, good: 12, easy: 18 };
+
+/**
+ * A card rated while repeating a hadith: points and the streak count, the card's schedule does
+ * not. Rating it normally would push its next review away each time it is repeated.
+ */
+export function recordRepeatRating(
+  progress: UserProgress,
+  rating: FlashcardRating,
+  todayIso: string,
+  telemetry?: SilentConfidenceTelemetry
+): UserProgress {
+  const { effectiveRating } = resolveEffectiveFSRSOutcome(rating, telemetry);
+  return { ...progress, xp: progress.xp + XP_BY_RATING[effectiveRating], ...practiceStreakFields(progress, todayIso) };
+}
+
 export function recordFlashcardRating(
   progress: UserProgress,
   cardId: string,
@@ -702,13 +718,6 @@ export function recordFlashcardRating(
   const baseIntroCount = sameIntroDay ? progress.newCardsIntroducedCount ?? 0 : 0;
   const nextIntroCount = isNewCard ? baseIntroCount + 1 : baseIntroCount;
 
-  const xpByRating: Record<FlashcardRating, number> = {
-    again: 2,
-    hard: 8,
-    good: 12,
-    easy: 18,
-  };
-
   const streak = practiceStreakFields(progress, todayIso);
 
   return {
@@ -719,7 +728,7 @@ export function recordFlashcardRating(
     },
     newCardsIntroducedDay: today,
     newCardsIntroducedCount: nextIntroCount,
-    xp: progress.xp + xpByRating[effectiveRating],
+    xp: progress.xp + XP_BY_RATING[effectiveRating],
     ...streak,
   };
 }

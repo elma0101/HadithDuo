@@ -8,6 +8,7 @@ import {
   type DailyNewCardsLimit,
   recordChainBossCompletion,
   recordFlashcardRating,
+  recordRepeatRating,
   recordPassageTierCompletion,
   recordStageCompletion,
   UserProgress,
@@ -71,6 +72,7 @@ import {
   createProgressionContext,
   getCurrentHadithRequirement,
   getDailySessionSummaryForProgress,
+  getRepeatItemsForProgress,
   type SessionContext,
 } from './logic/manuscriptMap';
 import { createFreshProgress, loadProgress, saveProgress } from './logic/progressStorage';
@@ -138,6 +140,8 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     sessionKey: number;
     items: DailySessionItem[];
     isExtraPractice: boolean;
+    /** Repeating one hadith: ratings leave the review schedule alone. */
+    isRepeat?: boolean;
   } | null>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -410,7 +414,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     },
   });
 
-  const handleStartDailySession = (allowExtraPractice = false) => {
+  const openFlashcardSession = (session: { items: DailySessionItem[]; isExtraPractice: boolean; isRepeat?: boolean }) => {
     setHasUserInteracted(true);
     practiceStartRef.current ??= progress;
     setSheetHadithId(null);
@@ -422,11 +426,22 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     if (typeof window !== 'undefined' && window.location.hash !== '#/stages') {
       window.history.replaceState(null, '', '#/stages');
     }
+    setActiveFlashcardSession({ sessionKey: Date.now(), ...session });
+  };
+
+  const handleStartDailySession = (allowExtraPractice = false) => {
     const summary = getDailySessionSummaryForProgress(progress, allowExtraPractice, sessionContext());
-    setActiveFlashcardSession({
-      sessionKey: Date.now(),
+    openFlashcardSession({
       items: summary.items,
       isExtraPractice: allowExtraPractice && summary.dueCount === 0 && summary.newCount === 0,
+    });
+  };
+
+  const handleRepeatHadith = (hadithId: string) => {
+    openFlashcardSession({
+      items: getRepeatItemsForProgress(progress, hadithId, sessionContext()),
+      isExtraPractice: false,
+      isRepeat: true,
     });
   };
 
@@ -437,8 +452,11 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     recitation?: FlashcardRecitationSummary
   ) => {
     const todayIso = getLocalDateIso();
+    const isRepeat = Boolean(activeFlashcardSession?.isRepeat);
     updateProgress((prev) =>
-      recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation)
+      isRepeat
+        ? recordRepeatRating(prev, rating, todayIso, telemetry)
+        : recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation)
     );
   };
 
@@ -707,6 +725,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           progress={progress}
           initialItems={activeFlashcardSession.items}
           isExtraPractice={activeFlashcardSession.isExtraPractice}
+          isRepeat={activeFlashcardSession.isRepeat}
           onRateCard={handleRateFlashcard}
           currentHadithRequirement={getCurrentHadithRequirement(progress, sessionContext())}
           onVoiceActivityChange={setIsVoiceActive}
@@ -907,6 +926,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
         sessionContext={ctx}
         onClose={() => setSheetHadithId(null)}
         onContinue={() => handleStartDailySession(false)}
+        onRepeat={handleRepeatHadith}
         onOpenReader={(id) => openReader(id)}
         onStartChainBoss={handleStartChainBoss}
         onStartTypingChallenge={(stage, tier) => handleStartStage(stage, tier > 1, tier)}

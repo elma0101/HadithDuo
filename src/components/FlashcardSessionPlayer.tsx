@@ -92,6 +92,8 @@ interface FlashcardSessionPlayerProps {
   progress: UserProgress;
   initialItems: DailySessionItem[];
   isExtraPractice?: boolean;
+  /** Repeating a hadith on request: ratings do not move the review dates, so none is shown. */
+  isRepeat?: boolean;
   onRateCard: (
     cardId: string,
     rating: FlashcardRating,
@@ -165,6 +167,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   progress,
   initialItems,
   isExtraPractice = false,
+  isRepeat = false,
   onRateCard,
   onVoiceActivityChange,
   onRecitationRecordingChange,
@@ -716,13 +719,14 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     handleRate,
   ]);
 
+  const summaryHadithId = (isRepeat && initialItems[0]?.hadithId) || currentHadithRequirement?.hadithId || JIBRIL_HADITH_ID;
   const masteryAfter = useMemo(
     () =>
       computeHadithMasteryMetrics(progress, HADITH_STAGES, {
-        hadithId: currentHadithRequirement?.hadithId ?? JIBRIL_HADITH_ID,
+        hadithId: summaryHadithId,
         contentOptions: CLIENT_CONTENT_OPTIONS,
       }),
-    [progress, currentHadithRequirement?.hadithId]
+    [progress, summaryHadithId]
   );
   const currentHadithTitle = currentHadithRequirement
     ? getHadith(currentHadithRequirement.hadithId, CLIENT_CONTENT_OPTIONS)?.title ?? ''
@@ -779,11 +783,13 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[#f2b857]">
-                جلسة الحفظ اليومية
+                {isRepeat ? 'تمرين حرّ' : 'جلسة الحفظ اليومية'}
               </p>
               <h1 className="font-hadith text-2xl sm:text-3xl font-bold text-[#faeccb]">
                 {initialItems.length === 0
                   ? 'لا توجد بطاقات مستحقة الآن'
+                  : isRepeat
+                  ? 'أتممت إعادة الحديث!'
                   : isExtraPractice
                   ? 'اكتملت المراجعة الإضافية'
                   : 'اكتملت جلسة الحفظ اليومية!'}
@@ -822,7 +828,14 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
               </div>
             </div>
 
-            {currentHadithRequirement &&
+            {isRepeat && (
+              <p className="text-xs sm:text-sm text-[#b4bad6]" data-testid="repeat-schedule-note">
+                مواعيد مراجعاتك بقيت كما هي.
+              </p>
+            )}
+
+            {!isRepeat &&
+              currentHadithRequirement &&
               (currentHadithRequirement.missing === 'chain_boss' ||
                 currentHadithRequirement.missing === 'reviews') && (
                 <div
@@ -1460,7 +1473,8 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                                 : 'text-[#b4bad6]'
                             }`}
                           >
-                            {toArabicDigits(idx + 1)} · {intervalLabel}
+                            {toArabicDigits(idx + 1)}
+                            {(!isRepeat || rating === 'again') && ` · ${intervalLabel}`}
                           </span>
                         </button>
                       );

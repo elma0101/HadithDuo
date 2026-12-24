@@ -1,10 +1,10 @@
 /**
  * The hadith sheet (mobile UI §4), from a star or a row in الأحاديث: title, number and state,
  * the cards learned, the numbers in one line, what the current hadith still needs and
- * «تابع الحفظ», then the reader and the Chain Boss. Locked and coming-soon hadiths only close.
+ * «تابع الحفظ», repeating the cards already learned, then the reader and the Chain Boss. Locked and coming-soon hadiths only close.
  */
 import React, { useId, useMemo, useRef } from 'react';
-import { CheckCircle2, Keyboard, Link2, Lock, ScrollText } from 'lucide-react';
+import { CheckCircle2, Keyboard, Link2, Lock, RotateCcw, ScrollText } from 'lucide-react';
 import { HADITH_STAGES, type HadithStage } from '../../data/hadithJibril';
 import { JIBRIL_HADITH_ID } from '../../content/registry';
 import type { UserProgress } from '../../logic/lessonEngine';
@@ -14,6 +14,7 @@ import {
   computeChainBossEligibility,
   computeHadithMasteryMetrics,
   createProgressionContext,
+  getRepeatItemsForProgress,
   toArabicDigits,
   type PathNode,
   type SessionContext,
@@ -29,6 +30,7 @@ interface HadithSheetProps {
   sessionContext: SessionContext;
   onClose: () => void;
   onContinue: () => void;
+  onRepeat: (hadithId: string) => void;
   onOpenReader: (hadithId: string) => void;
   onStartChainBoss: (hadithId: string) => void;
   onStartTypingChallenge: (stage: HadithStage, tier: MnemonicTier) => void;
@@ -40,6 +42,7 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
   sessionContext,
   onClose,
   onContinue,
+  onRepeat,
   onOpenReader,
   onStartChainBoss,
   onStartTypingChallenge,
@@ -57,6 +60,7 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
     return {
       metrics: computeHadithMasteryMetrics(progress, HADITH_STAGES, { hadithId: id, contentOptions }),
       chainBoss: shown.hasChainBoss ? computeChainBossEligibility(progress, HADITH_STAGES, id, contentOptions) : null,
+      repeatCount: getRepeatItemsForProgress(progress, id, { contentOptions, todayIso }).length,
       requirement:
         shown.state === 'learning'
           ? getHadithRequirement(progress, id, createProgressionContext({ contentOptions, todayIso }))
@@ -106,6 +110,28 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
                 <GoldButton data-testid="hadith-sheet-continue" data-hover-sound="start" onClick={onContinue}>
                   تابع الحفظ
                 </GoldButton>
+              )}
+              {details.repeatCount > 0 && (
+                <div className={shown.isCurrent ? 'mt-3.5' : ''}>
+                  {shown.isCurrent ? (
+                    <button
+                      type="button"
+                      className="ui-secondary w-full"
+                      data-testid="repeat-hadith-btn"
+                      data-hover-sound="start"
+                      onClick={() => onRepeat(shown.hadith.id)}
+                    >
+                      <RotateCcw aria-hidden="true" className="w-5 h-5 shrink-0 text-[var(--ui-gold)]" />
+                      كرّر ما حفظته
+                    </button>
+                  ) : (
+                    <GoldButton data-testid="repeat-hadith-btn" data-hover-sound="start" onClick={() => onRepeat(shown.hadith.id)}>
+                      <RotateCcw aria-hidden="true" className="w-5 h-5 shrink-0" />
+                      كرّر الحديث
+                    </GoldButton>
+                  )}
+                  <p className="mt-2.5 text-center text-[14px] text-[var(--ui-soft)]">تمرين حرّ لا يغيّر مواعيد المراجعة</p>
+                </div>
               )}
               <div className={`grid gap-[9px] mt-3.5 ${details.chainBoss ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 <button
