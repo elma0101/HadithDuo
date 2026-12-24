@@ -131,12 +131,15 @@ test('adapters: localStorage and Preferences shapes; device id stored through th
   assert.equal(await initDeviceId(native), id, 'stable across launches');
 });
 
-test('Android back button: intro → player → path → exit', async () => {
+test('Android back button: opening → sheet → player → settings → reader → tabs → path → exit', async () => {
   const { resolveBackAction } = await import('./backNavigation');
-  assert.equal(resolveBackAction({ introShown: true, playerOpen: true, view: 'stages' }), 'skip_intro');
-  assert.equal(resolveBackAction({ introShown: false, playerOpen: true, view: 'stages' }), 'close_player');
-  assert.equal(resolveBackAction({ introShown: false, playerOpen: false, view: 'settings' }), 'to_path');
-  assert.equal(resolveBackAction({ introShown: false, playerOpen: false, view: 'reader' }), 'to_path');
-  assert.equal(resolveBackAction({ introShown: false, playerOpen: false, view: 'stages' }), 'exit');
-  assert.equal(resolveBackAction({ introShown: false, playerOpen: false, view: 'hero' }), 'exit');
+  const base: Parameters<typeof resolveBackAction>[0] = { introShown: false, sheetOpen: false, playerOpen: false, view: 'stages' };
+  assert.equal(resolveBackAction({ ...base, introShown: true, sheetOpen: true, playerOpen: true }), 'skip_intro');
+  assert.equal(resolveBackAction({ ...base, sheetOpen: true, playerOpen: true }), 'close_sheet');
+  assert.equal(resolveBackAction({ ...base, playerOpen: true, view: 'settings' }), 'close_player');
+  assert.equal(resolveBackAction({ ...base, view: 'settings' }), 'settings_to_progress');
+  assert.equal(resolveBackAction({ ...base, view: 'reader' }), 'reader_back');
+  assert.equal(resolveBackAction({ ...base, view: 'hadiths' }), 'to_path');
+  assert.equal(resolveBackAction({ ...base, view: 'progress' }), 'to_path');
+  assert.equal(resolveBackAction(base), 'exit');
 });

@@ -1,17 +1,30 @@
-export type AppView = 'hero' | 'stages' | 'settings' | 'reader';
+/**
+ * Hash routes of the app shell (mobile UI §2).
+ * - Tabs: `#/stages` (المسار, also `#/` and anything unknown), `#/hadiths`, `#/progress`.
+ * - Pages over the tabs: `#/settings`, `#/reader` and `#/reader/<id>`.
+ * Old links keep working: `#/hero` and `#/` open the path.
+ */
+export type TabView = 'stages' | 'hadiths' | 'progress';
+export type AppView = TabView | 'settings' | 'reader';
+
+export const TAB_VIEWS: readonly TabView[] = ['stages', 'hadiths', 'progress'];
+
+export function isTabView(view: AppView): view is TabView {
+  return (TAB_VIEWS as readonly string[]).includes(view);
+}
+
+const ROUTES: Record<string, AppView> = {
+  stages: 'stages',
+  hadiths: 'hadiths',
+  progress: 'progress',
+  settings: 'settings',
+  reader: 'reader',
+};
 
 export function parseAppViewFromHash(hash: string): AppView {
-  const normalized = hash.trim().split('?')[0].toLowerCase();
-  if (normalized === '#/stages' || normalized === '#stages') {
-    return 'stages';
-  }
-  if (normalized === '#/settings' || normalized === '#settings') {
-    return 'settings';
-  }
-  if (normalized === '#/reader' || normalized === '#reader' || normalized.startsWith('#/reader/')) {
-    return 'reader';
-  }
-  return 'hero';
+  const normalized = hash.trim().split('?')[0].toLowerCase().replace(/^#\/?/, '');
+  if (normalized.startsWith('reader/')) return 'reader';
+  return ROUTES[normalized] ?? 'stages';
 }
 
 /** Hadith of the reader view: `#/reader/<id>`; plain `#/reader` opens Jibril (null here). */
@@ -22,16 +35,7 @@ export function parseReaderHadithId(hash: string): string | null {
 
 export function getHashForView(view: AppView, readerHadithId?: string | null): string {
   if (view === 'reader' && readerHadithId) return `#/reader/${readerHadithId}`;
-  switch (view) {
-    case 'stages':
-      return '#/stages';
-    case 'settings':
-      return '#/settings';
-    case 'reader':
-      return '#/reader';
-    default:
-      return '#/';
-  }
+  return `#/${view}`;
 }
 
 export function parseInitialAppView(hash: string, pathname = '/'): AppView {
@@ -39,8 +43,5 @@ export function parseInitialAppView(hash: string, pathname = '/'): AppView {
     return parseAppViewFromHash(hash);
   }
   const cleanPath = pathname.trim().toLowerCase().replace(/\/+$/, '') || '/';
-  if (cleanPath === '/stages') return 'stages';
-  if (cleanPath === '/settings') return 'settings';
-  if (cleanPath === '/reader') return 'reader';
-  return parseAppViewFromHash(hash);
+  return ROUTES[cleanPath.slice(1)] ?? 'stages';
 }

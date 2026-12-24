@@ -36,7 +36,6 @@ import {
   toArabicDigits,
 } from '../logic/manuscriptMap';
 import { MnemonicTier, ScrollMasteryColor } from '../logic/mnemonicEngine';
-import { NawawiLibraryDrawer } from './NawawiLibraryDrawer';
 
 export { toArabicDigits };
 
@@ -49,6 +48,8 @@ interface MemorizationPathProps {
   onStartChainBoss: (hadithId: string) => void;
   onStartTypingChallenge: (stage: HadithStage, tier: MnemonicTier) => void;
   onOpenReader: (hadithId: string) => void;
+  /** The الأحاديث tab (replaces the library drawer). */
+  onOpenHadiths: () => void;
   /** One-time card for existing learners: «جديد: اختر هدفك اليومي…» (null = hidden). */
   goalNotice?: { text: string; onOpen: () => void; onDismiss: () => void } | null;
 }
@@ -260,9 +261,9 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
   onStartChainBoss,
   onStartTypingChallenge,
   onOpenReader,
+  onOpenHadiths,
   goalNotice = null,
 }) => {
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const { contentOptions, todayIso } = sessionContext;
   const streak = getDisplayedStreak(progress, todayIso ?? getLocalDateIso());
@@ -308,9 +309,9 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
   return (
     <main
       data-testid="journey-map-view"
-      className="relative z-10 w-full flex-1 flex flex-col items-center px-3 sm:px-6 py-3 lg:min-h-0"
+      className="ui-column ui-safe-top relative z-10 flex flex-col px-3 py-3"
     >
-      <div className="max-w-5xl w-full lg:h-[calc(100dvh-5.25rem)] flex flex-col gap-3 min-h-0">
+      <div className="w-full flex flex-col gap-3">
         {/* Clean Minimal Path Header Bar */}
         <section
           aria-label="رأس مسار الأربعين النووية"
@@ -331,8 +332,7 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
           <button
             type="button"
             data-testid="nawawi-drawer-trigger"
-            aria-expanded={drawerOpen}
-            onClick={() => setDrawerOpen(true)}
+            onClick={onOpenHadiths}
             className="px-3.5 py-2 rounded-xl border border-[#f2b857]/35 bg-[#1f2340] hover:border-[#ffe496] hover:bg-[#262b4d] text-xs sm:text-sm font-semibold text-[#faeccb] inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0"
           >
             <span>عرض كل الأحاديث ({toArabicDigits(pathNodes.length)})</span>
@@ -370,16 +370,16 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
         <section
           aria-label="مسار الأحاديث المتدرّج"
           data-testid="winding-hadith-path-panel"
-          className="flex-1 min-h-0 rounded-2xl border border-[#f2b857]/26 bg-gradient-to-b from-[#16192f]/94 to-[#1b1f39]/94 shadow-[0_24px_70px_rgba(6,8,18,0.82),inset_0_0_48px_rgba(242,184,87,0.05)] overflow-hidden flex flex-col"
+          className="rounded-2xl border border-[#f2b857]/26 bg-gradient-to-b from-[#16192f]/94 to-[#1b1f39]/94 shadow-[0_24px_70px_rgba(6,8,18,0.82),inset_0_0_48px_rgba(242,184,87,0.05)] overflow-hidden flex flex-col"
         >
-          <div className="manuscript-scroll flex-1 overflow-y-auto px-4 sm:px-8 py-5 sm:py-6">
-            <div className="max-w-4xl mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,18.5rem)_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
+          <div className="px-4 py-5">
+            <div className="grid grid-cols-1 gap-6 items-start">
               {/* Focus card of the selected hadith */}
               <aside
                 data-testid="active-hadith-focus-card"
                 data-hadith-id={selectedHadithId}
                 aria-label="بطاقة التركيز للحديث المختار"
-                className="lg:sticky lg:top-2 rounded-2xl border border-[#f2b857]/42 bg-[#14172b]/94 p-5 space-y-4 shadow-[0_18px_46px_rgba(5,7,16,0.72),inset_0_0_24px_rgba(242,184,87,0.07)]"
+                className="rounded-2xl border border-[#f2b857]/42 bg-[#14172b]/94 p-5 space-y-4 shadow-[0_18px_46px_rgba(5,7,16,0.72),inset_0_0_24px_rgba(242,184,87,0.07)]"
               >
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#f2b857]">
@@ -618,7 +618,11 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
                       const nextOffsetPx = WINDING_X_OFFSET_PX[(pathIndex + 1) % WINDING_X_OFFSET_PX.length];
                       const isPathDone = node.state === 'learned' || node.state === 'mastered';
                       return (
-                        <div key={node.hadith.id} className="relative w-full flex flex-col items-center">
+                        <div
+                          key={node.hadith.id}
+                          data-current-hadith={node.isCurrent}
+                          className="relative w-full flex flex-col items-center"
+                        >
                           <div
                             className="relative z-10 transition-transform winding-node-offset"
                             style={{ '--winding-x': `${offsetPx}px` } as React.CSSProperties}
@@ -656,15 +660,6 @@ export const MemorizationPath: React.FC<MemorizationPathProps> = ({
         </section>
       </div>
 
-      <NawawiLibraryDrawer
-        open={drawerOpen}
-        nodes={pathNodes}
-        onClose={() => setDrawerOpen(false)}
-        onSelectHadith={(hadithId) => {
-          setSelectedId(hadithId);
-          setDrawerOpen(false);
-        }}
-      />
     </main>
   );
 };
