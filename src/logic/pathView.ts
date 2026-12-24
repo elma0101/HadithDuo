@@ -39,16 +39,27 @@ export interface SessionButtonText {
 }
 
 /** Arabic counted noun: 3–10 take the plural, other numbers the singular. */
+/** «مراجعة واحدة», «مراجعتان», «٥ مراجعات», «١٢ مراجعة». */
 function reviews(n: number): string {
-  return `${toArabicDigits(n)} ${n >= 3 && n <= 10 ? 'مراجعات' : 'مراجعة'}`;
+  if (n === 1) return 'مراجعة واحدة';
+  if (n === 2) return 'مراجعتان';
+  return `${toArabicDigits(n)} ${n <= 10 ? 'مراجعات' : 'مراجعة'}`;
+}
+
+/** «جديدة واحدة», «جديدتان», «٣ جديدة». */
+function newCards(n: number): string {
+  if (n === 1) return 'جديدة واحدة';
+  if (n === 2) return 'جديدتان';
+  return `${toArabicDigits(n)} جديدة`;
 }
 
 export function sessionButtonText(summary: { newCount: number; dueCount: number }): SessionButtonText {
   const parts: string[] = [];
-  if (summary.newCount > 0) parts.push(`${toArabicDigits(summary.newCount)} جديدة`);
+  if (summary.newCount > 0) parts.push(newCards(summary.newCount));
   if (summary.dueCount > 0) parts.push(reviews(summary.dueCount));
   if (parts.length === 0) return { label: 'مراجعة إضافية سريعة', detail: null, extraPractice: true };
-  return { label: 'ابدأ جلسة اليوم', detail: parts.join(' · '), extraPractice: false };
+  // Arabic comma, not «·»: next to an Arabic digit a middle dot reads as a zero («٢٠»).
+  return { label: 'ابدأ جلسة اليوم', detail: parts.join('، '), extraPractice: false };
 }
 
 // ---------------------------------------------------------------------------
