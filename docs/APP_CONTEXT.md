@@ -69,6 +69,7 @@ src/Root.tsx                   Picks the learner app or, in dev builds only, the
 src/App.tsx                    Root state machine (tabs, pages, sheets, players, progress load/save, unlock rules)
 src/components/shell/          Tab bar, push page, الأحاديث / تقدّمي tabs, hadith sheet
 src/components/path/           The path screen, star icon, finished-hadith sheet
+src/components/puzzles/        New-card session: sky, characters on the rug, the four puzzles and their board
 src/components/ui/             Gold button, list rows, lantern switch, bottom sheet, haptics
 src/review/                    Dev-only review screen (list, hadith editor, learner preview, API client)
 src/content/
@@ -209,6 +210,11 @@ Routing is a state machine in `App.tsx` (routes in `viewRouting.ts`). The phone 
 5. **Daily flashcard session** (`FlashcardSessionPlayer`) — the main loop:
    - Due reviews from every learning/learned hadith first (most overdue first), then new cards of the current hadith.
    - New card trail: Listen → Meaning → Fill blank → Word order → Spot bridge → Recitation (steps a card lacks are skipped). Tier 2: anchor words; tier 3: topic only.
+   - **Puzzles** (`src/components/puzzles/`, kit in `docs/design/puzzles/`, art in `public/session/`): the steps before the recitation happen above the clouds. `NewCardStage` draws the screen: `SessionSky` (moves up with each finished step, night to sunrise; clouds pause in the background), `StepPips` (one star per step), the title, the puzzle, `PuzzleCast` (student and lantern on the rug: they move up with the board and fade out when a card needs their place) and `PuzzleFooter` (the explanation and «متابعة»).
+     - Meaning: four scrolls, one tap. Gap: a word card dragged or tapped into the page. Order: phrases become a staircase and the student walks down it (a tap skips the walk). Joining: a string of lights pulled or tapped to the next phrase. Every drag has a tap equivalent (`useTileDrag`); keys 1–4, Tab and Enter work; results are announced with `aria-live`.
+     - Light is right, evening violet is wrong: no green or red in the puzzles. A wrong word goes back at once and the learner tries again.
+     - **Scoring** (`logic/puzzleAttempts.ts`, pure, tested against the rules before the puzzles): only the first check counts (one mistake at most, 4 points when it was right, time up to that check). Ordering: a first check with some phrases in place is a hint; the next wrong one is the mistake and the phrases then go to their places. Texts are compared, never ids.
+     - Phones: 2 CSS px per art pixel; every card's puzzles fit 360 × 640 without scrolling. Reduced motion: final places at once, colours still change.
    - Review cards show their hadith title. Self-rating Again/Hard/Good/Easy (keys 1–4), capped by a voice-recitation grade when one was recorded.
    - The summary says what the current hadith still needs (Chain Boss, or the number of tier-2 reviews left).
 6. **Chain Boss** (`ChainBossPlayer`) for the selected hadith: recite each link from its opening, reveal, rate Forgot / Hard / Fluent; optional voice recitation per link.
@@ -222,7 +228,7 @@ Routing is a state machine in `App.tsx` (routes in `viewRouting.ts`). The phone 
 
 ### Motion (mobile UI §7)
 - Durations: press 80 ms; tab change 280 ms (content 200 ms); sheet 320 ms; push page 280 ms; switch 240 ms; bars 320 ms from the right; hadith finished about 550 ms per step.
-- Only the halo and the characters move continuously; the halo pauses off screen and on hidden tabs. The scenery never moves on its own (no drifting clouds, parallax or twinkling). Only `transform` and `opacity` animate (a lit stone swaps its image at the start of its hop).
+- Only the halo and the characters move continuously; the halo pauses off screen and on hidden tabs. The path's scenery never moves on its own (no drifting clouds, parallax or twinkling); in a new-card session the clouds drift slowly. Only `transform` and `opacity` animate (a lit stone swaps its image at the start of its hop).
 - Reduced motion: no sliding, popping or halo; stones and night change at once.
 - Haptics: light for tabs, switches and the goal choice; success for a finished hadith and a right answer in a session; never while recording. No new sounds.
 
