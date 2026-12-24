@@ -194,7 +194,7 @@ export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
         )}
         <h1
           dir="rtl"
-          className="font-hadith absolute inset-x-0 top-[calc(16%+env(safe-area-inset-top))] text-center text-4xl sm:text-5xl font-bold text-[#faeccb] drop-shadow-[0_2px_14px_rgba(8,10,22,0.92)]"
+          className="ui-opening-title font-hadith absolute inset-x-0 top-[calc(16%+env(safe-area-inset-top))] text-center text-4xl sm:text-5xl font-bold text-[#faeccb] drop-shadow-[0_2px_14px_rgba(8,10,22,0.92)]"
         >
           الأربعون النووية
         </h1>
