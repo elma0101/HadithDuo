@@ -1,258 +1,256 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WELCOME_HADITH } from '../data/welcomeHadith';
-import {
-  computeDustMotePixel,
-  DUST_MOTES,
-  SCENE_HEIGHT,
-  SCENE_WIDTH,
-} from '../logic/pixelHeroScene';
 import { requestDesktopFullscreen } from '../utils/fullscreen';
 import { playSoundEffect } from '../utils/sound';
-import { PixelSplashScene } from './PixelSplashScene';
-import { GoldButton } from './ui/GoldButton';
-import { LANDSCAPE_LAYOUT, PORTRAIT_LAYOUT } from '../logic/splashAnimation';
+import { tapLight } from './ui/haptics';
+import { LivingSplashScene, type LivingSplashHandle } from './splash/LivingSplashScene';
+import titleSvg from './splash/title.svg?raw';
+import {
+  ARRIVE_AT,
+  PORTRAIT_LAYOUT,
+  TITLE_LEAVES_AT,
+  WIDE_FADE_AT,
+  WIDE_LAYOUT,
+  splashGeometry,
+  toArt,
+  type Box,
+} from '../logic/splashAnimation';
 
 /**
- * Opening: the animated splash (the teacher and the student, with the title) on every launch,
- * waiting for «ادخل»; then the welcome hadith when it is due (once a day in the native app),
- * which a tap skips; then the app.
+ * Opening (living splash, docs/design/splash): the teacher and the student on their rug, the
+ * title in calligraphy and one pixel button. Pressing it lights the lantern and lifts the view
+ * into the night sky (portrait; wide screens fade), then the welcome hadith when it is due
+ * (over the empty sky, no character in view), then the path, already open underneath.
+ * A tap during this goes straight to the path.
  */
-const HADITH_MS = 1600;
-const LEAVE_MS = 250;
 
-/** Portrait screens get the composition made for them (scripts/splash-images.py). */
+/** The words on the button. [OWNER: change them here if you choose others.] */
+export const SPLASH_BUTTON_LABEL = 'هيّا نبدأ';
+
+const HADITH_MS = 1600;
+const ARRIVE_FADE_MS = 450;
+const SKIP_FADE_MS = 250;
+
+/** Portrait screens get the tall picture. */
 const portraitQuery = '(max-aspect-ratio: 1/1)';
+
+/** The title's outlines, inline: hidden from screen readers (the heading carries the words); each vowel mark gets its turn. */
+const TITLE_MARKUP = (() => {
+  let k = 0;
+  return titleSvg
+    .replace(' role="img" aria-label="الأربعون النووية"', ' aria-hidden="true" focusable="false"')
+    .replace(/<path d=/g, () => `<path style="--k:${k++}" d=`);
+})();
 
 interface IntroHadithSplashProps {
   soundEnabled: boolean;
-  /** Show the welcome hadith after the splash. */
+  /** Show the welcome hadith after the press. */
   withHadith: boolean;
   onUserInteraction: () => void;
   onFinish: () => void;
 }
 
-export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({
-  soundEnabled,
-  withHadith,
-  onUserInteraction,
-  onFinish,
-}) => {
-  const [isLeaving, setIsLeaving] = useState(false);
-  const [phase, setPhase] = useState<'hadith' | 'scene'>('scene');
-  const [portrait] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(portraitQuery).matches));
-  const completedRef = useRef(false);
-  const greetedRef = useRef(false);
-  const dustCanvasRef = useRef<HTMLCanvasElement | null>(null);
+type Phase = 'scene' | 'pressed' | 'hadith';
 
-  const triggerExit = useCallback(
-    (fromUserGesture: boolean) => {
-      if (fromUserGesture) {
-        requestDesktopFullscreen();
-      }
-      if (completedRef.current) return;
-      completedRef.current = true;
-      if (fromUserGesture && !greetedRef.current) {
-        greetedRef.current = true;
-        onUserInteraction();
-        playSoundEffect('welcome', soundEnabled);
-      }
-      setIsLeaving(true);
-      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      window.setTimeout(() => {
-        onFinish();
-      }, reduced ? 0 : LEAVE_MS);
+const prefersReducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+const viewSize = () => ({ w: window.innerWidth || 390, h: window.innerHeight || 844 });
+
+export const IntroHadithSplash: React.FC<IntroHadithSplashProps> = ({ soundEnabled, withHadith, onUserInteraction, onFinish }) => {
+  const [phase, setPhase] = useState<Phase>('scene');
+  const [leaving, setLeaving] = useState<number | null>(null);
+  const [sceneGone, setSceneGone] = useState<false | 'fade' | 'now'>(false);
+  const [layout] = useState(() => (typeof window !== 'undefined' && window.matchMedia?.(portraitQuery).matches ? PORTRAIT_LAYOUT : WIDE_LAYOUT));
+  const [reduced] = useState(prefersReducedMotion);
+  const [view, setView] = useState(viewSize);
+  const [hadithBox, setHadithBox] = useState<Box | null>(null);
+  const sceneRef = useRef<LivingSplashHandle>(null);
+  const hadithRef = useRef<HTMLDivElement>(null);
+  const pressedRef = useRef(false);
+  const doneRef = useRef(false);
+  const timers = useRef<number[]>([]);
+  const geometry = splashGeometry(layout, view.w, view.h);
+
+  useEffect(() => {
+    const onResize = () => setView(viewSize());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
+  const later = (ms: number, fn: () => void) => {
+    timers.current.push(window.setTimeout(fn, ms));
+  };
+
+  /** Into the app: the path is already there underneath; the splash fades away. */
+  const leave = useCallback(
+    (fadeMs: number) => {
+      if (doneRef.current) return;
+      doneRef.current = true;
+      setLeaving(fadeMs);
+      window.setTimeout(onFinish, fadeMs);
     },
-    [onFinish, onUserInteraction, soundEnabled]
+    [onFinish]
   );
 
-  /** «ادخل»: on to the welcome hadith when it is due, else into the app. */
-  const enter = useCallback(() => {
-    if (!withHadith) {
-      triggerExit(true);
+  const showHadith = useCallback(() => {
+    if (doneRef.current) return;
+    // Never a character beside a hadith: if the climb is not over (late frames, missing layers), hide the scene.
+    if (!sceneRef.current?.settle()) setSceneGone('now');
+    setPhase('hadith');
+    later(HADITH_MS, () => leave(ARRIVE_FADE_MS));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leave]);
+
+  /** The button (or Enter, Space, Escape): once only, from the very first moment. */
+  const press = useCallback(() => {
+    if (pressedRef.current) return;
+    pressedRef.current = true;
+    requestDesktopFullscreen();
+    onUserInteraction();
+    playSoundEffect('welcome', soundEnabled);
+    tapLight();
+    setPhase('pressed');
+    if (reduced) {
+      // The still picture, then a plain fade.
+      if (withHadith) {
+        showHadith();
+      } else leave(ARRIVE_FADE_MS);
       return;
     }
-    requestDesktopFullscreen();
-    if (!greetedRef.current) {
-      greetedRef.current = true;
-      onUserInteraction();
-      playSoundEffect('welcome', soundEnabled);
+    sceneRef.current?.press();
+    if (layout.kind === 'portrait') {
+      later(ARRIVE_AT * 1000, () => (withHadith ? showHadith() : leave(ARRIVE_FADE_MS)));
+    } else if (withHadith) {
+      later(WIDE_FADE_AT * 1000, () => setSceneGone('fade'));
+      later(WIDE_FADE_AT * 1000 + ARRIVE_FADE_MS, showHadith);
+    } else {
+      later(WIDE_FADE_AT * 1000, () => leave(ARRIVE_FADE_MS));
     }
-    setPhase('hadith');
-  }, [withHadith, triggerExit, onUserInteraction, soundEnabled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, reduced, withHadith, soundEnabled, onUserInteraction, leave, showHadith]);
 
-  // The welcome hadith stays a moment, then the app opens.
-  useEffect(() => {
-    if (phase !== 'hadith') return;
-    const toApp = window.setTimeout(() => triggerExit(false), HADITH_MS);
-    return () => window.clearTimeout(toApp);
-  }, [phase, triggerExit]);
+  /** After the press, any tap or key goes straight to the path. */
+  const skip = useCallback(() => {
+    requestDesktopFullscreen();
+    leave(SKIP_FADE_MS);
+  }, [leave]);
 
-  // Keyboard: any of these keys skips the opening, like a tap.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        if (phase === 'scene') enter();
-        else triggerExit(true);
+        if (phase === 'scene') press();
+        else skip();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, enter, triggerExit]);
+  }, [phase, press, skip]);
 
-  // Subtle slow-drifting golden dust motes floating behind the Hadith from second zero
-  useEffect(() => {
-    const canvas = dustCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.imageSmoothingEnabled = false;
+  // The welcome hadith: no star behind its words.
+  useLayoutEffect(() => {
+    if (phase !== 'hadith' || !hadithRef.current) return;
+    const r = hadithRef.current.getBoundingClientRect();
+    const a = toArt(geometry, r.left, r.top);
+    const b = toArt(geometry, r.right, r.bottom);
+    setHadithBox({ x0: Math.floor(a.x) - 4, y0: Math.floor(a.y) - 4, x1: Math.ceil(b.x) + 4, y1: Math.ceil(b.y) + 4 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, view]);
 
-    const drawMotes = (timeSec: number, animate: boolean) => {
-      ctx.clearRect(0, 0, SCENE_WIDTH, SCENE_HEIGHT);
-      const t = animate ? timeSec : 3.2;
-      for (const mote of DUST_MOTES) {
-        const pos = computeDustMotePixel(mote, t);
-        if (pos.alpha < 0.14) continue;
-        ctx.fillStyle =
-          mote.warmTint === 'gold'
-            ? `rgba(242, 184, 87, ${(pos.alpha * 0.72).toFixed(2)})`
-            : `rgba(250, 236, 203, ${(pos.alpha * 0.55).toFixed(2)})`;
-        ctx.fillRect(pos.x, pos.y, 1, 1);
-      }
-    };
-
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    if (reducedMotion) {
-      drawMotes(0, false);
-      return;
-    }
-
-    let rafId = 0;
-    const startMs = performance.now();
-    let lastDrawMs = 0;
-
-    const tick = (nowMs: number) => {
-      if (nowMs - lastDrawMs >= 80) {
-        lastDrawMs = nowMs;
-        drawMotes((nowMs - startMs) / 1000, true);
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    drawMotes(0, true);
-    rafId = window.requestAnimationFrame(tick);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
-  }, []);
-
-  const hasQuotes =
-    WELCOME_HADITH.text.startsWith('«') && WELCOME_HADITH.text.endsWith('»');
-  const innerHadith = hasQuotes
-    ? WELCOME_HADITH.text.slice(1, -1)
-    : WELCOME_HADITH.text;
+  const hasQuotes = WELCOME_HADITH.text.startsWith('«') && WELCOME_HADITH.text.endsWith('»');
+  const innerHadith = hasQuotes ? WELCOME_HADITH.text.slice(1, -1) : WELCOME_HADITH.text;
+  const leaveAt = `${TITLE_LEAVES_AT * 1000}ms`;
+  const off = phase !== 'scene';
 
   return (
     <div
       role="region"
-      aria-label={phase === 'scene' ? 'الأربعون النووية' : 'الحديث الترحيبي'}
+      aria-label={phase === 'hadith' ? 'الحديث الترحيبي' : 'الأربعون النووية'}
       data-testid="intro-hadith-splash"
-      onClick={phase === 'hadith' ? () => triggerExit(true) : undefined}
       data-phase={phase}
-      className={`fixed inset-0 z-50 bg-gradient-to-b from-[#14172b] to-[#21233c] flex items-center justify-center px-6 py-12 ${phase === 'hadith' ? 'cursor-pointer' : ''} transition-opacity duration-[250ms] ease-in-out motion-reduce:transition-none ${
-        isLeaving ? 'opacity-0 pointer-events-none' : 'opacity-100'
-      }`}
+      data-layout={layout.kind}
+      className={`ui-splash fixed inset-0 z-50 bg-[#14172b] ${off ? 'cursor-pointer' : ''}`}
+      style={leaving !== null ? { opacity: 0, pointerEvents: 'none', transition: `opacity ${leaving}ms ease` } : undefined}
+      onClick={off ? skip : undefined}
     >
-      {/* Soft warm lantern-gold radial glow behind the Hadith */}
       <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 48%, rgba(242, 184, 87, 0.12) 0%, rgba(242, 184, 87, 0.04) 36%, transparent 70%)',
-        }}
-      />
-
-      {/* Pixel-locked slow drifting golden dust motes */}
-      <canvas
-        ref={dustCanvasRef}
-        width={SCENE_WIDTH}
-        height={SCENE_HEIGHT}
-        aria-hidden="true"
-        data-testid="splash-dust-canvas"
-        className="pointer-events-none absolute inset-0 w-full h-full object-cover select-none"
-        style={{ imageRendering: 'pixelated' }}
-      />
-
-      {/* The animated scene with the title and «ادخل». */}
-      <div
-        aria-hidden={phase !== 'scene'}
+        className="absolute inset-0"
         data-testid="opening-scene"
-        data-on={phase === 'scene'}
-        dir="ltr"
-        className="ui-opening-scene absolute inset-0 z-20"
+        style={sceneGone ? { opacity: 0, transition: sceneGone === 'now' ? 'none' : `opacity ${ARRIVE_FADE_MS}ms ease` } : undefined}
+        onPointerDown={off ? undefined : (e) => sceneRef.current?.touch(e.clientX, e.clientY)}
       >
-        <PixelSplashScene layout={portrait ? PORTRAIT_LAYOUT : LANDSCAPE_LAYOUT} />
-        <h1
-          dir="rtl"
-          className="ui-opening-title font-hadith absolute inset-x-0 top-[calc(16%+env(safe-area-inset-top))] text-center text-4xl sm:text-5xl font-bold text-[#faeccb] drop-shadow-[0_2px_14px_rgba(8,10,22,0.92)]"
+        <LivingSplashScene ref={sceneRef} layout={layout} geometry={geometry} still={reduced} textBox={phase === 'hadith' ? hadithBox : null} />
+      </div>
+
+      <h1
+        className="ui-splash-title"
+        data-testid="splash-title"
+        data-off={off || undefined}
+        aria-hidden={off || undefined}
+        style={{
+          left: geometry.title.left,
+          top: geometry.title.top,
+          width: geometry.title.width,
+          height: geometry.title.height,
+          transitionDelay: off && !reduced ? leaveAt : undefined,
+        }}
+      >
+        <span className="sr-only">الأربعون النووية</span>
+        <span className="contents" dangerouslySetInnerHTML={{ __html: TITLE_MARKUP }} />
+      </h1>
+
+      <div
+        className="ui-splash-enter absolute inset-x-0 bottom-[calc(40px+env(safe-area-inset-bottom))] flex justify-center"
+        data-off={off || undefined}
+        style={off && !reduced ? { transitionDelay: leaveAt } : undefined}
+      >
+        <button
+          type="button"
+          className="ui-pixel-btn"
+          data-testid="splash-enter"
+          data-down={off || undefined}
+          autoFocus
+          onClick={(e) => {
+            e.stopPropagation();
+            press();
+          }}
         >
-          الأربعون النووية
-        </h1>
-        {phase === 'scene' && (
-          <div
-            dir="rtl"
-            className="ui-opening-enter absolute inset-x-0 bottom-[calc(44px+env(safe-area-inset-bottom))] flex justify-center px-6"
+          <b>{SPLASH_BUTTON_LABEL}</b>
+          <i aria-hidden="true" />
+        </button>
+      </div>
+
+      {phase === 'hadith' && (
+        <div ref={hadithRef} className="ui-splash-hadith absolute inset-x-0 top-1/2 -translate-y-1/2 mx-auto max-w-3xl px-6 text-center space-y-6" dir="rtl">
+          <p className="text-sm sm:text-base font-semibold text-[#f2b857]">{WELCOME_HADITH.leadIn}</p>
+          <p
+            data-testid="welcome-hadith-text"
+            className="font-hadith text-3xl sm:text-5xl text-[#faeccb] leading-[2.1] text-balance drop-shadow-[0_2px_16px_rgba(14,16,32,0.7)]"
           >
-            <GoldButton data-testid="splash-enter" autoFocus className="max-w-[320px]" onClick={enter}>
-              ادخل
-            </GoldButton>
+            {hasQuotes ? (
+              <>
+                <span className="text-[#f2b857]">«</span>
+                <span>{innerHadith}</span>
+                <span className="text-[#f2b857]">»</span>
+              </>
+            ) : (
+              WELCOME_HADITH.text
+            )}
+          </p>
+          <p className="text-xs sm:text-sm text-[#989ec2]">{WELCOME_HADITH.source}</p>
+          <div className="pt-4">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                skip();
+              }}
+              className="text-xs font-semibold text-[#faeccb]/90 hover:text-[#faeccb] border border-[#f2b857]/35 hover:border-[#f2b857] bg-[#181b30]/75 hover:bg-[#f2b857]/15 px-5 py-2.5 rounded-lg transition-colors cursor-pointer"
+            >
+              دخول سريع
+            </button>
           </div>
-        )}
-      </div>
-
-      <div className="relative z-10 max-w-3xl w-full text-center space-y-6">
-        <p className="text-sm sm:text-base font-semibold text-[#f2b857]">
-          {WELCOME_HADITH.leadIn}
-        </p>
-
-        <h1
-          data-testid="welcome-hadith-text"
-          className="font-hadith text-3xl sm:text-5xl text-[#faeccb] leading-[2.1] text-balance drop-shadow-[0_2px_16px_rgba(14,16,32,0.7)]"
-        >
-          {hasQuotes ? (
-            <>
-              <span className="text-[#f2b857]">«</span>
-              <span>{innerHadith}</span>
-              <span className="text-[#f2b857]">»</span>
-            </>
-          ) : (
-            WELCOME_HADITH.text
-          )}
-        </h1>
-
-        <p className="text-xs sm:text-sm text-[#989ec2]">
-          {WELCOME_HADITH.source}
-        </p>
-
-        <div className="pt-4">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              triggerExit(true);
-            }}
-            className="text-xs font-semibold text-[#faeccb]/90 hover:text-[#faeccb] border border-[#f2b857]/35 hover:border-[#f2b857] bg-[#181b30]/75 hover:bg-[#f2b857]/15 px-5 py-2.5 rounded-lg transition-colors cursor-pointer"
-          >
-            دخول سريع
-          </button>
         </div>
-      </div>
+      )}
     </div>
   );
 };

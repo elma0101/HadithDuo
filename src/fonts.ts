@@ -1,6 +1,7 @@
 /**
  * Self-hosted fonts (offline, no Google Fonts): Arabic subsets and the weights in use only.
- * Licenses: public/licenses/ (SIL Open Font License 1.1).
+ * Licenses: public/licenses/ (SIL Open Font License 1.1). The splash title is drawn from Amiri Quran
+ * outlines (src/components/splash/title.svg; licence public/licenses/Amiri-Quran-OFL.txt).
  */
 import '@fontsource/amiri/arabic-400.css';
 import '@fontsource/amiri/arabic-700.css';
