@@ -70,6 +70,7 @@ import {
 import type { FlashcardRecitationSummary } from '../logic/flashcardEngine';
 import type { SessionSituation } from '../logic/characterCues';
 import { SessionCharacter, SummaryLantern } from './SessionCharacter';
+import { success as hapticSuccess } from './ui/haptics';
 
 interface FlashcardSessionPlayerProps {
   progress: UserProgress;
@@ -496,6 +497,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       const isCorrect = selectedOption === comp.correctAnswer;
       if (!isCorrect) mistakesCountRef.current += 1;
       playSoundEffect(isCorrect ? 'correct' : 'wrong', progress.soundEnabled);
+      if (isCorrect) hapticSuccess();
       setWarmupFeedback({
         status: isCorrect ? 'correct' : 'wrong',
         explanation: comp.explanation,
@@ -512,6 +514,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         normalizeArabicForTyping(fb.correctAnswer);
       if (!isCorrect) mistakesCountRef.current += 1;
       playSoundEffect(isCorrect ? 'correct' : 'wrong', progress.soundEnabled);
+      if (isCorrect) hapticSuccess();
       setWarmupFeedback({
         status: isCorrect ? 'correct' : 'wrong',
         explanation: fb.explanation,
@@ -527,6 +530,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       const partial = evaluateWordOrderPartialCredit(wo.correctTokens, slotTexts);
       if (partial.isExact) {
         playSoundEffect('correct', progress.soundEnabled);
+        hapticSuccess();
         setWarmupFeedback({
           status: 'correct',
           explanation: wo.explanation,
@@ -566,6 +570,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         normalizeArabicForTyping(sb.correctAnswer);
       if (!isCorrect) mistakesCountRef.current += 1;
       playSoundEffect(isCorrect ? 'correct' : 'wrong', progress.soundEnabled);
+      if (isCorrect) hapticSuccess();
       setWarmupFeedback({
         status: isCorrect ? 'correct' : 'wrong',
         explanation: sb.explanation,

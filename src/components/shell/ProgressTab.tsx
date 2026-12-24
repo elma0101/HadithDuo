@@ -1,12 +1,14 @@
 /**
- * تقدّمي tab. PR A: the streak, the current hadith's numbers and the totals in a simple form;
- * the settings icon opens the settings page.
+ * تقدّمي (mobile UI §5): the streak card with the lantern and the last 7 days, the current
+ * hadith's three bars, and the totals. The settings icon is at the top left.
  */
 import React, { useMemo } from 'react';
 import { Flame, Snowflake, SlidersHorizontal } from 'lucide-react';
 import { HADITH_STAGES } from '../../data/hadithJibril';
 import type { UserProgress } from '../../logic/lessonEngine';
 import { getDisplayedStreak } from '../../logic/streak';
+import { streakLanternState } from '../../logic/characterCues';
+import { streakWeek } from '../../logic/pathView';
 import {
   computeHadithMasteryMetrics,
   computeOverallProgress,
@@ -15,6 +17,7 @@ import {
   type SessionContext,
 } from '../../logic/manuscriptMap';
 import { ListGroup, ListRow } from '../ui/ListGroup';
+import { PixelCharacter } from '../PixelCharacter';
 
 interface ProgressTabProps {
   progress: UserProgress;
@@ -23,9 +26,12 @@ interface ProgressTabProps {
   onOpenSettings: () => void;
 }
 
+const SQUARE_LABEL = { practised: 'تدرّبت', protected: 'يوم حماية', empty: 'لا تدريب' } as const;
+
 export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessionContext, onOpenSettings }) => {
   const { contentOptions, todayIso } = sessionContext;
   const streak = getDisplayedStreak(progress, todayIso ?? '');
+  const week = streakWeek(progress, todayIso ?? '');
   const current = nodes.find((n) => n.isCurrent) ?? null;
   const metrics = useMemo(
     () =>
@@ -35,7 +41,13 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessi
     [progress, current, contentOptions]
   );
   const overall = computeOverallProgress(progress);
-  const pct = (v: number) => `${toArabicDigits(v)}٪`;
+  const lantern = streakLanternState(streak.status, progress.lastPracticedDate);
+  const freezeLine =
+    streak.status === 'protected'
+      ? 'سلسلتك محمية اليوم، تدرّب لتحافظ عليها'
+      : streak.freezeAvailable
+      ? 'يوم حماية متاح إن فاتك يوم'
+      : 'لا يوجد يوم حماية متاح الآن';
 
   return (
     <div className="ui-column pb-6" data-testid="progress-tab">
@@ -46,32 +58,66 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessi
         </button>
       </header>
 
-      <ListGroup testId="progress-streak">
-        <ListRow
-          icon={<Flame aria-hidden="true" />}
-          label="يومًا متتاليًا"
-          value={<b className="text-[var(--ui-cream)] text-lg">{toArabicDigits(streak.days)}</b>}
-        />
-        {streak.status === 'protected' ? (
-          <ListRow icon={<Snowflake aria-hidden="true" />} label="سلسلتك محمية اليوم" />
-        ) : streak.freezeAvailable ? (
-          <ListRow icon={<Snowflake aria-hidden="true" />} label="يوم حماية متاح" />
-        ) : null}
-      </ListGroup>
+      <section className="ui-hero-card" data-testid="progress-streak" data-status={streak.status} aria-label="السلسلة">
+        <div className="grid place-items-center w-[112px] h-[112px]">
+          {progress.charactersEnabled ? (
+            <span data-testid="progress-lantern" data-character-state={lantern}>
+              <PixelCharacter who="lantern" state={lantern} size={112} />
+            </span>
+          ) : (
+            <Flame aria-hidden="true" className={`w-16 h-16 ${streak.days > 0 ? 'text-[var(--ui-gold)]' : 'text-[var(--ui-mute)]'}`} />
+          )}
+        </div>
+        <div>
+          <b className="block text-[46px] leading-[1.1]" data-testid="progress-streak-days">
+            {toArabicDigits(streak.days)}
+          </b>
+          يومًا متتاليًا
+        </div>
+        <ol className="ui-week" data-testid="progress-week" aria-label="آخر سبعة أيام">
+          {week.map((d) => (
+            <li key={d.iso} data-square={d.square} aria-label={`${d.initial}: ${SQUARE_LABEL[d.square]}`}>
+              <i aria-hidden="true">{d.square === 'protected' && <Snowflake className="w-4 h-4" />}</i>
+              <span aria-hidden="true">{d.initial}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="col-span-full inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--ui-soft)]" data-testid="progress-freeze">
+          <Snowflake aria-hidden="true" className="w-4 h-4 shrink-0 text-[#9fd3f2]" />
+          {freezeLine}
+        </p>
+      </section>
 
       {current && metrics && (
-        <ListGroup title="الحديث الحالي" testId="progress-current">
-          <ListRow label={current.hadith.title} />
-          {metrics.flashcardsPracticedCount === 0 ? (
-            <ListRow label="ابدأ أول جلسة لترى تقدّمك هنا" />
-          ) : (
-            <>
-              <ListRow label="الدقة" value={pct(metrics.accuracyPct)} />
-              <ListRow label="الرسوخ" value={pct(metrics.retentionPct)} />
-              <ListRow label="الإتقان" value={pct(metrics.masteryPct)} />
-            </>
-          )}
-        </ListGroup>
+        <section data-testid="progress-current" aria-label="الحديث الحالي">
+          <h2 className="ui-label">الحديث الحالي</h2>
+          <div className="ui-group pt-3.5">
+            <p className="px-4 pb-3 font-bold">{current.hadith.title}</p>
+            {metrics.flashcardsPracticedCount === 0 ? (
+              <p className="px-4 pb-4 text-[var(--ui-soft)] font-semibold" data-testid="progress-first-session">
+                ابدأ أول جلسة لترى تقدّمك هنا
+              </p>
+            ) : (
+              (
+                [
+                  ['الدقة', metrics.accuracyPct, 'accuracy'],
+                  ['الرسوخ', metrics.retentionPct, 'retention'],
+                  ['الإتقان', metrics.masteryPct, 'mastery'],
+                ] as const
+              ).map(([label, value, key]) => (
+                <div key={key} className="ui-bar" data-testid={`progress-bar-${key}`}>
+                  <p>
+                    <span>{label}</span>
+                    <span>{toArabicDigits(value)}٪</span>
+                  </p>
+                  <div role="presentation">
+                    <i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
       )}
 
       <ListGroup title="المجموع" testId="progress-totals">
