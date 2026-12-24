@@ -411,6 +411,7 @@ export function resolveCard(card: CardContent, hadith: HadithContent): HadithFla
   if (fillBlank) resolved.fillBlank = fillBlank;
   if (wordOrder) resolved.wordOrder = wordOrder;
   if (spotBridge) resolved.spotBridge = spotBridge;
+  if (card.describesPerson !== undefined) resolved.describesPerson = card.describesPerson;
   return resolved;
 }
 

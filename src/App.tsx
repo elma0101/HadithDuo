@@ -72,7 +72,7 @@ import { INTRO_SHOWN_KEY, loadOptions, type StartupState } from './appStorage';
 import { isNativeApp, isTouchDevice } from './platform';
 import { useNativeShell } from './hooks/useNativeShell';
 import { resolveBackAction } from './logic/backNavigation';
-import { emitAppBackground } from './utils/appLifecycle';
+import { emitAppBackground, emitAppForeground } from './utils/appLifecycle';
 import { CLIENT_CONTENT_OPTIONS } from './content/clientContent';
 import { JIBRIL_HADITH_ID } from './content/registry';
 
@@ -324,6 +324,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       void syncReminders(progress, sessionContext());
     },
     onResume: () => {
+      emitAppForeground();
       // Back from the system settings, or another day / time zone: refresh both.
       void getReminderPermission().then(setReminderPermission);
       void syncReminders(progress, sessionContext());
@@ -478,6 +479,10 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     }));
   };
 
+  const handleToggleCharacters = () => {
+    setProgress((prev) => ({ ...prev, charactersEnabled: !prev.charactersEnabled }));
+  };
+
   const handleToggleTypingChallenge = () => {
     setProgress((prev) => ({
       ...prev,
@@ -522,6 +527,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       voiceSource: prev.voiceSource,
       fajrAmbienceEnabled: prev.fajrAmbienceEnabled,
       tashkeelEnabled: prev.tashkeelEnabled,
+      charactersEnabled: prev.charactersEnabled,
       dailyNewCards: prev.dailyNewCards,
       onboardingCompletedAt: prev.onboardingCompletedAt,
       reminder: prev.reminder,
@@ -778,6 +784,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
             onToggleAutoRead={handleToggleAutoRead}
             onToggleFajrAmbience={handleToggleFajrAmbience}
             onToggleTashkeel={handleToggleTashkeel}
+            onToggleCharacters={handleToggleCharacters}
             onToggleTypingChallenge={handleToggleTypingChallenge}
             onAdvanceDay={handleAdvanceDay}
             onSelectDailyNewCards={handleSelectDailyNewCards}

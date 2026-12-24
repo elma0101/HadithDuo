@@ -96,6 +96,7 @@ export function validateHadithDetailed(
   }
   const legacyIdPattern = LEGACY_CARD_ID_EXCEPTIONS[hadith.id];
   const cardIds = new Set<string>();
+  const unmarkedPersonCards: number[] = [];
   hadith.cards.forEach((card, i) => {
     const at = `cards[${i}]`;
     if (!isNonEmptyString(card.id)) {
@@ -118,6 +119,11 @@ export function validateHadithDetailed(
     }
     if (card.generatorSalt !== undefined && !(Number.isInteger(card.generatorSalt) && card.generatorSalt >= 0)) {
       err(`${at}.generatorSalt`, 'must be a non-negative integer');
+    }
+    if (card.describesPerson === undefined) {
+      unmarkedPersonCards.push(i);
+    } else if (typeof card.describesPerson !== 'boolean') {
+      err(`${at}.describesPerson`, 'must be true or false');
     }
     const wordCount = isNonEmptyString(card.text) ? splitDisplayWords(card.text).length : 0;
     if (card.anchorWordCount !== undefined) {
@@ -157,6 +163,13 @@ export function validateHadithDetailed(
       err(`${at}.overrides.wordOrder.correctTokens`, 'needs at least 2 groups');
     }
   });
+
+  if (unmarkedPersonCards.length > 0) {
+    warn(
+      `cards[${unmarkedPersonCards.join(',')}].describesPerson`,
+      `not set on ${unmarkedPersonCards.length} card(s): the teacher character stays hidden there until the owner decides`
+    );
+  }
 
   // The card texts must rebuild the full text exactly (whitespace-normalized only).
   if (isNonEmptyString(hadith.text)) {

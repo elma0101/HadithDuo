@@ -1,0 +1,33 @@
+{
+  "method": "For each character and state: for tick = 0..55, take frame(who, state, tick), replace null with '-', join the 3136 values with ',' and add '\\n' after each tick. SHA-256 (hex) of the whole UTF-8 string.",
+  "size": 56,
+  "hashes": {
+    "teacher.idle": "f44fcb05def421a8f2afc0c63dff95fdac3f86c75c92a0b89f669c20ae44ed40",
+    "teacher.listen": "9e08a013fd19ea9b974a8d12c9a8b221b0404d70560bab937b52255ce1e26544",
+    "teacher.think": "5e6c34bc00ea10a049735a7d0d1cfb6206a1fd53ba453362fc5371288c97d24f",
+    "teacher.happy": "f359c9518cd22482c51ac16034b44b747664bd4ded21008c41a2efd61e3ca074",
+    "teacher.encourage": "8ac287d2be4fcf442e46b8e91bffaa92e2b05926ddfa76d1280f8e99316ba104",
+    "teacher.cover": "7f9feb909bdd53e0fd78cef510a45672425fc80b0e7a95459636e29150ee2bdd",
+    "teacher.hear": "db847c857d7349c407989433c0997dc16b109aaee7134c1bdf497bd6f14b534a",
+    "teacher.celebrate": "0448137e61f7634f58ed3a0b9fa3aa3ff1e240336d841ae6b0416ea35ebd4087",
+    "teacher.sleep": "9c7e837eaa501fc7e19d4172b564d44ec557d84c0b74cd92b73d0b30dbeb5676",
+    "student.idle": "319931631faada0e3f2540d8c140867fd01d06e3a1200781146010be4385917a",
+    "student.listen": "cc35ce09b4b99274b65d38f5278ffa86f95b5159bbee82296fd68e4ca08f5973",
+    "student.think": "0b27f58e9006037e5fabafb6d7914efe14c2ae2383ddf21682a8cad93027b42c",
+    "student.happy": "bd92be2e6ba6df8375aaaeae7f81534118665b124aa49c0aa209f7d191168a5c",
+    "student.encourage": "d0a9b74783de0818d6d819cb3ee90a5d0d7a0e674b0aed5b2081b731f8070c3a",
+    "student.cover": "16f0b26ce9e6bf17e78ff1b14ae38abb008cbe9e52d4ef4ec142d07749b5984b",
+    "student.hear": "797a17a246b38281a67e8241ebca79ef19b646091bbb62f7d3aae900f370ccd9",
+    "student.celebrate": "9ea217e02a08faf1c8952d9ce1023fe6347a4c43e8d66119d4963f5d81b7c582",
+    "student.sleep": "fd5c03a6fe26acfb6bbc9b9353f6701919fb7cb7fdce52baf09089c24f4ab47b",
+    "lantern.idle": "f137459e56673e1255badb478f5bc77b3264fcb11905e86243eb9d19b6227450",
+    "lantern.listen": "2babf3f8d8fece974ff9653eb321d5f3a8641152c7695c23d433de9ea2570d61",
+    "lantern.think": "04aeadfe5fc2f8ff7f5094d6f2268e7f41fd795ea739bc8ac6db0d790c5b6e0e",
+    "lantern.happy": "252f8ec563b7e9a9212cc7c17d5e5ff1bc334586aaf5157f685a1cd22aa3a26a",
+    "lantern.encourage": "3382d8743a425553e62a324578bd808e99e37a0b2c733155395f035f66ab6465",
+    "lantern.cover": "b7c14516c8f795421e44830923335c3f39be71ac92cb71a57f2af2a4be033861",
+    "lantern.hear": "0d11f8a9ac62c30761d3a8497cf6f3760149a0e5170454e7abb777cead6eb9b9",
+    "lantern.celebrate": "e2db371398b12ef81aee8d56636387c9d7fa5b01d968c4b0652beadba8850bae",
+    "lantern.sleep": "e0118145eec50b3aaec5c4f593e8cd063216d3b7fc98cd7c1ff206baaea47e02"
+  }
+}

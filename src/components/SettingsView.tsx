@@ -5,6 +5,7 @@ import {
   CalendarClock,
   Keyboard,
   RotateCcw,
+  Sparkles,
   Sunrise,
   Volume2,
   VolumeX,
@@ -36,6 +37,7 @@ interface SettingsViewProps {
   onToggleAutoRead: () => void;
   onToggleFajrAmbience: () => void;
   onToggleTashkeel: () => void;
+  onToggleCharacters: () => void;
   onToggleTypingChallenge: () => void;
   onAdvanceDay: () => void;
   onSelectDailyNewCards: (count: DailyNewCardsLimit) => void;
@@ -57,6 +59,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleAutoRead,
   onToggleFajrAmbience,
   onToggleTashkeel,
+  onToggleCharacters,
   onToggleTypingChallenge,
   onAdvanceDay,
   onSelectDailyNewCards,
@@ -380,6 +383,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }`}
           >
             {progress.fajrAmbienceEnabled && progress.soundEnabled ? 'مفعّلة' : 'متوقفة'}
+          </button>
+        </div>
+
+        {/* Animated pixel characters */}
+        <div className="border-t border-[#f2b857]/15 pt-6 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#f2b857] shrink-0" />
+              <span>الشخصيات المتحركة</span>
+            </div>
+            <p className="text-xs text-[#989ec2] mt-1 leading-relaxed">
+              الطالب والمعلّم والسراج يرافقونك في الجلسة ويتفاعلون مع إجاباتك، دون أي صوت.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="characters-toggle"
+            aria-pressed={progress.charactersEnabled}
+            onClick={onToggleCharacters}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              progress.charactersEnabled
+                ? 'bg-[#f2b857]/15 border-[#f2b857]/50 text-[#faeccb]'
+                : 'bg-[#22253f] border-[#989ec2]/20 text-[#989ec2]'
+            }`}
+          >
+            {progress.charactersEnabled ? 'مفعّلة' : 'متوقفة'}
           </button>
         </div>
 

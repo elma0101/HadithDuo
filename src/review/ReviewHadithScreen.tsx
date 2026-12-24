@@ -556,6 +556,24 @@ const CardEditor: React.FC<{
 
       <p className="font-hadith text-lg leading-loose bg-[#11142a] rounded-xl px-4 py-3">{card.text}</p>
 
+      {/* Characters: only an explicit "no" lets the teacher appear on this card (owner's decision, never AI). */}
+      <label className="flex flex-wrap items-center gap-2 text-xs text-[#c5c9e6]">
+        <input
+          type="checkbox"
+          data-testid={`describes-person-${index}`}
+          disabled={readOnly}
+          checked={card.describesPerson !== false}
+          onChange={(e) => onChange({ describesPerson: e.target.checked })}
+          className="accent-[#f2b857]"
+        />
+        يصف هذا المقطع شخصًا (لا يظهر المعلّم)
+        {card.describesPerson === undefined && (
+          <span data-testid={`describes-person-unset-${index}`} className="text-[#f2b857]">
+            · لم يُحدَّد بعد: يظهر الطالب بدل المعلّم
+          </span>
+        )}
+      </label>
+
       <div className="grid sm:grid-cols-2 gap-3">
         <label className="block space-y-1">
           {label('عنوان الموضوع (topicCue)', 'topicCue')}

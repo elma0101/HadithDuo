@@ -37,6 +37,8 @@ interface RecitationRecorderProps {
   onAssessed: (assessment: RecitationAssessment) => void;
   /** Fallback to the classic reveal + self-rating flow. */
   onFallbackReveal: () => void;
+  /** True while the recorder shows its own message (no speech, wrong passage, offline, error). */
+  onNoticeChange?: (hasNotice: boolean) => void;
 }
 
 const MIC_INTRO_STORAGE_KEY = 'hadithduo_mic_intro_seen_v1';
@@ -104,6 +106,7 @@ export const RecitationRecorder: React.FC<RecitationRecorderProps> = ({
   onStatusChange,
   onAssessed,
   onFallbackReveal,
+  onNoticeChange,
 }) => {
   const available = useRecitationAvailability();
   const [showIntro, setShowIntro] = useState(false);
@@ -166,6 +169,17 @@ export const RecitationRecorder: React.FC<RecitationRecorderProps> = ({
       onStatusChangeRef.current?.('idle');
     };
   }, []);
+
+  const hasNotice =
+    (available === 'offline' && recorder.isSupported) ||
+    (available === 'available' && recorder.isSupported && !analysing && !isRecording &&
+      Boolean((recorder.state === 'error' && recorder.errorKind) || message));
+  const onNoticeChangeRef = useRef(onNoticeChange);
+  onNoticeChangeRef.current = onNoticeChange;
+  useEffect(() => {
+    onNoticeChangeRef.current?.(hasNotice);
+  }, [hasNotice]);
+  useEffect(() => () => onNoticeChangeRef.current?.(false), []);
 
   const beginRecording = () => {
     stopVoicePlayback();

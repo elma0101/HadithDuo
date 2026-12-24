@@ -88,6 +88,11 @@ export interface CardContent {
    * distractor set without writing an override. Absent = the original generation.
    */
   generatorSalt?: number;
+  /**
+   * The card describes a person (e.g. Jibril card 2: a man in white clothes). Only an
+   * explicit `false` lets the teacher character appear on it; set by the owner, never by AI.
+   */
+  describesPerson?: boolean;
 }
 
 export interface ChainBossLinkContent {
@@ -139,6 +144,8 @@ export interface HadithFlashcard {
   fillBlank?: FlashcardFillBlankWarmup;
   wordOrder?: FlashcardWordOrderWarmup;
   spotBridge?: FlashcardSpotBridgeWarmup;
+  /** Copied from the content card; missing means "may describe a person" (no teacher). */
+  describesPerson?: boolean;
 }
 
 export interface ChainBossLink {
