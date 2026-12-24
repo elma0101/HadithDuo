@@ -24,8 +24,14 @@ interface StairsPuzzleProps extends PuzzleProps {
 const WALK_START_MS = 150;
 const WALK_MAX_MS = 1700;
 const STUDENT_PX = 56;
-/** A phrase with more letters than this may need two lines on its step. */
+/** A phrase with more letters than this needs a wide step. */
 const WORDY_LETTERS = 22;
+/** The narrowest first step whose text still fits, in px; what is left of the screen makes the ledges. */
+function topStepWidth(phrases: readonly string[]): number {
+  const wordy = phrases.some(isWordy);
+  if (phrases.length > 4) return wordy ? 212 : 172;
+  return wordy ? 236 : 188;
+}
 const isWordy = (text: string) => (text.match(/[\u0621-\u064a]/g) ?? []).length > WORDY_LETTERS;
 
 /** The phrases become a staircase; the student walks down it, and each step lights as he reaches it. */
@@ -58,10 +64,19 @@ export const StairsPuzzle: React.FC<StairsPuzzleProps> = ({ warmup, tiles, forma
   useLayoutEffect(() => {
     const step = steps.current[Math.max(0, at)];
     if (!step) return;
-    const overhang = many ? 20 : 32;
-    const next = { left: step.offsetLeft + (at > 0 ? overhang / 2 - STUDENT_PX / 2 : 4), top: step.offsetTop - 44 };
+    const above = steps.current[at - 1];
+    const ledge = above ? (step.offsetWidth - above.offsetWidth) / 2 : 0;
+    const next = { left: step.offsetLeft + (at > 0 ? ledge / 2 - STUDENT_PX / 2 : 4), top: step.offsetTop - 44 };
     setStudent((s) => (s.left === next.left && s.top === next.top ? s : next));
-  }, [at, placed, many]);
+  }, [at, placed]);
+
+  // A phrase that does not fit its step gets the tighter two-line text (never below 16 px).
+  useLayoutEffect(() => {
+    for (const el of root.current?.querySelectorAll<HTMLElement>('.pz-step .pz-word') ?? []) {
+      delete el.dataset.tight;
+      if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) el.dataset.tight = '';
+    }
+  });
 
   const judge = (now: (PhraseTile | null)[]) => {
     const check = onCheck(now.map((t) => t?.text ?? null));
@@ -172,7 +187,7 @@ export const StairsPuzzle: React.FC<StairsPuzzleProps> = ({ warmup, tiles, forma
 
   return (
     <div ref={root} className={many ? 'pz-many' : ''}>
-      <ol className="pz-stairs" data-testid="word-order-tray" style={{ '--n': n } as React.CSSProperties}>
+      <ol className="pz-stairs" data-testid="word-order-tray" style={{ '--n': n, '--top': `${topStepWidth(tiles.map((t) => t.text))}px` } as React.CSSProperties}>
         {placed.map((tile, i) => (
           <li
             key={i}
@@ -191,7 +206,6 @@ export const StairsPuzzle: React.FC<StairsPuzzleProps> = ({ warmup, tiles, forma
                 id={tile.uid}
                 text={format(tile.text)}
                 state={stateOf(i)}
-                className={isWordy(tile.text) ? 'is-wordy' : ''}
                 label={`${format(tile.text)}، الدرجة ${toArabicDigits(i + 1)}`}
                 locked={phase !== 'build' || locked.includes(i)}
                 onTap={() => takeOff(tile)}
