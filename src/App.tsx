@@ -56,7 +56,8 @@ import {
 } from './utils/reminderNotifications';
 import { Toast } from './components/Toast';
 import { SettingsView } from './components/SettingsView';
-import { MemorizationPath } from './components/MemorizationPath';
+import { PathScreen } from './components/path/PathScreen';
+import { detectHadithMilestone, type HadithMilestone } from './logic/pathView';
 import { FullHadithView } from './components/FullHadithView';
 import { LessonPlayer } from './components/LessonPlayer';
 import { FlashcardSessionPlayer } from './components/FlashcardSessionPlayer';
@@ -126,6 +127,10 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
   /** Hadith shown in the hadith sheet (null = closed). */
   const [sheetHadithId, setSheetHadithId] = useState<string | null>(null);
   const panelRefs = useRef<Partial<Record<TabView, HTMLDivElement | null>>>({});
+  /** Progress when practice started (memory only): compared on return to find a finished hadith. */
+  const practiceStartRef = useRef<UserProgress | null>(null);
+  /** A hadith finished in the practice that just closed; the path plays it once. */
+  const [milestone, setMilestone] = useState<HadithMilestone | null>(null);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [isRecitationRecording, setIsRecitationRecording] = useState(false);
   const [hasUserInteracted, setHasUserInteracted] = useState(false);
@@ -307,6 +312,13 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
 
   const navigateToView = (view: AppView, readerId: string | null = null) => {
     setHasUserInteracted(true);
+    // Back from practice: did a hadith become learned (or mastered)?
+    const before = practiceStartRef.current;
+    if (before) {
+      practiceStartRef.current = null;
+      const after = progressRef.current;
+      setMilestone(detectHadithMilestone(before, after, buildHadithPathNodes(after, sessionContext())));
+    }
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveLesson(null);
@@ -396,6 +408,8 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
 
   const handleStartDailySession = (allowExtraPractice = false) => {
     setHasUserInteracted(true);
+    practiceStartRef.current ??= progress;
+    setSheetHadithId(null);
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveLesson(null);
@@ -426,6 +440,8 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
 
   const handleStartChainBoss = (hadithId: string = JIBRIL_HADITH_ID) => {
     setHasUserInteracted(true);
+    practiceStartRef.current ??= progress;
+    setSheetHadithId(null);
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveLesson(null);
@@ -450,6 +466,8 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     progressOverride?: UserProgress
   ) => {
     setHasUserInteracted(true);
+    practiceStartRef.current ??= progress;
+    setSheetHadithId(null);
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveFlashcardSession(null);
@@ -469,6 +487,8 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
   const handleStartReinforcement = () => {
     const drillStage = buildReinforcementDrillStage(progress, HADITH_STAGES);
     setHasUserInteracted(true);
+    practiceStartRef.current ??= progress;
+    setSheetHadithId(null);
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveFlashcardSession(null);
@@ -790,14 +810,16 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       <div className="ui-panels" data-testid="tab-panels">
         {tabPanel(
           'stages',
-          <MemorizationPath
+          <PathScreen
             progress={progress}
             sessionContext={ctx}
-            activeStage={activeStage}
+            nodes={pathNodes}
+            active={activeView === 'stages'}
             onStartDailySession={handleStartDailySession}
-            onStartChainBoss={handleStartChainBoss}
-            onOpenReader={(hadithId) => openReader(hadithId)}
-            onOpenHadiths={() => navigateToView('hadiths')}
+            onOpenHadith={setSheetHadithId}
+            onOpenProgress={() => navigateToView('progress')}
+            milestone={milestone}
+            onMilestoneSeen={() => setMilestone(null)}
             goalNotice={
               progress.goalNoticePending
                 ? {
@@ -811,7 +833,6 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
                   }
                 : null
             }
-            onStartTypingChallenge={(stage, tier) => handleStartStage(stage, tier > 1, tier)}
           />
         )}
         {tabPanel('hadiths', <HadithsTab nodes={pathNodes} onOpenHadith={setSheetHadithId} />)}
@@ -875,7 +896,16 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
         />
       </PushPage>
 
-      <HadithSheet node={sheetNode} onClose={() => setSheetHadithId(null)} onOpenReader={(id) => openReader(id)} />
+      <HadithSheet
+        node={sheetNode}
+        progress={progress}
+        sessionContext={ctx}
+        onClose={() => setSheetHadithId(null)}
+        onContinue={() => handleStartDailySession(false)}
+        onOpenReader={(id) => openReader(id)}
+        onStartChainBoss={handleStartChainBoss}
+        onStartTypingChallenge={(stage, tier) => handleStartStage(stage, tier > 1, tier)}
+      />
 
       {splashOverlay}
       {toastOverlay}
