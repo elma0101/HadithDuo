@@ -18,13 +18,13 @@ import type {
   PassageTierProgress,
 } from './mnemonicEngine';
 import {
-  computeNextFlashcardState,
   resolveEffectiveFSRSOutcome,
   type FlashcardProgress,
   type FlashcardRating,
   type FlashcardRecitationSummary,
   type SilentConfidenceTelemetry,
 } from './flashcardEngine';
+import { scheduleReview } from './spacing';
 
 export interface ScheduledReviewItem {
   exerciseId: string;
@@ -63,6 +63,8 @@ export interface UserProgress {
   /** One map for every hadith, keyed by card id. */
   flashcardStates: Record<string, FlashcardProgress>;
   hadithStates: Record<string, HadithProgressState>;
+  /** Schedule of each hadith reviewed as one piece, keyed by hadith id (`applyWholeReview`). */
+  hadithReviews: Record<string, FlashcardProgress>;
   /** New cards per day, shared across hadiths. */
   dailyNewCards: DailyNewCardsLimit;
   /** Dev-only "simulate next day" offset; always 0 in production builds. */
@@ -119,6 +121,7 @@ export const INITIAL_USER_PROGRESS: UserProgress = {
   newCardsIntroducedCount: 0,
   flashcardStates: {},
   hadithStates: {},
+  hadithReviews: {},
   dailyNewCards: 3,
   dayOffset: 0,
   typingChallengeEnabled: false,
@@ -698,7 +701,7 @@ export function recordFlashcardRating(
   const today = getScheduleDay(progress, todayIso);
 
   const { effectiveRating } = resolveEffectiveFSRSOutcome(rating, telemetry);
-  const scheduledCard = computeNextFlashcardState(
+  const scheduledCard = scheduleReview(
     prevCard,
     cardId,
     rating,

@@ -268,10 +268,16 @@ The logo is the smiling lantern (السراج), approved by the owner; every ver
 
 ## 5. Learning engines — exact rules
 
-### 5.1 Spaced repetition (`flashcardEngine.ts`)
+### 5.1 Spaced repetition (`spacing.ts`, `sessionPlan.ts`, `flashcardEngine.ts`)
 - **Today** = the learner's local calendar day (`isoDateToDayNumber(getLocalDateIso())`) + a **dev-only** day offset. `dueDay` / `lastRatedDay` are day numbers (days since 1970-01-01).
-- **Daily queue** (`buildDailyFlashcardQueue`): due cards of every `learning` and `learned` hadith, most overdue first; then unseen cards of the **current hadith** in card order, up to `dailyNewCards` (3, 5 or 8, shared across hadiths). Extra practice (3 earliest-due cards) when nothing is left.
-- Card tiers 1 → 3 (good/easy promote, again demotes). Intervals: Again → today · Hard → 1 day or ×1.25 · Good → 1 → 3 → ×2.3 (min 7) · Easy → 3 → 6 → ×2.8 (min 10).
+- **When a card comes back** (`scheduleReview`, used by the rating and by the preview under the rating buttons, so both say the same day): tiers 1 → 3 (good/easy promote, again demotes); Again → today · Hard → 1 day or ×1.25 · Good → 1 → 3 → ×2.3 (min 7) · Easy → 3 → 6 → ×2.8 (min 10), then:
+  - a right answer on the same day changes nothing; forgotten then recalled on the same day → tomorrow;
+  - an early review keeps the gap, a late one that succeeds counts for a little more;
+  - gaps from 7 days on are spread by ±12% (fixed per card and repetition, no randomness), never above **90 days**. Longer gaps in old saves shorten at their next review.
+- **The session** (`planSession`, connected by `getSessionPlan` / `getSessionSummaryForDay` in `manuscriptMap.ts`, also used by the reminders): most urgent reviews first, up to **12 / 18 / 26 units** a day for the goals 3 / 5 / 8 (a unit is about 17 words). New cards only when the reviews fit: half of them above 70% of the limit, none when some must wait. From three started hadiths on, at least three are mixed (one item may be taken early). Two items of one hadith don't follow each other when avoidable. Reviews already done today count, so a second session gets only what is left of the day.
+- **Extra practice** when nothing is left: 5 cards, one per hadith first, the closest to being due; it cannot push a review away.
+- **Whole hadiths and the second recall of a new card** are planned but not shown yet (`PLAYER_SHOWS_WHOLE_HADITHS = false`): until the player supports them, a learned hadith keeps coming back card by card. `progress.hadithReviews` is ready for them.
+- `docs/design/spacing/simulate.ts` compares the old and new planners on a simulated learner; `learnerJourney.test.ts` follows one for 60 days through the app's functions.
 - **Silent confidence:** hesitant (> 14 s, a hint or a mistake) downgrades Good/Easy to Hard for scheduling.
 - `tier2PlusPassed`: set once a card shown at tier 2+ is rated good/easy by the learner (used by the unlock rule).
 
@@ -328,6 +334,7 @@ Saved to `localStorage['hadithduo_v5_state']`. Load order: v5 → else migrate `
 version: 5,
 flashcardStates: Record<cardId, { tier, stabilityDays, intervalDays, dueDay, reps, lapses, lastRatedDay, easeFactor,
                                   lastRating?, lastConfidence?, lastRecitationScore?, lastRecitationGrade?, weakWordIndices?, tier2PlusPassed? }>,
+hadithReviews: Record<hadithId, same as a card state>,   // whole-hadith schedule (added after v5 shipped: missing or invalid → {})
 hadithStates: Record<hadithId, { status: 'locked'|'learning'|'learned', unlockedAt, learnedAt,
                                  chainBossPassed, chainBossBestScore, masteredAt }>,
 newCardsIntroducedDay, newCardsIntroducedCount, dailyNewCards: 3|5|8, dayOffset (dev only),

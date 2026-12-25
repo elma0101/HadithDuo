@@ -117,7 +117,7 @@ Tests are pure and never call the network (no Gemini, no Edge TTS).
 
 ## How learning works
 
-- **One daily session** («ابدأ جلسة اليوم») mixes due reviews from every hadith being learned or reviewed, most overdue first, then new cards from the current hadith, up to the daily limit set in Settings (3, 5 or 8).
+- **One daily session** («ابدأ جلسة اليوم») mixes reviews from every hadith being learned or reviewed, the most urgent first and up to a daily limit, with new cards from the current hadith, up to the daily limit set in Settings (3, 5 or 8).
 - Spaced repetition runs on the learner's **local calendar days**. Development builds add a "simulate next day" button in Settings.
 - **Unlocking:** hadiths follow the Nawawi order. A hadith is *learned* when all its cards have been introduced and its Chain Boss (recite the whole hadith link by link) is passed. Hadiths too short for a Chain Boss are learned instead once every card has been recalled from its anchor words or blind with a good/easy rating. The next hadith then unlocks.
 - **90% mastery is only a badge** («رُتبة الإتقان»). It never blocks progress.

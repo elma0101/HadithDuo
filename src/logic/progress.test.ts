@@ -25,11 +25,12 @@ import {
   recordFlashcardRating,
   type UserProgress,
 } from './lessonEngine';
-import { buildDailyFlashcardQueue, type FlashcardProgress } from './flashcardEngine';
+import { splitDisplayWords } from './arabicText';
+import type { FlashcardProgress } from './flashcardEngine';
+import { REVIEW_LIMIT, unitsOf } from './sessionPlan';
 import { createProgressionContext, getDailySessionSummaryForProgress } from './manuscriptMap';
 import { isoDateToDayNumber } from './dates';
 import { getHadithCards, JIBRIL_HADITH_ID, listHadiths } from '../content/registry';
-import type { HadithFlashcard } from '../content/types';
 
 const TODAY = '2026-12-19';
 const TODAY_DAY = isoDateToDayNumber(TODAY)!;
@@ -384,89 +385,101 @@ test('the last hadith (#42) has no next hadith', () => {
 // §7 One daily session across all hadiths
 // ---------------------------------------------------------------------------
 
-/** Two hadiths: a 3-card "#1" (Jibril's first cards under other ids) and Jibril. */
-const jibrilCards = getHadithCards(JIBRIL_HADITH_ID);
-const fakeFirst: HadithFlashcard[] = jibrilCards.slice(0, 3).map((c, i) => ({
-  ...c,
-  id: `nawawi-1-c${i + 1}`,
-  hadithId: 'nawawi-1',
-  order: i + 1,
-}));
-const cardsOf = (id: string) => (id === 'nawawi-1' ? fakeFirst : id === JIBRIL_HADITH_ID ? jibrilCards : []);
-const state = (cardId: string, dueDay: number, tier: 1 | 2 | 3 = 2): FlashcardProgress => ({
+const state = (cardId: string, dueDay: number, intervalDays = 1): FlashcardProgress => ({
   cardId,
-  tier,
-  stabilityDays: 1,
-  intervalDays: 1,
+  tier: 2,
+  stabilityDays: intervalDays,
+  intervalDays,
   dueDay,
   reps: 1,
   lapses: 0,
-  lastRatedDay: dueDay - 1,
+  lastRatedDay: dueDay - intervalDays,
   easeFactor: 2.2,
 });
+const learnedState = { status: 'learned' as const, unlockedAt: TODAY, learnedAt: TODAY, chainBossPassed: true, chainBossBestScore: 90, masteredAt: null };
+/** Hadiths `learned` are finished, `current` is being learned; `cards` gives the saved schedules. */
+const learner = (learned: string[], current: string | null, cards: FlashcardProgress[], over: Partial<UserProgress> = {}): UserProgress => ({
+  ...INITIAL_USER_PROGRESS,
+  hadithStates: {
+    ...Object.fromEntries(learned.map((id) => [id, learnedState])),
+    ...(current ? { [current]: { ...learnedState, status: 'learning' as const, learnedAt: null, chainBossPassed: false } } : {}),
+  },
+  flashcardStates: Object.fromEntries(cards.map((c) => [c.cardId, c])),
+  ...over,
+});
+/** Saved, then loaded again. */
+const load = ({ v5 }: { v5: unknown }) => loadProgress(memoryStorage({ [PROGRESS_KEY_V5]: JSON.stringify(v5) }), realOptions());
+const session = (p: UserProgress, extra = false) => getDailySessionSummaryForProgress(p, extra, { todayIso: TODAY });
 
-test('daily session: due reviews from every hadith first, most overdue first; then new cards of the current hadith', () => {
+test('daily session: due reviews of every hadith, never two of one hadith in a row when avoidable, then new cards', () => {
   const T = TODAY_DAY;
-  const queue = buildDailyFlashcardQueue({
-    flashcardStates: {
-      'nawawi-1-c1': state('nawawi-1-c1', T - 1),
-      'nawawi-1-c2': state('nawawi-1-c2', T + 1), // not due
-      'nawawi-1-c3': state('nawawi-1-c3', T - 5),
-      'jibril-c1': state('jibril-c1', T - 3),
-      'jibril-c2': state('jibril-c2', T),
-    },
-    today: T,
-    newCardsIntroducedDay: 0,
-    newCardsIntroducedCount: 0,
-    dailyNewCards: 3,
-    reviewHadithIds: ['nawawi-1', JIBRIL_HADITH_ID],
-    currentHadithId: JIBRIL_HADITH_ID,
-    getCards: cardsOf,
-  });
-  assert.deepEqual(
-    queue.items.map((i) => i.card.id),
-    ['nawawi-1-c3', 'jibril-c1', 'nawawi-1-c1', 'jibril-c2', 'jibril-c3', 'jibril-c4', 'jibril-c5']
+  const queue = session(
+    learner(['nawawi-1'], JIBRIL_HADITH_ID, [
+      state('nawawi-1-c1', T - 1),
+      state('nawawi-1-c2', T + 1), // not due
+      state('nawawi-1-c3', T - 5),
+      state('jibril-c1', T - 3),
+      state('jibril-c2', T),
+    ])
   );
-  assert.deepEqual(
-    queue.items.map((i) => i.hadithId),
-    ['nawawi-1', JIBRIL_HADITH_ID, 'nawawi-1', JIBRIL_HADITH_ID, JIBRIL_HADITH_ID, JIBRIL_HADITH_ID, JIBRIL_HADITH_ID]
-  );
+  const reviews = queue.items.filter((i) => i.isDueReview);
+  assert.deepEqual(reviews.map((i) => i.card.id).sort(), ['jibril-c1', 'jibril-c2', 'nawawi-1-c1', 'nawawi-1-c3']);
+  assert.deepEqual(queue.items.filter((i) => i.isNew).map((i) => i.card.id), ['jibril-c3', 'jibril-c4', 'jibril-c5']);
+  assert.equal(queue.items[0].isNew, false, 'reviews first');
   assert.equal(queue.dueCount, 4);
   assert.equal(queue.newCount, 3);
   assert.equal(queue.currentHadithId, JIBRIL_HADITH_ID);
 });
 
 test('daily session: the new-card limit is a preference shared across hadiths', () => {
-  const base = {
-    flashcardStates: {},
-    today: TODAY_DAY,
-    reviewHadithIds: [JIBRIL_HADITH_ID],
-    currentHadithId: JIBRIL_HADITH_ID,
-    getCards: cardsOf,
-  };
-  const used2 = buildDailyFlashcardQueue({ ...base, newCardsIntroducedDay: TODAY_DAY, newCardsIntroducedCount: 2, dailyNewCards: 3 });
-  assert.equal(used2.newCount, 1);
-  const five = buildDailyFlashcardQueue({ ...base, newCardsIntroducedDay: 0, newCardsIntroducedCount: 0, dailyNewCards: 5 });
-  assert.equal(five.newCount, 5);
-  const eight = buildDailyFlashcardQueue({ ...base, newCardsIntroducedDay: TODAY_DAY - 1, newCardsIntroducedCount: 8, dailyNewCards: 8 });
-  assert.equal(eight.newCount, 8, "yesterday's count does not reduce today's quota");
-  const none = buildDailyFlashcardQueue({ ...base, currentHadithId: null, newCardsIntroducedDay: 0, newCardsIntroducedCount: 0 });
-  assert.equal(none.newCount, 0, 'no current hadith (all learned) → no new cards');
+  const at = (over: Partial<UserProgress>, current: string | null = JIBRIL_HADITH_ID) => session(learner([], current, [], over)).newCount;
+  assert.equal(at({ newCardsIntroducedDay: TODAY_DAY, newCardsIntroducedCount: 2, dailyNewCards: 3 }), 1);
+  assert.equal(at({ dailyNewCards: 5 }), 5);
+  assert.equal(at({ newCardsIntroducedDay: TODAY_DAY - 1, newCardsIntroducedCount: 8, dailyNewCards: 8 }), 8, "yesterday's count does not reduce today's quota");
+  assert.equal(at({}, null), 0, 'no current hadith (all learned) → no new cards');
 });
 
-test('daily session: extra practice when nothing is due and no new card is left', () => {
-  const states = Object.fromEntries(fakeFirst.map((c, i) => [c.id, state(c.id, TODAY_DAY + 3 + i)]));
-  const params = {
-    flashcardStates: states,
-    today: TODAY_DAY,
-    newCardsIntroducedDay: 0,
-    newCardsIntroducedCount: 0,
-    reviewHadithIds: ['nawawi-1'],
-    currentHadithId: 'nawawi-1',
-    getCards: cardsOf,
-  };
-  assert.equal(buildDailyFlashcardQueue(params).items.length, 0);
-  const extra = buildDailyFlashcardQueue({ ...params, allowExtraPractice: true });
-  assert.deepEqual(extra.items.map((i) => i.card.id), ['nawawi-1-c1', 'nawawi-1-c2', 'nawawi-1-c3']);
+test('daily session: extra practice takes 5 passages, one per hadith first, and never moves a review', () => {
+  const ids = ['nawawi-1', 'nawawi-3', 'nawawi-4', 'nawawi-5', 'nawawi-6', 'nawawi-7'];
+  const cards = ids.flatMap((id, h) => getHadithCards(id).map((c) => state(c.id, TODAY_DAY + 3 + h, 10)));
+  const p = learner(ids, null, cards);
+  assert.equal(session(p).items.length, 0);
+  const extra = session(p, true);
+  assert.deepEqual(extra.items.map((i) => i.hadithId).sort(), ids.slice(0, 5));
   assert.ok(extra.items.every((i) => !i.isDueReview && !i.isNew));
+  assert.deepEqual([extra.dueCount, extra.newCount], [0, 0]);
+  // Practised again and again on one day, the next review stays where the first rating put it.
+  const id = extra.items[0].card.id;
+  const once = recordFlashcardRating(p, id, 'good', TODAY);
+  let often = once;
+  for (let i = 0; i < 5; i++) often = recordFlashcardRating(often, id, 'easy', TODAY);
+  assert.deepEqual(often.flashcardStates[id], once.flashcardStates[id]);
+  // One started hadith only: it fills the five by itself.
+  const alone = learner([], JIBRIL_HADITH_ID, getHadithCards(JIBRIL_HADITH_ID).map((c) => state(c.id, TODAY_DAY + 3, 10)));
+  assert.equal(session(alone, true).items.length, 5);
+});
+
+test('hadithReviews: missing or invalid → none, cleaned like the cards, kept by save and load', () => {
+  const p = learner(['nawawi-1'], JIBRIL_HADITH_ID, [state('nawawi-1-c1', TODAY_DAY)]);
+  const { hadithReviews: _, ...before } = p;
+  assert.deepEqual(load({ v5: before }).progress.hadithReviews, {});
+  assert.deepEqual(load({ v5: { ...p, hadithReviews: 'x' } }).progress.hadithReviews, {});
+  const saved = state('nawawi-1', TODAY_DAY + 20, 20);
+  const cleaned = load({ v5: { ...p, hadithReviews: { 'nawawi-1': saved, evil: saved, 'nawawi-2': null, 'nawawi-3': { dueDay: 'x', intervalDays: -4 } } } }).progress.hadithReviews;
+  assert.deepEqual(cleaned['nawawi-1'], saved);
+  assert.deepEqual(Object.keys(cleaned).sort(), ['nawawi-1', 'nawawi-3']);
+  assert.deepEqual([cleaned['nawawi-3'].intervalDays, cleaned['nawawi-3'].dueDay], [0, TODAY_DAY]);
+});
+
+test('a save of the previous version: no card is rewritten, the first session is within the limit, long gaps shorten when reviewed', () => {
+  const ids = listHadiths().slice(0, 20).map((h) => h.id);
+  const cards = ids.flatMap((id, h) => getHadithCards(id).map((c, i) => (h === 0 ? state(c.id, TODAY_DAY, 448) : state(c.id, TODAY_DAY - i, 3 + h))));
+  const { hadithReviews: _, ...old } = learner(ids.slice(0, 19), ids[19], cards, { xp: 900 });
+  const { progress } = load({ v5: old });
+  assert.deepEqual(progress.flashcardStates, old.flashcardStates);
+  assert.equal(progress.xp, 900);
+  const first = session(progress);
+  const units = first.items.reduce((n, i) => n + unitsOf(splitDisplayWords(i.card.text).length), 0);
+  assert.ok(units <= REVIEW_LIMIT[3] && first.waiting > 0, `${units} units, ${first.waiting} waiting`);
+  assert.ok(recordFlashcardRating(progress, 'nawawi-1-c1', 'easy', TODAY).flashcardStates['nawawi-1-c1'].intervalDays <= 90);
 });

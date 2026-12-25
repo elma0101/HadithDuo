@@ -6,10 +6,8 @@
  * each day has a stable notification id and rescheduling never duplicates.
  */
 import type { UserProgress } from './lessonEngine';
-import { buildDailyFlashcardQueue } from './flashcardEngine';
-import { getCurrentHadithId, getReviewHadithIds } from './hadithProgress';
-import { getPathHadithIds, toArabicDigits, type SessionContext } from './manuscriptMap';
-import { getHadith, getHadithCards } from '../content/registry';
+import { getSessionSummaryForDay, toArabicDigits, type SessionContext } from './manuscriptMap';
+import { getHadith } from '../content/registry';
 import { getLocalDateIso, isoDateToDayNumber } from './dates';
 import { getDisplayedStreak, getStreakTodayIso } from './streak';
 
@@ -23,7 +21,7 @@ export interface ReminderSettings {
 }
 
 export interface DuePrediction {
-  /** Reviews due on that day if the learner does not practise before then. */
+  /** Reviews of that day's session if the learner does not practise before then (never above the daily limit). */
   dueCount: number;
   /** New cards of the current hadith available that day. */
   newAvailable: boolean;
@@ -61,24 +59,12 @@ function scheduleDayOf(progress: Pick<UserProgress, 'dayOffset'>, dateIso: strin
 }
 
 /**
- * Reviews due on schedule day `dayNumber` if the learner does not practise before then,
+ * Reviews in the session of schedule day `dayNumber` if the learner does not practise before then,
  * and whether the current hadith still has new cards for that day.
  */
 export function predictDueCount(progress: UserProgress, dayNumber: number, ctx: SessionContext = {}): DuePrediction {
-  const contentOptions = ctx.contentOptions ?? {};
-  const pathIds = getPathHadithIds(contentOptions);
-  const currentHadithId = getCurrentHadithId(progress, pathIds);
-  const summary = buildDailyFlashcardQueue({
-    flashcardStates: progress.flashcardStates ?? {},
-    today: dayNumber,
-    newCardsIntroducedDay: progress.newCardsIntroducedDay ?? 0,
-    newCardsIntroducedCount: progress.newCardsIntroducedCount ?? 0,
-    dailyNewCards: progress.dailyNewCards,
-    reviewHadithIds: getReviewHadithIds(progress, pathIds),
-    currentHadithId,
-    getCards: (hadithId) => getHadithCards(hadithId, contentOptions),
-  });
-  return { dueCount: summary.dueCount, newAvailable: summary.newCount > 0, currentHadithId };
+  const summary = getSessionSummaryForDay(progress, dayNumber, false, ctx);
+  return { dueCount: summary.dueCount, newAvailable: summary.newCount > 0, currentHadithId: summary.currentHadithId };
 }
 
 // ---------------------------------------------------------------------------

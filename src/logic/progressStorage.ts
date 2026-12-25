@@ -80,13 +80,21 @@ export function sanitizeCardStates(raw: unknown, fallbackDay: number): Record<st
   return result;
 }
 
+/** Whole-hadith schedules: the card rules, keyed by hadith id. Missing or invalid → none. */
+export function sanitizeHadithReviews(raw: unknown, fallbackDay: number): Record<string, FlashcardProgress> {
+  return Object.fromEntries(
+    Object.entries(sanitizeCardStates(raw, fallbackDay)).filter(([hadithId]) => HADITH_ID.test(hadithId))
+  );
+}
+
+const HADITH_ID = /^nawawi-\d{1,2}$/;
 const HADITH_STATUSES: readonly HadithStatus[] = ['locked', 'learning', 'learned'];
 
 export function sanitizeHadithStates(raw: unknown): Record<string, HadithProgressState> {
   if (!isObject(raw)) return {};
   const result: Record<string, HadithProgressState> = {};
   for (const [hadithId, value] of Object.entries(raw)) {
-    if (!/^nawawi-\d{1,2}$/.test(hadithId) || !isObject(value)) continue;
+    if (!HADITH_ID.test(hadithId) || !isObject(value)) continue;
     const status = HADITH_STATUSES.includes(value.status as HadithStatus)
       ? (value.status as HadithStatus)
       : 'locked';
@@ -106,7 +114,7 @@ export function sanitizeHadithStates(raw: unknown): Record<string, HadithProgres
 /** Fields shared by v4 and v5: lessons, XP, streak and preferences. */
 function sanitizeSharedFields(parsed: Raw): Omit<
   UserProgress,
-  'version' | 'flashcardStates' | 'hadithStates' | 'newCardsIntroducedDay' | 'newCardsIntroducedCount' | 'dailyNewCards' | 'dayOffset'
+  'version' | 'flashcardStates' | 'hadithStates' | 'hadithReviews' | 'newCardsIntroducedDay' | 'newCardsIntroducedCount' | 'dailyNewCards' | 'dayOffset'
 > {
   const voiceName: VoiceId =
     parsed.voiceName === 'Charon' || parsed.voiceName === 'Fenrir' || parsed.voiceName === 'Puck'
@@ -188,6 +196,7 @@ export function sanitizeProgressV5(raw: unknown, options: LoadOptions): UserProg
     version: 5,
     flashcardStates: sanitizeCardStates(parsed.flashcardStates, todayDay),
     hadithStates: sanitizeHadithStates(parsed.hadithStates),
+    hadithReviews: sanitizeHadithReviews(parsed.hadithReviews, todayDay),
     newCardsIntroducedDay: Math.floor(finiteOr(parsed.newCardsIntroducedDay, 0)),
     newCardsIntroducedCount: intAtLeast(parsed.newCardsIntroducedCount, 0, 0),
     dailyNewCards,
@@ -237,6 +246,7 @@ export function migrateV4ToV5(raw: unknown, options: LoadOptions): UserProgress 
     version: 5,
     flashcardStates,
     hadithStates: { [JIBRIL_HADITH_ID]: jibril },
+    hadithReviews: {},
     newCardsIntroducedDay: introducedDay + shift,
     newCardsIntroducedCount: intAtLeast(parsed.newCardsIntroducedCount, 0, 0),
     dailyNewCards: INITIAL_USER_PROGRESS.dailyNewCards,
@@ -252,7 +262,7 @@ export function migrateV4ToV5(raw: unknown, options: LoadOptions): UserProgress 
 /** A brand-new learner: the first hadith in path order is `learning`. */
 export function createFreshProgress(options: LoadOptions, keep: Partial<UserProgress> = {}): UserProgress {
   return applyHadithProgression(
-    { ...INITIAL_USER_PROGRESS, ...keep, version: 5, hadithStates: {}, flashcardStates: {}, dayOffset: 0 },
+    { ...INITIAL_USER_PROGRESS, ...keep, version: 5, hadithStates: {}, hadithReviews: {}, flashcardStates: {}, dayOffset: 0 },
     options.progression
   );
 }
