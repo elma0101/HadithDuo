@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clockDigits, clockPhrase, reminderDawn, REMINDER_PRESETS } from './reminderChoice';
+import { clockDigits, clockPhrase, hourWord, reminderDawn, REMINDER_PRESETS } from './reminderChoice';
 import { DEFAULT_REMINDER_TIME } from './reminders';
 
 test('the reminder time in Arabic, on a 12-hour clock', () => {
   assert.equal(clockPhrase('21:30'), '9:30 مساءً');
   assert.equal(clockPhrase('07:05'), '7:05 صباحًا');
-  assert.equal(clockPhrase('00:00'), '12:00 صباحًا');
-  assert.equal(clockPhrase('12:15'), '12:15 مساءً');
+  assert.equal(clockPhrase('00:00'), '12:00 ليلًا');
+  assert.equal(clockPhrase('12:15'), '12:15 ظهرًا');
   assert.deepEqual(REMINDER_PRESETS.map((p) => clockDigits(p.time)), ['7:00', '5:00', '8:00']);
+});
+
+test('the word for each of the 24 hours', () => {
+  const words = [...Array(4).fill('ليلًا'), ...Array(8).fill('صباحًا'), ...Array(3).fill('ظهرًا'), ...Array(3).fill('عصرًا'), ...Array(6).fill('مساءً')];
+  assert.deepEqual(Array.from({ length: 24 }, (_, hour) => hourWord(hour)), words);
 });
 
 test('the time chosen at first is one of the three ready ones', () => {
