@@ -23,7 +23,7 @@ export function loadOptions(): LoadOptions {
   };
 }
 
-function webAdapter(): StorageAdapter {
+export function webAdapter(): StorageAdapter {
   return typeof window !== 'undefined' && window.localStorage ? createLocalStorageAdapter(window.localStorage) : createMemoryAdapter();
 }
 

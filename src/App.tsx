@@ -77,7 +77,9 @@ import {
 } from './logic/manuscriptMap';
 import { createFreshProgress, loadProgress, saveProgress } from './logic/progressStorage';
 import type { ProgressSaver } from './logic/progressPersistence';
-import { INTRO_SHOWN_KEY, loadOptions, type StartupState } from './appStorage';
+import { INTRO_SHOWN_KEY, loadOptions, webAdapter, type StartupState } from './appStorage';
+import { backupFileName, createBackup, keepUndoCopy, readUndoCopy } from './logic/backup';
+import { exportBackupFile } from './utils/backupFile';
 import { isNativeApp, isTouchDevice } from './platform';
 import { useNativeShell } from './hooks/useNativeShell';
 import { resolveBackAction } from './logic/backNavigation';
@@ -606,12 +608,42 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     setProgress((prev) => ({ ...prev, voiceSource }));
   };
 
-  const handleResetProgress = () => {
+  const stopPractice = () => {
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveFlashcardSession(null);
     setActiveLesson(null);
     setActiveChainBoss(null);
+  };
+
+  /** An import happened since the app started: Settings offers to undo it. */
+  const [canUndoImport, setCanUndoImport] = useState(false);
+  const [backupStorage] = useState(() => startup?.storage ?? webAdapter());
+
+  const handleExportBackup = async () => {
+    const now = new Date();
+    const result = await exportBackupFile(backupFileName(now), createBackup(progressRef.current, now));
+    if (result === 'done') setProgress((prev) => ({ ...prev, lastBackupAt: getLocalDateIso(now) }));
+    return result;
+  };
+
+  /** Replaces the progress, only once the current one is safely kept. */
+  const handleImportBackup = async (imported: UserProgress) => {
+    if (!(await keepUndoCopy(backupStorage, progressRef.current))) return false;
+    stopPractice();
+    setProgress(imported);
+    setCanUndoImport(true);
+    return true;
+  };
+
+  const handleUndoImport = (previous: UserProgress) => {
+    stopPractice();
+    setProgress(previous);
+    setCanUndoImport(false);
+  };
+
+  const handleResetProgress = () => {
+    stopPractice();
     setProgress((prev) =>
       createFreshProgress(loadOptions(), {
       soundEnabled: prev.soundEnabled,
@@ -624,6 +656,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       dailyNewCards: prev.dailyNewCards,
       onboardingCompletedAt: prev.onboardingCompletedAt,
       reminder: prev.reminder,
+      lastBackupAt: prev.lastBackupAt,
     }));
   };
 
@@ -896,6 +929,13 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           onSelectVoice={handleSelectVoice}
           onSelectVoiceSource={handleSelectVoiceSource}
           onResetProgress={handleResetProgress}
+          backup={{
+            canUndo: canUndoImport,
+            onExport: handleExportBackup,
+            onImport: handleImportBackup,
+            readUndoCopy: () => readUndoCopy(backupStorage, loadOptions()),
+            onUndo: handleUndoImport,
+          }}
           reminder={
             isNativeApp()
               ? {

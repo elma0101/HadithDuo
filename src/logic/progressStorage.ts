@@ -161,6 +161,7 @@ function sanitizeSharedFields(parsed: Raw): Omit<
     streakFreezeUsedFor: isoOrNull(parsed.streakFreezeUsedFor),
     streakFreezeNoticeShownFor: isoOrNull(parsed.streakFreezeNoticeShownFor),
     reminder: sanitizeReminderSettings(parsed.reminder),
+    lastBackupAt: isoOrNull(parsed.lastBackupAt),
   };
 }
 
