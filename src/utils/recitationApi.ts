@@ -55,12 +55,12 @@ export const RECITATION_CLIENT_TIMEOUT_MS = 35_000;
  */
 export type RecitationAvailability = 'available' | 'unavailable' | 'offline';
 
-/** A free host puts the server to sleep when idle; waking it takes about a minute. */
+/** A free host may put an idle server to sleep; waking it can take up to a minute. */
 const WAKE_LIMIT_MS = 90_000;
 const WAKE_RETRY_MS = 3_000;
 /** Failed connections in a row before giving up: no server at all, not a sleeping one. */
 const MAX_CONNECTION_FAILURES = 3;
-/** Without an answer for this long, the server may be asleep again (Render: 15 minutes). */
+/** Without an answer for this long, the server may be asleep again. */
 const STALE_AFTER_MS = 10 * 60_000;
 
 /**
