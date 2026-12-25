@@ -19,6 +19,7 @@ import {
   type PathNode,
   type SessionContext,
 } from '../../logic/manuscriptMap';
+import { streakDaysPhrase } from '../../logic/countedNouns';
 import { hadithStateLine } from '../../logic/hadithList';
 import {
   WORLD_ABOVE_PX,
@@ -235,7 +236,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
             className="ui-chip"
             data-testid="streak-badge"
             data-status={streak.status}
-            aria-label={`السلسلة: ${toArabicDigits(streak.days)} يومًا${streak.freezeAvailable && streak.status !== 'protected' ? '، يوم حماية متاح' : ''}`}
+            aria-label={`السلسلة: ${streakDaysPhrase(streak.days)}${streak.freezeAvailable && streak.status !== 'protected' ? '، يوم حماية متاح' : ''}`}
             onClick={onOpenProgress}
           >
             <span>

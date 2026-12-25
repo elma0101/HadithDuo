@@ -34,7 +34,7 @@ export const HadithsTab: React.FC<HadithsTabProps> = ({ nodes, onOpenHadith }) =
 
   return (
     <div className="ui-column pb-6" data-testid="hadiths-tab">
-      <header className="ui-safe-top px-[18px] pt-[18px] pb-2.5">
+      <header className="ui-safe-top px-[18px] pb-2.5">
         <h1 className="ui-title">الأحاديث</h1>
       </header>
       <div className="relative">

@@ -1,16 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, Loader2, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
-import { HADITH_STAGES } from '../data/hadithJibril';
-import { getHadith, getHadithCards, JIBRIL_HADITH_ID } from '../content/registry';
+import { getHadith, JIBRIL_HADITH_ID } from '../content/registry';
 import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
 
-interface ReaderSection {
-  id: string;
-  order: number;
-  title: string;
-  text: string;
-  done: boolean;
-}
 import { formatHadithText, UserProgress } from '../logic/lessonEngine';
 import {
   buildWeightedWordTimings,
@@ -24,7 +16,9 @@ import {
   stopVoicePlayback,
   VoicePlaybackState,
 } from '../utils/voicePlayer';
+import { passagesPhrase } from '../logic/countedNouns';
 import { toArabicDigits } from '../logic/manuscriptMap';
+import { readerSections } from '../logic/readerSections';
 
 interface FullHadithViewProps {
   progress: UserProgress;
@@ -50,9 +44,6 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
 }) => {
   const hadith = getHadith(hadithId, CLIENT_CONTENT_OPTIONS) ?? getHadith(JIBRIL_HADITH_ID);
   const FULL_HADITH_TEXT = hadith?.text ?? '';
-  const isJibril = hadith?.id === JIBRIL_HADITH_ID;
-  // Jibril keeps its 7 stage sections; other hadiths are shown by their cards.
-  const sectionLabel = isJibril ? 'المرحلة' : 'المقطع';
   const [fontScale, setFontScale] = useState<FontScale>('md');
   const [highlightMastered, setHighlightMastered] = useState<boolean>(true);
   const [voiceState, setVoiceState] = useState<VoicePlaybackState>({
@@ -64,7 +55,6 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
   const [playbackDurationSec, setPlaybackDurationSec] = useState(0);
   const [exactWordTimings, setExactWordTimings] = useState<WordTiming[] | null>(null);
   const [activeSpokenText, setActiveSpokenText] = useState<string>('');
-  const [scopeKey, setScopeKey] = useState<string | null>(null);
   const [completedScopeKey, setCompletedScopeKey] = useState<string | null>(null);
   const [maxReachedWordIdx, setMaxReachedWordIdx] = useState(-1);
 
@@ -84,21 +74,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
     };
   }, [onVoiceActivityChange]);
 
-  const coreStages: ReaderSection[] = isJibril
-    ? HADITH_STAGES.filter((s) => !s.isMasterReview).map((s) => ({
-        id: s.id,
-        order: s.order,
-        title: s.title,
-        text: s.text,
-        done: progress.completedStageIds.includes(s.id),
-      }))
-    : getHadithCards(hadith?.id ?? JIBRIL_HADITH_ID, CLIENT_CONTENT_OPTIONS).map((c) => ({
-        id: c.id,
-        order: c.order,
-        title: c.topicCue,
-        text: c.text,
-        done: (progress.flashcardStates?.[c.id]?.reps ?? 0) > 0,
-      }));
+  const sections = useMemo(() => readerSections(hadith?.id ?? JIBRIL_HADITH_ID, progress, CLIENT_CONTENT_OPTIONS), [hadith?.id, progress]);
 
   const fontSizeClass =
     fontScale === 'sm'
@@ -123,7 +99,6 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
     setPlaybackTimeSec(0);
     setPlaybackDurationSec(0);
     setActiveSpokenText(text);
-    setScopeKey(keyId);
     setCompletedScopeKey(null);
     setMaxReachedWordIdx(-1);
 
@@ -181,7 +156,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
   const isFullCompleted = completedScopeKey === 'full-hadith';
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+    <main className="max-w-4xl mx-auto px-4 sm:px-6 ui-safe-top pb-8 sm:pb-10 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <button
           type="button"
@@ -302,108 +277,55 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
           data-testid="full-hadith-text"
           className={`hadith-justified ${fontSizeClass} leading-[2.2]`}
         >
-          {(() => {
-            let globalWordCounter = 0;
-            const fullCompleted = completedScopeKey === 'full-hadith';
-            const fullTracked = scopeKey === 'full-hadith';
-            return highlightMastered ? (
-              coreStages.map((stage, idx) => {
-                const isMastered = stage.done;
-                const stageWords = splitArabicWords(
-                  formatHadithText(stage.text, progress.tashkeelEnabled)
-                );
-                const stageOffset = globalWordCounter;
-                globalWordCounter += stageWords.length;
-
-                const isReadingFull =
-                  voiceState.status === 'playing' && voiceState.activeKey === 'full-hadith';
-                const isReadingThisStage =
-                  voiceState.status === 'playing' && voiceState.activeKey === stage.id;
-                const isReadingScope = isReadingFull || isReadingThisStage;
-                const isThisStageTracked = scopeKey === stage.id;
-                const isCompletedScope = fullCompleted || completedScopeKey === stage.id;
-
-                return (
-                  <React.Fragment key={stage.id}>
-                    <span
-                      className={
-                        isMastered
-                          ? 'bg-[#f2b857]/12 border-b border-[#f2b857]/35 rounded px-1 py-0.5'
-                          : ''
-                      }
-                    >
-                      {stageWords.map((w, wIdx) => {
-                        const localIdx = isReadingFull || fullTracked || fullCompleted
-                          ? stageOffset + wIdx
-                          : wIdx;
-                        const activeForScope =
-                          isReadingFull || isReadingThisStage ? activeWordIdx : -1;
-                        const maxForScope =
-                          fullTracked || isThisStageTracked ? maxReachedWordIdx : -1;
-                        const illumination = resolveWordIlluminationState({
-                          wordIndex: localIdx,
-                          isPlaying: isReadingScope,
-                          activeWordIndex: activeForScope,
-                          maxReachedWordIndex: maxForScope,
-                          isCompleted: isCompletedScope,
-                        });
-                        return (
-                          <React.Fragment key={wIdx}>
-                            {wIdx > 0 ? ' ' : ''}
-                            <span
-                              data-word-idx={stageOffset + wIdx}
-                              data-illumination={illumination}
-                              className={`hadith-word hadith-word-${illumination}`}
-                            >
-                              {w}
-                            </span>
-                          </React.Fragment>
-                        );
-                      })}
-                    </span>
-                    {idx < coreStages.length - 1 ? ' ' : ''}
-                  </React.Fragment>
-                );
-              })
-            ) : (
-              <span>
-                {splitArabicWords(
-                  formatHadithText(FULL_HADITH_TEXT, progress.tashkeelEnabled)
-                ).map((w, wIdx) => {
-                  const isReadingFull =
-                    voiceState.status === 'playing' && voiceState.activeKey === 'full-hadith';
-                  const illumination = resolveWordIlluminationState({
-                    wordIndex: wIdx,
-                    isPlaying: isReadingFull,
-                    activeWordIndex: isReadingFull ? activeWordIdx : -1,
-                    maxReachedWordIndex: fullTracked ? maxReachedWordIdx : -1,
-                    isCompleted: fullCompleted,
-                  });
-                  return (
+          {sections.map((section, idx) => {
+            const readingFull = voiceState.status === 'playing' && voiceState.activeKey === 'full-hadith';
+            const reading = readingFull || (voiceState.status === 'playing' && voiceState.activeKey === section.id);
+            return (
+              <React.Fragment key={section.id}>
+                <span
+                  data-memorized={section.done || undefined}
+                  className={
+                    highlightMastered && section.done
+                      ? 'bg-[#f2b857]/12 border-b border-[#f2b857]/35 rounded px-1 py-0.5'
+                      : ''
+                  }
+                >
+                  {splitArabicWords(formatHadithText(section.text, progress.tashkeelEnabled)).map((w, wIdx) => (
                     <React.Fragment key={wIdx}>
                       {wIdx > 0 ? ' ' : ''}
                       <span
-                        data-word-idx={wIdx}
-                        data-illumination={illumination}
-                        className={`hadith-word hadith-word-${illumination}`}
+                        data-word-idx={section.firstWord + wIdx}
+                        data-illumination={
+                          reading
+                            ? resolveWordIlluminationState({
+                                wordIndex: readingFull ? section.firstWord + wIdx : wIdx,
+                                isPlaying: true,
+                                activeWordIndex: activeWordIdx,
+                                maxReachedWordIndex: maxReachedWordIdx,
+                                isCompleted: false,
+                              })
+                            : 'rest'
+                        }
+                        className="reader-word"
                       >
                         {w}
                       </span>
                     </React.Fragment>
-                  );
-                })}
-              </span>
+                  ))}
+                </span>
+                {idx < sections.length - 1 ? ' ' : ''}
+              </React.Fragment>
             );
-          })()}
+          })}
         </div>
 
         {/* Stage breakdown quick-practice bar */}
         <section className="mt-10 pt-6 border-t border-[#f2b857]/15">
           <h2 className="text-sm font-bold text-[#faeccb] mb-4">
-            مقاطع الحديث ({toArabicDigits(coreStages.length)} {isJibril ? 'مراحل' : 'مقاطع'})
+            مقاطع الحديث ({passagesPhrase(sections.length)})
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {coreStages.map((stage) => {
+            {sections.map((stage) => {
               const done = stage.done;
               const isStagePlaying =
                 (voiceState.status === 'playing' || voiceState.status === 'loading') &&
@@ -415,7 +337,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 text-xs text-[#989ec2]">
-                      <span>{sectionLabel} {toArabicDigits(stage.order)}</span>
+                      <span>المقطع {toArabicDigits(stage.order)}</span>
                       {done && (
                         <>
                           <span aria-hidden="true">·</span>

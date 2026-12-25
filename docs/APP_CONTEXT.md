@@ -227,7 +227,7 @@ Routing is a state machine in `App.tsx` (routes in `viewRouting.ts`). The phone 
    - **Session end** (`SessionEnd`): a star per finished passage (6 at most, then «+ ٣»), the three numbers as gold bars, and what the current hadith still needs (Chain Boss, or the number of tier-2 reviews left).
 6. **Chain Boss** (`ChainBossPlayer`) for the selected hadith: recite each link from its opening, reveal, rate Forgot / Hard / Fluent; optional voice recitation per link. Same screens as the daily session (three lamps).
 7. **Lesson player** (Jibril only): stage quizzes, typing tiers with fading cues, reinforcement drill.
-8. **Reader** (`FullHadithView`, `#/reader/<id>`): full text with TTS and word highlighting; Jibril by stages, other hadiths by cards.
+8. **Reader** (`FullHadithView`, `#/reader/<id>`): full text with TTS and word highlighting. Every hadith, Jibril too, is shown by its cards (`src/logic/readerSections.ts`; a test checks that they rebuild the exact text), marked memorized from `flashcardStates`. At rest the text is at full strength; unread words are softer only while audio plays (`.reader-word`).
 9. **الإعدادات** (`SettingsView.tsx`): grouped rows, no paragraph under any row; details live in sheets.
    - **الحفظ:** هدفك اليومي (sheet: 3 / 5 / 8 new cards, the student plays `happy` on a new pick), التذكير اليومي (switch, then the time; native app only; the blocked-by-the-phone message and button stay).
    - **الصوت:** صوت القارئ (sheet: a tap selects and plays a reviewed card; hidden when only one voice is bundled), القراءة التلقائية, المؤثرات الصوتية (`soundEnabled`), أجواء الفجر (disabled and dimmed while effects are off).

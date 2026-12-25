@@ -6,6 +6,7 @@ import React, { useMemo } from 'react';
 import { Flame, Snowflake, SlidersHorizontal } from 'lucide-react';
 import { HADITH_STAGES } from '../../data/hadithJibril';
 import type { UserProgress } from '../../logic/lessonEngine';
+import { streakDays, streakDaysPhrase } from '../../logic/countedNouns';
 import { getDisplayedStreak } from '../../logic/streak';
 import { streakLanternState } from '../../logic/characterCues';
 import { streakWeek } from '../../logic/pathView';
@@ -31,6 +32,7 @@ const SQUARE_LABEL = { practised: 'تدرّبت', protected: 'يوم حماية'
 export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessionContext, onOpenSettings }) => {
   const { contentOptions, todayIso } = sessionContext;
   const streak = getDisplayedStreak(progress, todayIso ?? '');
+  const days = streakDays(streak.days);
   const week = streakWeek(progress, todayIso ?? '');
   const current = nodes.find((n) => n.isCurrent) ?? null;
   const metrics = useMemo(
@@ -51,7 +53,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessi
 
   return (
     <div className="ui-column pb-6" data-testid="progress-tab">
-      <header className="ui-safe-top flex items-center justify-between px-[18px] pt-[18px] pb-2.5">
+      <header className="ui-safe-top flex items-center justify-between px-[18px] pb-2.5">
         <h1 className="ui-title">تقدّمي</h1>
         <button type="button" className="ui-icon-btn" aria-label="الإعدادات" data-testid="open-settings" onClick={onOpenSettings}>
           <SlidersHorizontal aria-hidden="true" />
@@ -69,10 +71,13 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessi
           )}
         </div>
         <div>
-          <b className="block text-[46px] leading-[1.1]" data-testid="progress-streak-days">
-            {toArabicDigits(streak.days)}
-          </b>
-          يومًا متتاليًا
+          {days.number && (
+            <b className="block text-[46px] leading-[1.1]" aria-hidden="true" data-testid="progress-streak-days">
+              {days.number}
+            </b>
+          )}
+          <span aria-hidden="true">{days.words}</span>
+          <span className="sr-only">{streakDaysPhrase(streak.days)}</span>
         </div>
         <ol className="ui-week" data-testid="progress-week" aria-label="آخر سبعة أيام">
           {week.map((d) => (

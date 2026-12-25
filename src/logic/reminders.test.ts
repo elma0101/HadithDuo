@@ -72,6 +72,7 @@ test('Arabic count wording', () => {
   assert.equal(reviewsPhrase(12), '١٢ مراجعة');
   assert.equal(streakPhrase(5), 'سلسلة ٥ أيام');
   assert.equal(streakPhrase(14), 'سلسلة ١٤ يومًا');
+  assert.equal(streakPhrase(100), 'سلسلة ١٠٠ يوم');
 });
 
 test('predictDueCount: reviews accumulate when the learner does not practise', () => {
