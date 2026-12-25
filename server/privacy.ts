@@ -8,7 +8,7 @@ export const PRIVACY_POLICY_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>سياسة الخصوصية · HadithDuo</title>
+<title>سياسة الخصوصية لتطبيق سراج الحديث</title>
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; background: #14172b; color: #faeccb; font: 16px/1.8 system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
@@ -24,7 +24,7 @@ export const PRIVACY_POLICY_HTML = `<!doctype html>
 <body>
 <main>
 <section lang="ar">
-  <h1>سياسة الخصوصية لتطبيق HadithDuo</h1>
+  <h1>سياسة الخصوصية لتطبيق سراج الحديث</h1>
   <p class="updated">آخر تحديث: ٢٠٢٦</p>
   <h2>التسجيلات الصوتية</h2>
   <p>عند استخدام «التسميع الصوتي» يُرسل تسجيل صوتك إلى خادم التطبيق لغرض واحد فقط: تقييم تسميعك للحديث. يُعالَج التسجيل في الذاكرة ثم يُتخلَّص منه فورًا، ولا يُحفظ أبدًا. ولا يُحتفظ بالنص المستخرج من التسجيل.</p>
@@ -39,7 +39,7 @@ export const PRIVACY_POLICY_HTML = `<!doctype html>
   <p>لأي سؤال عن الخصوصية: <span class="contact">${PRIVACY_CONTACT_PLACEHOLDER}</span></p>
 </section>
 <section class="en" lang="en" dir="ltr">
-  <h1>HadithDuo privacy policy</h1>
+  <h1>Siraj al-Hadith privacy policy</h1>
   <h2>Voice recordings</h2>
   <p>When you use voice recitation, your recording is sent to the app's server for one purpose only: grading your recitation of the hadith. It is processed in memory and discarded immediately; recordings are never stored. Transcripts are not kept.</p>
   <p>The server uses Google Gemini to transcribe the audio; nothing but the recording itself is sent to it.</p>

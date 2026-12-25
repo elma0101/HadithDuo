@@ -1,6 +1,6 @@
-# HadithDuo server: the recitation API (and, unless API_ONLY=1, the web app).
-# Build:  docker build -t hadithduo .
-# Run:    docker run --rm -p 8080:8080 -e GEMINI_API_KEY=... hadithduo
+# Siraj al-Hadith server: the recitation API (and, unless API_ONLY=1, the web app).
+# Build:  docker build -t sirajalhadith .
+# Run:    docker run --rm -p 8080:8080 -e GEMINI_API_KEY=... sirajalhadith
 # Needs the Git LFS files checked out (bundled audio) when serving the web app.
 
 FROM node:22-bookworm-slim AS build

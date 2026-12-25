@@ -1,6 +1,6 @@
-# HadithDuo — Complete App Context
+# سراج الحديث (Siraj al-Hadith) — Complete App Context
 
-> Purpose of this document: give a specification / decision agent a complete, accurate picture of what HadithDuo is today, how it works, and where its limits are, so that next steps and tasks can be planned.
+> Purpose of this document: give a specification / decision agent a complete, accurate picture of what Siraj al-Hadith is today, how it works, and where its limits are, so that next steps and tasks can be planned.
 > Snapshot date: 2026-12-19 · End of Phase 1 (multi-hadith core) · branch `feat/phase-1c-path-library-hadiths`, based on `main` @ `6d42e80`.
 > All facts below were verified against the source code. File paths are relative to the repo root.
 
@@ -8,16 +8,18 @@
 
 ## 1. Product summary
 
-**HadithDuo** is a Duolingo-style web app for memorizing prophetic hadith **word-for-word in Arabic**.
+**سراج الحديث (Siraj al-Hadith)** is an app for memorizing prophetic hadith **word-for-word in Arabic**, with short lessons, puzzles, spaced repetition and voice recitation.
 
-- **End objective (owner's goal):** a complete and convenient hadith memorization app in Duolingo style, covering the **42 hadiths of al-Arbaʿīn al-Nawawiyya**.
+Called HadithDuo until December 2026; storage keys keep the old prefix.
+
+- **End objective (owner's goal):** a complete and convenient hadith memorization app, with short daily lessons, covering the **42 hadiths of al-Arbaʿīn al-Nawawiyya**.
 - **Current scope:** the engine runs any number of hadiths from JSON content files. Three exist:
   - **#2 Hadith Jibril** — `reviewed`, fully learnable in every build (plus Jibril-only extras: stage lessons, typing tiers, reinforcement drill);
   - **#1 «إنما الأعمال بالنيات»** and **#16 «لا تغضب»** — `draft`, visible in **dev builds only** until the owner reviews them.
   The other hadiths appear as "coming soon" in the path and library.
 - **Audience & language:** Arabic speakers. The UI is 100% Arabic, RTL (`<html lang="ar" dir="rtl">`), Arabic-Indic digits throughout. No translation fields.
 - **Platform:** responsive web app (desktop + mobile browser). No native app, no PWA/offline mode, no accounts.
-- **Origin:** bootstrapped in Google AI Studio. Package `hadithduo` (v0.1.0); `metadata.json` and the `DISABLE_HMR` switch are kept so it can still be opened there. Setup: `README.md`.
+- **Origin:** bootstrapped in Google AI Studio. Package `sirajalhadith` (v0.1.0); `metadata.json` and the `DISABLE_HMR` switch are kept so it can still be opened there. Setup: `README.md`.
 
 ### Product rules decided by the owner (Phase 1)
 1. **Flashcard spaced repetition is the only main learning loop.** New hadiths get flashcards only; stage lessons, typing tiers and the reinforcement drill are Jibril-only extras.
@@ -355,7 +357,7 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 ---
 
 ## 7b. Mobile app (Capacitor, Phase 3)
-- `android/` and `ios/` (Capacitor 9), `webDir: dist`, app id `com.hadithduo.app` (`capacitor.config.ts`). `npm run build:mobile` = `vite build --mode mobile` (reads `.env.mobile`, requires `VITE_API_BASE_URL`) + `cap sync`. Plugins: preferences, app, splash-screen, status-bar, local-notifications, haptics.
+- `android/` and `ios/` (Capacitor 9), `webDir: dist`, app id `com.sirajalhadith.app` (`capacitor.config.ts`). `npm run build:mobile` = `vite build --mode mobile` (reads `.env.mobile`, requires `VITE_API_BASE_URL`) + `cap sync`. Plugins: preferences, app, splash-screen, status-bar, local-notifications, haptics.
 - **Storage** (`src/logic/storageAdapter.ts`, `progressPersistence.ts`, `src/appStorage.ts`): async adapter (localStorage on the web, Preferences in the app). Progress and the device id load before the first render (short navy screen); saves are debounced (400 ms) and flushed when the page hides or the app goes to the background. First native launch copies `hadithduo_v5_state` / v4 / device id from the WebView's localStorage once (marker `hadithduo_web_copy_done`).
 - **Phone shell** (`src/hooks/useNativeShell.ts`, `src/logic/backNavigation.ts`): back button follows the order in §4 (opening, sheet, player, settings, reader, tabs, exit). Background: stops voice, ambience (stays off until the next tap) and any recording (discarded, «التسجيل توقف»), saves progress.
 - **Touch devices** (`(hover: none)` or native): no hover sounds, no fullscreen, no button callouts; safe-area insets on the sky header, page headers, player headers, sheets and the tab bar; they come only from `--safe-top/right/bottom/left` (`src/index.css`), which Capacitor's `SystemBars` fills on Android (`insetsHandling: 'css'`; `env()` is wrong in WebViews before 140); session headers are sticky and `SkyVeil` repeats the sky behind them, so content fades out below the stars; `viewport-fit=cover`; status bar dark style over the navy theme. Intro splash at most once a day in the app.

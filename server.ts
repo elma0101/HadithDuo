@@ -67,7 +67,7 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     const mode = production ? (process.env.API_ONLY === '1' ? 'production, API only' : 'production') : 'development';
-    console.log(`hadithduo server listening on http://0.0.0.0:${PORT} (${mode})`);
+    console.log(`sirajalhadith server listening on http://0.0.0.0:${PORT} (${mode})`);
   });
 }
 

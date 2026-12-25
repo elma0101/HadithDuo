@@ -1,6 +1,6 @@
 {
-  "name": "hadithduo",
-  "description": "منصة تفاعلية ممتعة لحفظ حديث جبريل عليه السلام خطوة بخطوة بأسلوب التعلم الذكي.",
+  "name": "sirajalhadith",
+  "description": "احفظ أحاديث الأربعين النووية بلفظها خطوة بخطوة، بتمارين قصيرة ومراجعة منتظمة.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

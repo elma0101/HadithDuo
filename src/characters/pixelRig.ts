@@ -1,5 +1,5 @@
 /**
- * HadithDuo pixel characters: a tiny layered pixel rig, ported from the approved prototype
+ * Siraj al-Hadith pixel characters: a tiny layered pixel rig, ported from the approved prototype
  * (`docs/prompts/characters/characters.js`). Each character is redrawn on a 56 × 56 grid
  * from a pose, so an animation is a few numbers and needs no image files.
  *

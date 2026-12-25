@@ -15,8 +15,8 @@ export interface VoicePlaybackState {
 // Caches of the dev network path only (bundled audio needs none).
 const blobUrlCache = new Map<string, string>();
 const timestampsCache = new Map<string, WordTiming[]>();
-const STORAGE_AUDIO_PREFIX = 'hadithduo_audio_v1:';
-const STORAGE_TS_PREFIX = 'hadithduo_ts_v1:';
+export const STORAGE_AUDIO_PREFIX = 'hadithduo_audio_v1:';
+export const STORAGE_TS_PREFIX = 'hadithduo_ts_v1:';
 const MAX_LOCAL_AUDIO_BYTES = 450_000; // Stay safely under browser 5MB localStorage quota
 
 let activeAudio: HTMLAudioElement | null = null;

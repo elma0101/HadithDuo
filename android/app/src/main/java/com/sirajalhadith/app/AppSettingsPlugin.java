@@ -1,4 +1,4 @@
-package com.hadithduo.app;
+package com.sirajalhadith.app;
 
 import android.content.Intent;
 import android.net.Uri;

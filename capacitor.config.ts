@@ -4,8 +4,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * The app id and name, in one place. `npx cap add` copies them into android/ and ios/ when
  * the native projects are created; to change them later, see docs/RELEASE.md.
  */
-export const APP_ID = 'com.hadithduo.app';
-export const APP_NAME = 'HadithDuo';
+export const APP_ID = 'com.sirajalhadith.app';
+export const APP_NAME = 'سراج الحديث';
 
 /**
  * Local device testing only (`CAP_LOCAL_API_TEST=1 npm run build:mobile` with
