@@ -1,11 +1,10 @@
 /**
  * The three daily goals (Phase 4 §1). Each sets `dailyNewCards`.
  *
- * Minutes are estimated from the real content and scheduler, not the first week only:
- * a card averages ~17 words (~10.5 s of audio); a new card's six steps take ~100 s and a
- * review ~25 s. Simulating 60 days with the app's scheduler, the daily load settles at
- * about 11–13 min (3/day), 18–21 min (5/day) and 28–34 min (8/day) once reviews have
- * accumulated (week 1 alone: ~7, ~12, ~18 min). The labels round those to 10/20/30.
+ * Minutes: a full day, with all its new passages, rounded. `scripts/goal-minutes.ts` lives
+ * 60 days with the current planner (measured 2026-12-25): an average day is about 6, 7 and
+ * 9 min, because the next hadith waits until this one is known; one day in ten is over 9, 12
+ * and 16 min, and the longest are 13, 15 and 21.
  */
 import type { DailyNewCardsLimit } from './lessonEngine';
 
@@ -18,12 +17,21 @@ export interface DailyGoalOption {
 
 export const DAILY_GOAL_OPTIONS: readonly DailyGoalOption[] = [
   { cards: 3, name: 'خفيف', minutes: 10 },
-  { cards: 5, name: 'منتظم', minutes: 20 },
-  { cards: 8, name: 'مكثف', minutes: 30 },
+  { cards: 5, name: 'منتظم', minutes: 15 },
+  { cards: 8, name: 'مكثف', minutes: 20 },
 ];
+
+/** «نحو ١٠ دقائق». */
+function aboutMinutes(option: DailyGoalOption, toDigits: (n: number) => string): string {
+  return `نحو ${toDigits(option.minutes)} ${option.minutes <= 10 ? 'دقائق' : 'دقيقة'}`;
+}
 
 /** «٣ مقاطع جديدة يوميًا · نحو ١٠ دقائق» (digits converted by the caller's helper). */
 export function dailyGoalDetail(option: DailyGoalOption, toDigits: (n: number) => string): string {
-  const unit = option.minutes <= 10 ? 'دقائق' : 'دقيقة';
-  return `${toDigits(option.cards)} مقاطع جديدة يوميًا · نحو ${toDigits(option.minutes)} ${unit}`;
+  return `${toDigits(option.cards)} مقاطع جديدة يوميًا · ${aboutMinutes(option, toDigits)}`;
+}
+
+/** «٣ مقاطع · نحو ١٠ دقائق», where the question above already says "new, every day". */
+export function dailyGoalShort(option: DailyGoalOption, toDigits: (n: number) => string): string {
+  return `${toDigits(option.cards)} مقاطع · ${aboutMinutes(option, toDigits)}`;
 }
