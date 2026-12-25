@@ -72,12 +72,14 @@ export const SkyVeil: React.FC<{ dawn: number }> = ({ dawn }) => (
 /** `dawn`: 0 (night) to 1 (sunrise). */
 export const SessionSky: React.FC<{ dawn: number }> = ({ dawn }) => {
   const moving = useInForeground();
+  // The clouds go on from where they were on the screen before.
+  const [drift] = useState(() => ({ animationDelay: `${-Math.round(typeof performance === 'undefined' ? 0 : performance.now())}ms` }));
   const step = stepOf(dawn);
   return (
     <div className="pz-sky" aria-hidden="true" data-testid="session-sky" data-paused={!moving || undefined}>
       <SkyArt dawn={dawn} />
-      <div className="pz-cloud is-far" style={{ filter: `brightness(${0.5 + step * 0.085}) saturate(${0.8 + step * 0.04})` }} />
-      <div className="pz-cloud is-near" style={{ filter: `brightness(${0.7 + step * 0.06})` }} />
+      <div className="pz-cloud is-far" style={{ ...drift, filter: `brightness(${0.5 + step * 0.085}) saturate(${0.8 + step * 0.04})` }} />
+      <div className="pz-cloud is-near" style={{ ...drift, filter: `brightness(${0.7 + step * 0.06})` }} />
     </div>
   );
 };

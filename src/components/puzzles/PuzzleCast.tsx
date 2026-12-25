@@ -22,9 +22,11 @@ interface PuzzleCastProps {
   content: RefObject<HTMLElement | null>;
   /** The student is on the staircase. */
   studentAway: boolean;
+  /** Reciting and the session end: the lantern listens, thinks or celebrates, with its own glow. */
+  lantern?: { cue: Pick<CharacterCue, 'state' | 'rest' | 'key'>; glow: number; testId?: string };
 }
 
-export const PuzzleCast: React.FC<PuzzleCastProps> = ({ cue, streak, flares, up, content, studentAway }) => {
+export const PuzzleCast: React.FC<PuzzleCastProps> = ({ cue, streak, flares, up, content, studentAway, lantern }) => {
   const [fits, setFits] = useState(true);
 
   useLayoutEffect(() => {
@@ -39,18 +41,21 @@ export const PuzzleCast: React.FC<PuzzleCastProps> = ({ cue, streak, flares, up,
     sizes.observe(root);
     const changes = new MutationObserver(measure);
     changes.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-solid', 'data-state'] });
+    // The page rises into place: its first position is not its last.
+    root.addEventListener('animationend', measure);
     window.addEventListener('resize', measure);
     // The page or a container around it (review preview) may scroll.
     document.addEventListener('scroll', measure, { passive: true, capture: true });
     return () => {
       sizes.disconnect();
       changes.disconnect();
+      root.removeEventListener('animationend', measure);
       window.removeEventListener('resize', measure);
       document.removeEventListener('scroll', measure, { capture: true });
     };
   }, [content, up]);
 
-  const glow = Math.max(1, Math.min(3, streak + 1));
+  const glow = lantern?.glow ?? Math.max(1, Math.min(3, streak + 1));
   return (
     <div
       className="pz-cast"
@@ -68,8 +73,14 @@ export const PuzzleCast: React.FC<PuzzleCastProps> = ({ cue, streak, flares, up,
           <PixelCharacter who={cue.who} state={cue.state} rest={cue.rest} playKey={cue.key} size={112} />
         </div>
       )}
-      <div className="pz-lantern">
-        <PixelCharacter who="lantern" state={flares > 0 ? 'happy' : 'idle'} rest="idle" playKey={`flare-${flares}`} size={112} />
+      <div className="pz-lantern" data-testid={lantern?.testId} data-character-state={lantern?.cue.state}>
+        <PixelCharacter
+          who="lantern"
+          state={lantern?.cue.state ?? (flares > 0 ? 'happy' : 'idle')}
+          rest={lantern?.cue.rest ?? 'idle'}
+          playKey={lantern?.cue.key ?? `flare-${flares}`}
+          size={112}
+        />
       </div>
       <div className="pz-rug" />
     </div>

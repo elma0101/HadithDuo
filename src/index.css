@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./components/puzzles/puzzles.css";
+@import "./components/recite/recite.css";
 
 @layer base {
   :root {

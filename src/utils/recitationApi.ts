@@ -20,12 +20,18 @@ export class RecitationApiError extends Error {
 export const RECITATION_PROBLEM_TITLE = 'تعذّر التقييم الآن';
 export const RECITATION_PROBLEM_TEXT = 'ليس الخطأ منك. حاول بعد قليل، أو أظهر النص وقيّم نفسك.';
 
+/** A short title and at most one sentence. */
+export interface RecitationProblem {
+  title: string;
+  text?: string;
+}
+
 /** What the learner reads after a failure: our calm words, unless the server says what to do (limits, too long). */
-export function recitationProblemMessage(err: unknown): string {
+export function recitationProblem(err: unknown): RecitationProblem {
   if (err instanceof RecitationApiError && (err.kind === 'rate_limited' || err.kind === 'too_long')) {
-    return `${err.message} يمكنك إظهار النص والتقييم الذاتي كالمعتاد.`;
+    return { title: err.message, text: 'يمكنك إظهار النص والتقييم الذاتي كالمعتاد.' };
   }
-  return `${RECITATION_PROBLEM_TITLE}. ${RECITATION_PROBLEM_TEXT}`;
+  return { title: RECITATION_PROBLEM_TITLE, text: RECITATION_PROBLEM_TEXT };
 }
 
 let versionChecked = false;

@@ -116,7 +116,7 @@ function recitationReaction(
   s: Pick<SessionSituation, 'revealed' | 'grade' | 'recorder' | 'recorderNotice'>
 ): Reaction {
   if (s.revealed) {
-    if (s.grade === 'excellent') return react('lantern', 'celebrate', 'excellent', 'excellent', 'idle');
+    if (s.grade === 'excellent') return react(reciter, 'happy', 'excellent', 'excellent', 'idle');
     if (s.grade === 'very_good' || s.grade === 'good') return react(reciter, 'happy', 'good', 'good', 'idle');
     if (s.grade === 'mediocre' || s.grade === 'bad') return react(reciter, 'encourage', 'retry', 'retry', 'idle');
     return react(reciter, 'idle', 'compare', 'compare');

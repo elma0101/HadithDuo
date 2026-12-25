@@ -49,7 +49,7 @@
 | Recitation | Blind transcription via Gemini (`gemini-transcribe-1`, `server/recitation.ts`) + deterministic scoring in TypeScript |
 | Content | One JSON file per hadith in `src/content/hadiths/`, an explicit-import registry, a validator and an exercise generator (§3) |
 | Persistence | Browser `localStorage` only (key `hadithduo_v5_state`, migrated from `hadithduo_v4_state`). No database, no auth, no sync. |
-| Tests | Node test runner via `tsx`: `npm test` runs every `*.test.ts` under `src/` and `server/` — **155 tests**, none touching the network (`lessonEngine` 28, `dates` 14, `recitationScoring` 39, `server/recitation` 15, `content` 18, `exerciseGenerator` 16, `progress` 17, `path` 8). No UI/E2E tests. |
+| Tests | Node test runner via `tsx`: `npm test` runs every `*.test.ts` under `src/` and `server/` — about 430 tests, none touching the network. No UI/E2E tests. |
 | CI | GitHub Actions on every push and PR to `main`: `npm ci`, `lint` (`tsc --noEmit`), `test`, `build`, a check that no draft hadith is in the production bundle, and a smoke test of the production server without any API key. |
 | Tooling | npm only (`package-lock.json`), Node ≥ 22 (`.nvmrc` = 22). |
 
@@ -70,6 +70,8 @@ src/App.tsx                    Root state machine (tabs, pages, sheets, players,
 src/components/shell/          Tab bar, push page, الأحاديث / تقدّمي tabs, hadith sheet
 src/components/path/           The path screen, star icon, finished-hadith sheet
 src/components/puzzles/        New-card session: sky, characters on the rug, the four puzzles and their board
+src/components/recite/         Reciting, the result with its lamps, and the session end
+src/hooks/useRecitationFlow.ts Microphone, recording, check and problems of one recitation (no display)
 src/components/ui/             Gold button, list rows, lantern switch, bottom sheet, haptics
 src/review/                    Dev-only review screen (list, hadith editor, learner preview, API client)
 src/content/
@@ -98,6 +100,8 @@ src/logic/                     Pure, testable engines (no React)
   hadithProgress.ts            Unlock / learned / mastered-badge rules (pure)
   progressStorage.ts           v5 load/save, v4 → v5 migration, sanitizing
   manuscriptMap.ts             Per-hadith mastery metrics, Chain Boss eligibility, path model, session summary
+  recitationView.ts            What the result page marks and lists
+  countedNouns.ts              Arabic nouns after a number
   recitationScoring.ts         Word alignment, scores, grades, weak points
   arabicText.ts                Shared Arabic normalization (client + server)
   pathView.ts                  Star states, road layout, session button text, finished-hadith detection, 7-day squares
@@ -216,9 +220,10 @@ Routing is a state machine in `App.tsx` (routes in `viewRouting.ts`). The phone 
      - Light is right, evening violet is wrong: no green or red in the puzzles. A wrong word goes back at once and the learner tries again.
      - **Scoring** (`logic/puzzleAttempts.ts`, pure, tested against the rules before the puzzles): only the first check counts (one mistake at most, 4 points when it was right, time up to that check). Ordering: a first check with some phrases in place is a hint; the next wrong one is the mistake and the phrases then go to their places. Texts are compared, never ids.
      - Phones: 2 CSS px per art pixel; every card's puzzles fit 360 × 640 without scrolling. Reduced motion: final places at once, colours still change.
-   - Review cards show their hadith title. Self-rating Again/Hard/Good/Easy (keys 1–4), capped by a voice-recitation grade when one was recorded.
-   - The summary says what the current hadith still needs (Chain Boss, or the number of tier-2 reviews left).
-6. **Chain Boss** (`ChainBossPlayer`) for the selected hadith: recite each link from its opening, reveal, rate Forgot / Hard / Fluent; optional voice recitation per link.
+   - **Reciting** (`src/components/recite/`, kit in `docs/design/recite/`): `ReciteStep` shows the cues on the page (first letters; the opening words and a rosette per hidden word in tier 2; only the topic in tier 3), the student and the lantern, and a board whose main button is the microphone. Without recitation the main button is «أظهر النص» and one line says why. Reviews name their hadith under the title.
+   - **Result** (`ResultStep`): a scroll with the grade and the word count (no percentage), the hadith alone on its page (words to work on violet with a dotted line, close ones with gold dots), and cards under it: what was heard for a tapped word, extra words, «وأكملتَ من المقطع التالي أيضًا!» when `wordsAfter` ≥ 2. Four lamps rate Again/Hard/Good/Easy (keys 1–4), capped by a voice-recitation grade when one was recorded.
+   - **Session end** (`SessionEnd`): a star per finished passage (6 at most, then «+ ٣»), the three numbers as gold bars, and what the current hadith still needs (Chain Boss, or the number of tier-2 reviews left).
+6. **Chain Boss** (`ChainBossPlayer`) for the selected hadith: recite each link from its opening, reveal, rate Forgot / Hard / Fluent; optional voice recitation per link. Same screens as the daily session (three lamps).
 7. **Lesson player** (Jibril only): stage quizzes, typing tiers with fading cues, reinforcement drill.
 8. **Reader** (`FullHadithView`, `#/reader/<id>`): full text with TTS and word highlighting; Jibril by stages, other hadiths by cards.
 9. **الإعدادات** (`SettingsView.tsx`): grouped rows, no paragraph under any row; details live in sheets.
@@ -239,7 +244,7 @@ Three pixel characters from the home scene: **student** (الطالب), **teache
 - **`PixelCharacter`:** canvas, `aria-hidden`, `pointer-events: none`. One shared 8 fps clock (`characterClock.ts`) that stops when nothing is mounted, the page is hidden or the native app is in the background. One-shots end by elapsed time, then return to the state that applies. Reduced motion: one still frame per state (tick 3). Sizes are rounded down to whole device pixels per art pixel: 112 px, 84 px on screens up to 720 px tall, 56 px on the path. A frame costs about 0.9 ms with 4× CPU throttling.
 - **Decisions:** all in `src/logic/characterCues.ts`; lines in `src/characters/lines.ts` (a test checks no line shares 3 consecutive words with any hadith). Lines are chosen by card and step, never the same line twice in a row; bubbles are hidden from screen readers.
 - **Where:**
-  - **Daily session:** on the top edge of the card, start side. Student for listen and exercises; teacher for the recitation steps (ex5, tier 2, tier 3) only on cards with `describesPerson: false`, otherwise the student; lantern for an excellent grade.
+  - **Daily session:** on the rug above the clouds with the lantern while reciting, on the edge of the page for the result; no bubble. Student for listen and exercises; teacher for the recitation steps (ex5, tier 2, tier 3) only on cards with `describesPerson: false`, otherwise the student.
 
     | Situation | Character · state | Line |
     | --- | --- | --- |
@@ -249,12 +254,12 @@ Three pixel characters from the home scene: **student** (الطالب), **teache
     | word order partly right | `encourage` → `think` | «بعضها في مكانه، أكمل الباقي» |
     | recitation: text hidden / recording / analysing | `cover` / `hear` / `think` | «لن أنظر! سمّع من حفظك» / «أنا أنصت إليك» / «لحظة من فضلك…» |
     | revealed without recitation | `idle` | «قارن ما قلته بالنص» |
-    | grade excellent | lantern `celebrate` → `idle` | «ما شاء الله!» |
+    | grade excellent | `happy` → `idle` | «ما شاء الله!» |
     | grade very good / good | `happy` → `idle` | «أحسنت، واصل التثبيت» |
     | grade mediocre / bad | `encourage` → `idle` | «راجع المواضع المعلّمة ثم أعد المحاولة» |
     | no speech, wrong passage, offline, recorder error | `idle` | none (the app shows its own message) |
-  - **Chain Boss:** the same recitation rows on the active link (student when any card of the link describes a person or is unmarked). Final screen: the lantern replaces the crown, `celebrate` on a pass, `encourage` otherwise (with today's scoring floor of 75 % a Chain Boss always passes).
-  - **Session summary:** the lantern replaces the check icon: `celebrate` once when a session was completed, `idle` when there was nothing to do.
+  - **Chain Boss:** the same recitation rows on the active link (student when any card of the link describes a person or is unmarked). Final screen: the student and the lantern on their rug, `celebrate` on a pass, `encourage` otherwise (with today's scoring floor of 75 % a Chain Boss always passes).
+  - **Session summary:** the student and the lantern on their rug: `celebrate` once when a session was completed, `idle` when there was nothing to do.
   - **Path:** the student beside the current star (84 px), walking to the next star when a hadith is finished; a 28 px lantern in the streak chip: lit (`idle`) when the streak is active or protected, `sleep` when it has ended for a learner who has practised before, never asleep for a new learner. تقدّمي shows the same lantern at 112 px; the finished-hadith sheet shows it celebrating.
   - **Settings:** the student in the daily goal sheet (`happy` on a new pick).
   - **Daily-goal onboarding:** the student at the top with «أهلًا بك! لنبدأ بخطوة صغيرة كل يوم».
