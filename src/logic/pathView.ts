@@ -4,11 +4,11 @@
  */
 import type { UserProgress } from './lessonEngine';
 import type { PathNode } from './manuscriptMap';
-import { toArabicDigits } from './manuscriptMap';
 import { addDaysIso, calendarDaysBetween } from './dates';
 import { getStreakTodayIso } from './streak';
 import { hadithRowStatus, type HadithRowStatus } from './hadithList';
 import type { HadithRequirement } from './hadithProgress';
+import { formatNumber, percentText } from './numbers';
 
 // ---------------------------------------------------------------------------
 // Stars
@@ -33,24 +33,24 @@ export function volumeTheme(title: string): string {
 
 export interface SessionButtonText {
   label: string;
-  /** Today's real content, e.g. «٣ جديدة · ٥ مراجعات» (null for extra practice). */
+  /** Today's real content, e.g. «3 جديدة · 5 مراجعات» (null for extra practice). */
   detail: string | null;
   extraPractice: boolean;
 }
 
 /** Arabic counted noun: 3–10 take the plural, other numbers the singular. */
-/** «مراجعة واحدة», «مراجعتان», «٥ مراجعات», «١٢ مراجعة». */
+/** «مراجعة واحدة», «مراجعتان», «5 مراجعات», «12 مراجعة». */
 function reviews(n: number): string {
   if (n === 1) return 'مراجعة واحدة';
   if (n === 2) return 'مراجعتان';
-  return `${toArabicDigits(n)} ${n <= 10 ? 'مراجعات' : 'مراجعة'}`;
+  return `${formatNumber(n)} ${n <= 10 ? 'مراجعات' : 'مراجعة'}`;
 }
 
-/** «جديدة واحدة», «جديدتان», «٣ جديدة». */
+/** «جديدة واحدة», «جديدتان», «3 جديدة». */
 function newCards(n: number): string {
   if (n === 1) return 'جديدة واحدة';
   if (n === 2) return 'جديدتان';
-  return `${toArabicDigits(n)} جديدة`;
+  return `${formatNumber(n)} جديدة`;
 }
 
 export function sessionButtonText(summary: { newCount: number; dueCount: number }, wholeRecitationDue = false): SessionButtonText {
@@ -59,7 +59,7 @@ export function sessionButtonText(summary: { newCount: number; dueCount: number 
   if (summary.dueCount > 0) parts.push(reviews(summary.dueCount));
   if (parts.length === 0 && wholeRecitationDue) return { label: 'سمّع الحديث كاملًا', detail: null, extraPractice: false };
   if (parts.length === 0) return { label: 'مراجعة إضافية سريعة', detail: null, extraPractice: true };
-  // Arabic comma, not «·»: next to an Arabic digit a middle dot reads as a zero («٢٠»).
+  // Arabic comma, not «·»: a middle dot beside a digit is easy to misread.
   return { label: 'ابدأ جلسة اليوم', detail: parts.join('، '), extraPractice: false };
 }
 
@@ -319,15 +319,15 @@ export function hadithRequirementLine(
 ): string | null {
   if (!requirement || requirement.missing === null) return null;
   if (requirement.missing === 'new_cards') {
-    return `للانتقال إلى الحديث التالي: تعرّف على ${toArabicDigits(requirement.unseenCardCount)} من المقاطع الجديدة${
+    return `للانتقال إلى الحديث التالي: تعرّف على ${formatNumber(requirement.unseenCardCount)} من المقاطع الجديدة${
       requirement.hasChainBoss ? ' ثم التسميع المتصل' : ''
     }.`;
   }
   if (requirement.missing === 'chain_boss') return 'للانتقال إلى الحديث التالي: أتمّ التسميع المتصل للحديث كاملًا.';
-  return `للانتقال إلى الحديث التالي: راجع ${toArabicDigits(requirement.reviewsRemaining)} من المقاطع بنجاح بالمفاتيح أو غيبًا.`;
+  return `للانتقال إلى الحديث التالي: راجع ${formatNumber(requirement.reviewsRemaining)} من المقاطع بنجاح بالمفاتيح أو غيبًا.`;
 }
 
 /** Accuracy, retention and mastery as one line. */
 export function metricsLine(m: { accuracyPct: number; retentionPct: number; masteryPct: number }): string {
-  return `الدقة ${toArabicDigits(m.accuracyPct)}٪ · الرسوخ ${toArabicDigits(m.retentionPct)}٪ · الإتقان ${toArabicDigits(m.masteryPct)}٪`;
+  return `الدقة ${percentText(m.accuracyPct)} · الرسوخ ${percentText(m.retentionPct)} · الإتقان ${percentText(m.masteryPct)}`;
 }

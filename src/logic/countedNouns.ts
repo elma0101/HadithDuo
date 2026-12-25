@@ -1,8 +1,8 @@
 /**
  * Arabic counted nouns: one and two have their own form, 3–10 take the plural, and from 11 on
- * the noun is singular again (the last two digits decide: ١٠٣ مقاطع، ١١١ مقطعًا).
+ * the noun is singular again (the last two digits decide: 103 مقاطع، 111 مقطعًا).
  */
-import { toArabicDigits } from './manuscriptMap';
+import { formatNumber } from './numbers';
 
 interface NounForms {
   one: string;
@@ -14,10 +14,10 @@ interface NounForms {
 export function countedNoun(n: number, forms: NounForms): string {
   if (n === 1) return forms.one;
   if (n === 2) return forms.two;
-  return `${toArabicDigits(n)} ${nounAfter(n, forms)}`;
+  return `${formatNumber(n)} ${nounAfter(n, forms)}`;
 }
 
-/** The noun alone, after a number written elsewhere («١٣ من ١٣ كلمة»). */
+/** The noun alone, after a number written elsewhere («13 من 13 كلمة»). */
 export function nounAfter(n: number, forms: Pick<NounForms, 'few' | 'many'>): string {
   const last = n % 100;
   return last >= 3 && last <= 10 ? forms.few : forms.many;
@@ -29,11 +29,11 @@ export const wordsNoun = (n: number) => nounAfter(n, { few: 'كلمات', many: 
 
 /**
  * A streak in words, with the number apart so it can be drawn large. From 3 on, the last two
- * digits decide: ٤ أيام متتالية، ١٢ يومًا متتاليًا، ١٠٠ يوم متتالٍ، ١٠٣ أيام متتالية.
+ * digits decide: 4 أيام متتالية، 12 يومًا متتاليًا، 100 يوم متتالٍ، 103 أيام متتالية.
  */
 export function streakDays(n: number): { number: string | null; words: string } {
   if (n <= 0) return { number: null, words: 'ابدأ سلسلتك اليوم' };
-  const number = toArabicDigits(n);
+  const number = formatNumber(n);
   if (n === 1) return { number, words: 'يوم واحد' };
   if (n === 2) return { number, words: 'يومان متتاليان' };
   const adjective = { أيام: 'متتالية', يومًا: 'متتاليًا', يوم: 'متتالٍ' } as const;
@@ -64,20 +64,20 @@ export function repeatedPassagesLine(n: number): string {
 export function reviewsLeftLine(n: number): string {
   if (n === 1) return 'بقيت مراجعة ناجحة واحدة لينفتح الحديث التالي';
   if (n === 2) return 'بقيت مراجعتان ناجحتان لينفتح الحديث التالي';
-  return `بقيت ${toArabicDigits(n)} ${nounAfter(n, { few: 'مراجعات ناجحة', many: 'مراجعة ناجحة' })} لينفتح الحديث التالي`;
+  return `بقيت ${formatNumber(n)} ${nounAfter(n, { few: 'مراجعات ناجحة', many: 'مراجعة ناجحة' })} لينفتح الحديث التالي`;
 }
 
-/** «حفظتَ ٤ من ٩ مقاطع», «حفظتَ مقطعًا واحدًا من أصل ٩», «حفظتَ مقطعين من أصل ١٢». */
+/** «حفظتَ 4 من 9 مقاطع», «حفظتَ مقطعًا واحدًا من أصل 9», «حفظتَ مقطعين من أصل 12». */
 export function memorizedPassagesLine(n: number, total: number): string {
   if (n === 2 && total === 2) return 'حفظتَ المقطعين';
-  if (n === 1) return `حفظتَ مقطعًا واحدًا من أصل ${toArabicDigits(total)}`;
-  if (n === 2) return `حفظتَ مقطعين من أصل ${toArabicDigits(total)}`;
-  return `حفظتَ ${toArabicDigits(n)} من ${toArabicDigits(total)} ${nounAfter(total, { few: 'مقاطع', many: 'مقطعًا' })}`;
+  if (n === 1) return `حفظتَ مقطعًا واحدًا من أصل ${formatNumber(total)}`;
+  if (n === 2) return `حفظتَ مقطعين من أصل ${formatNumber(total)}`;
+  return `حفظتَ ${formatNumber(n)} من ${formatNumber(total)} ${nounAfter(total, { few: 'مقاطع', many: 'مقطعًا' })}`;
 }
 
 /** The board under «سماء الأربعين»: how many stars are lit, then the mastered ones and the points. */
 export function fortySkyLines(learned: number, mastered: number, points: number, total = 42): { lit: string; totals: string } {
-  const of = toArabicDigits(total);
+  const of = formatNumber(total);
   const lit =
     learned === 0
       ? 'المس نجمة لترى حديثها'
@@ -85,10 +85,10 @@ export function fortySkyLines(learned: number, mastered: number, points: number,
       ? `أضأتَ نجمة واحدة من ${of}`
       : learned === 2
       ? `أضأتَ نجمتين من ${of}`
-      : `أضأتَ ${toArabicDigits(learned)} ${nounAfter(learned, { few: 'نجوم', many: 'نجمة' })} من ${of}`;
+      : `أضأتَ ${formatNumber(learned)} ${nounAfter(learned, { few: 'نجوم', many: 'نجمة' })} من ${of}`;
   const inPoints =
     points === 0 ? 'لا نقاط بعد' : `لك ${countedNoun(points, { one: 'نقطة واحدة', two: 'نقطتان', few: 'نقاط', many: 'نقطة' })}`;
   if (mastered === 0) return { lit, totals: inPoints };
-  const gold = mastered === 1 ? 'أتقنتَ واحدة' : mastered === 2 ? 'أتقنتَ اثنتين' : `أتقنتَ ${toArabicDigits(mastered)}`;
+  const gold = mastered === 1 ? 'أتقنتَ واحدة' : mastered === 2 ? 'أتقنتَ اثنتين' : `أتقنتَ ${formatNumber(mastered)}`;
   return { lit, totals: `${gold} منها، و${inPoints}` };
 }

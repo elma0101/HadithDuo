@@ -34,16 +34,11 @@ import {
   MnemonicTier,
   ScrollMasteryColor,
 } from './mnemonicEngine';
+import { formatNumber, percentText } from './numbers';
 
 /** 90% mastery only earns the «رُتبة الإتقان» badge; it never gates progress. */
 export { MASTERY_BADGE_THRESHOLD };
 export const CHAIN_BOSS_READY_PASSAGE_THRESHOLD = 70;
-
-const ARABIC_NUMERALS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
-
-export function toArabicDigits(value: number | string): string {
-  return String(value).replace(/\d/g, (d) => ARABIC_NUMERALS[Number(d)] ?? d);
-}
 
 export type ChapterState = 'mastered' | 'active' | 'locked';
 
@@ -600,13 +595,13 @@ export function computeOverallProgress(progress: UserProgress): OverallProgressS
   const learnedCount = states.filter((s) => s?.status === 'learned').length;
   const masteredCount = states.filter((s) => s?.status === 'learned' && s.masteredAt).length;
   const total = NAWAWI_FORTY_HADITHS.length;
-  const totalAr = toArabicDigits(total);
+  const totalAr = formatNumber(total);
   return {
     learnedCount,
     masteredCount,
     total,
-    compactText: `${toArabicDigits(learnedCount)}/${totalAr} · ${toArabicDigits(masteredCount)}★`,
-    fullText: `${toArabicDigits(learnedCount)}/${totalAr} محفوظ · ${toArabicDigits(masteredCount)} برُتبة الإتقان · ${toArabicDigits(progress.xp)} نقطة`,
+    compactText: `${formatNumber(learnedCount)}/${totalAr} · ${formatNumber(masteredCount)}★`,
+    fullText: `${formatNumber(learnedCount)}/${totalAr} محفوظ · ${formatNumber(masteredCount)} برُتبة الإتقان · ${formatNumber(progress.xp)} نقطة`,
   };
 }
 
@@ -833,7 +828,7 @@ export function buildReinforcementDrillStage(
   return {
     id: `reinforcement-${metrics.weakestStage.id}`,
     order: metrics.weakestStage.order,
-    title: 'تدريب التثبيت للوصول إلى ٩٠٪',
+    title: `تدريب التثبيت للوصول إلى ${percentText(90)}`,
     subtitle: `تركيز ذكي على: ${metrics.weakestStage.title}`,
     text: metrics.weakestStage.text,
     isMasterReview: true,

@@ -9,7 +9,6 @@ import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
 import { formatHadithText, type UserProgress } from '../logic/lessonEngine';
 import { buildWeightedWordTimings, findActiveWordIndex, splitArabicWords, type WordTiming } from '../logic/wordTimestamps';
 import { playArabicVoice, stopVoicePlayback, type VoicePlaybackState } from '../utils/voicePlayer';
-import { toArabicDigits } from '../logic/manuscriptMap';
 import { readerSections, type ReaderSection } from '../logic/readerSections';
 import {
   litBlocks,
@@ -25,6 +24,7 @@ import { LanternSwitch } from './ui/LanternSwitch';
 import { GoldButton } from './ui/GoldButton';
 import { pushSheet } from './ui/sheetStack';
 import { tapLight } from './ui/haptics';
+import { formatNumber } from '../logic/numbers';
 
 interface FullHadithViewProps {
   progress: UserProgress;
@@ -299,7 +299,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
       >
         <div className="ui-column rd-in" data-board={optionsOpen ? 'options' : undefined}>
           <header className="rd-head tb-ink">
-            <p>الحديث {toArabicDigits(hadith?.order ?? 0)}</p>
+            <p>الحديث {formatNumber(hadith?.order ?? 0)}</p>
             <h1>{hadith?.title}</h1>
             {progress.charactersEnabled ? (
               <div className="rd-lantern" data-testid="reader-lantern" data-character-state={lantern}>
@@ -392,7 +392,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
               <p data-testid="reader-now">
                 {shownSection.title}
                 <small>
-                  المقطع {toArabicDigits(current + 1)} من {toArabicDigits(sections.length)}
+                  المقطع {formatNumber(current + 1)} من {formatNumber(sections.length)}
                 </small>
               </p>
               <button ref={primaryRef} type="button" className="rd-stop" aria-label="إيقاف القراءة" data-testid="reader-stop" onClick={stop}>

@@ -23,12 +23,12 @@ import { checkHadithText, checkSourceLine, type HonorificStyle, type TextFinding
 import type { CardContent, HadithContent } from '../content/types';
 import { validateHadithDetailed } from '../content/validate';
 import { getLocalDateIso } from '../logic/dates';
-import { toArabicDigits } from '../logic/manuscriptMap';
 import { splitDisplayWords } from '../logic/arabicText';
 import { DevApiError, reviewApi, type HadithDescription, type RegenerableField } from './reviewApi';
 import { ReviewPreview, type PreviewTarget } from './ReviewPreview';
 import { PlayToggle, RecordingBar, useHadithRecording, useReviewPlayer, wordRangeWindow, type RecordingState, type ReviewPlayer } from './reviewAudio';
 import { STATUS_LABEL } from './reviewRoute';
+import { formatNumber } from '../logic/numbers';
 
 const HONORIFIC_STYLE = (style as { honorificStyle: HonorificStyle | null }).honorificStyle;
 const input =
@@ -203,11 +203,11 @@ export const ReviewHadithScreen: React.FC<Props> = ({ hadithId, onBack, onDirtyC
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">
-              {toArabicDigits(draft.order)}. {draft.title}
+              {formatNumber(draft.order)}. {draft.title}
             </h1>
             <p className="text-xs text-[#989ec2] mt-1">
               {STATUS_LABEL[desc.status.status]}
-              {draft.reviewedAt ? ` · ${draft.reviewedAt}` : ''} · {toArabicDigits(draft.cards.length)} بطاقات
+              {draft.reviewedAt ? ` · ${draft.reviewedAt}` : ''} · {formatNumber(draft.cards.length)} بطاقات
               {dirty && <span className="text-[#f2b857] font-bold"> · تغييرات غير محفوظة</span>}
             </p>
           </div>
@@ -308,7 +308,7 @@ export const ReviewHadithScreen: React.FC<Props> = ({ hadithId, onBack, onDirtyC
             className={`${smallButton} border-[#f2b857]/40 text-[#faeccb]`}
           >
             <Swords className="w-3.5 h-3.5" />
-            {resolved && resolved.links.length === 0 ? 'لا تحدّي للسلسلة' : `معاينة تحدّي السلسلة (${toArabicDigits(resolved?.links.length ?? 0)})`}
+            {resolved && resolved.links.length === 0 ? 'لا تحدّي للسلسلة' : `معاينة تحدّي السلسلة (${formatNumber(resolved?.links.length ?? 0)})`}
           </button>
         </div>
         {draft.cards.map((card, index) => (
@@ -384,8 +384,8 @@ const Findings: React.FC<{
   return (
     <details open={errors.length > 0} className="text-xs space-y-1" data-testid="review-findings">
       <summary className="cursor-pointer text-[#989ec2]">
-        <span className={errors.length ? 'text-[#ff8a80] font-bold' : ''}>{toArabicDigits(errors.length)} خطأ</span> ·{' '}
-        <span className={warnings.length ? 'text-[#f2b857]' : ''}>{toArabicDigits(warnings.length)} تنبيه</span>
+        <span className={errors.length ? 'text-[#ff8a80] font-bold' : ''}>{formatNumber(errors.length)} خطأ</span> ·{' '}
+        <span className={warnings.length ? 'text-[#f2b857]' : ''}>{formatNumber(warnings.length)} تنبيه</span>
         {unapproved && <span> · بطاقات لم تُعتمد بعد</span>}
       </summary>
       <ul className="mt-2 space-y-1">
@@ -523,7 +523,7 @@ const TextPanel: React.FC<{
 
 const CardTag: React.FC<{ n: number }> = ({ n }) => (
   <span className="font-sans text-[10px] font-bold text-[#151018] bg-[#f2b857] rounded-full w-5 h-5 inline-flex items-center justify-center ml-1">
-    {toArabicDigits(n)}
+    {formatNumber(n)}
   </span>
 );
 
@@ -567,7 +567,7 @@ const CardEditor: React.FC<{
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-bold text-sm">
-          البطاقة {toArabicDigits(index + 1)} <span className="text-[#989ec2] font-normal text-xs">({card.id} · {toArabicDigits(splitDisplayWords(card.text).length)} كلمة)</span>
+          البطاقة {formatNumber(index + 1)} <span className="text-[#989ec2] font-normal text-xs">({card.id} · {formatNumber(splitDisplayWords(card.text).length)} كلمة)</span>
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           {listen && (
@@ -584,7 +584,7 @@ const CardEditor: React.FC<{
               title="كلمة فراغ أخرى وترتيب آخر وخيارات أخرى (مع بقاء النتيجة ثابتة)"
               className={`${smallButton} border-[#989ec2]/30 text-[#c5c9e6]`}
             >
-              <Shuffle className="w-3.5 h-3.5" /> نسخة أخرى{card.generatorSalt ? ` (${toArabicDigits(card.generatorSalt)})` : ''}
+              <Shuffle className="w-3.5 h-3.5" /> نسخة أخرى{card.generatorSalt ? ` (${formatNumber(card.generatorSalt)})` : ''}
             </button>
           )}
           {!readOnly && (
@@ -648,7 +648,7 @@ const CardEditor: React.FC<{
               key={k}
               className={input}
               disabled={readOnly}
-              placeholder={`خيار خاطئ ${toArabicDigits(k + 1)}`}
+              placeholder={`خيار خاطئ ${formatNumber(k + 1)}`}
               value={d}
               onChange={(e) => {
                 const next = [...comp.distractors] as CardContent['comprehension']['distractors'];
@@ -664,7 +664,7 @@ const CardEditor: React.FC<{
           <span>
             <RefreshCw className="w-3 h-3 inline" /> الفراغ: <b className="text-[#faeccb] font-hadith text-sm">{resolvedCard.fillBlank?.correctAnswer ?? '—'}</b>
           </span>
-          <span>الترتيب: {toArabicDigits(resolvedCard.wordOrder?.correctTokens.length ?? 0)} مجموعات</span>
+          <span>الترتيب: {formatNumber(resolvedCard.wordOrder?.correctTokens.length ?? 0)} مجموعات</span>
           <span>الربط: {resolvedCard.spotBridge ? <b className="text-[#faeccb] font-hadith text-sm">{resolvedCard.spotBridge.correctAnswer}</b> : '— (آخر بطاقة)'}</span>
         </p>
       )}

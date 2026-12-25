@@ -2,7 +2,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CharacterCue, CueMemory } from '../../logic/characterCues';
 import { wordsNoun } from '../../logic/countedNouns';
-import { toArabicDigits } from '../../logic/manuscriptMap';
 import { RECITATION_GRADE_LABELS_AR, type RecitationAssessment } from '../../logic/recitationScoring';
 import { heardLine, partAround, resultView, wordMark } from '../../logic/recitationView';
 import type { VoiceId, VoiceSource } from '../../logic/speechPrompt';
@@ -13,6 +12,7 @@ import { HadithPage } from '../puzzles/HadithPage';
 import { sparkAround, useLater } from '../puzzles/motion';
 import { LampRating, type Lamp } from './LampRating';
 import { ReciteStage, type StageFrame } from './ReciteStage';
+import { formatNumber } from '../../logic/numbers';
 
 interface ResultStepProps {
   frame: StageFrame;
@@ -110,7 +110,7 @@ export const ResultStep: React.FC<ResultStepProps> = (p) => {
                 <h1 data-stage-title="" tabIndex={-1} data-testid={assessment ? 'recitation-grade' : undefined} data-grade={assessment?.grade ?? undefined}>
                   {assessment?.grade ? RECITATION_GRADE_LABELS_AR[assessment.grade] : 'قارن بالنص'}
                 </h1>
-                <small>{view ? `${toArabicDigits(view.right)} من ${toArabicDigits(view.scored)} ${wordsNoun(view.scored)}` : 'ما قلته من ذاكرتك'}</small>
+                <small>{view ? `${formatNumber(view.right)} من ${formatNumber(view.scored)} ${wordsNoun(view.scored)}` : 'ما قلته من ذاكرتك'}</small>
               </span>
             </div>
             <i className="pz-roller" />

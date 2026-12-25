@@ -1,5 +1,6 @@
 import { HadithStage } from '../data/hadithJibril';
 import { normalizeArabicForTyping } from './arabicText';
+import { percentText } from './numbers';
 
 export type MnemonicTier = 1 | 2 | 3 | 4;
 export type MnemonicCueType = 'visible' | 'first_letter' | 'empty';
@@ -31,30 +32,30 @@ export const TIER_MAX_MASTERY: Record<MnemonicTier, number> = {
 export const MNEMONIC_TIERS: MnemonicTierMeta[] = [
   {
     tier: 1,
-    shortLabel: 'المستوى ١',
+    shortLabel: 'المستوى 1',
     title: 'المعنى ومفاتيح البداية',
-    subtitle: 'فهم المعنى ثم إكمال ٣٥٪ من الكلمات بالحرف الأول',
+    subtitle: `فهم المعنى ثم إكمال ${percentText(35)} من الكلمات بالحرف الأول`,
     maxMasteryPct: 25,
   },
   {
     tier: 2,
-    shortLabel: 'المستوى ٢',
+    shortLabel: 'المستوى 2',
     title: 'اختبار الحرف الأول الشامل',
     subtitle: 'استحضار المقطع كاملاً اعتماداً على الحرف الأول لكل كلمة',
     maxMasteryPct: 55,
   },
   {
     tier: 3,
-    shortLabel: 'المستوى ٣',
+    shortLabel: 'المستوى 3',
     title: 'رؤوس الجمل فقط',
     subtitle: 'يظهر الحرف الأول لبداية كل جملة وتختفي الكلمات الوسطى',
     maxMasteryPct: 75,
   },
   {
     tier: 4,
-    shortLabel: 'المستوى ٤',
+    shortLabel: 'المستوى 4',
     title: 'التسميع الحر بدون مفاتيح',
-    subtitle: 'فراغات صمّاء بلا تلميحات — يفتح الإتقان الكامل ٩٠٪–١٠٠٪',
+    subtitle: `فراغات صمّاء بلا تلميحات — يفتح الإتقان الكامل ${percentText(90)}–${percentText(100)}`,
     maxMasteryPct: 100,
   },
 ];

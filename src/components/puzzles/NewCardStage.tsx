@@ -2,12 +2,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { characterCue, type SessionSituation } from '../../logic/characterCues';
-import { toArabicDigits } from '../../logic/manuscriptMap';
 import { useCueMemory } from '../CharacterRow';
 import { PuzzleCast } from './PuzzleCast';
 import { PuzzleFooter, type PuzzleBoard } from './PuzzleFooter';
 import { SessionSky, SkyVeil } from './SessionSky';
 import { StepPips } from './StepPips';
+import { formatNumber } from '../../logic/numbers';
 
 interface NewCardStageProps {
   stepKey: string;
@@ -64,8 +64,8 @@ export const NewCardStage: React.FC<NewCardStageProps> = (p) => {
           <X className="w-5 h-5" />
         </button>
         <StepPips labels={p.labels} done={done} current={p.current} />
-        <span className="pz-count" aria-label={`المقطع ${toArabicDigits(p.position)} من ${toArabicDigits(p.total)}`}>
-          {toArabicDigits(p.position)}/{toArabicDigits(p.total)}
+        <span className="pz-count" aria-label={`المقطع ${formatNumber(p.position)} من ${formatNumber(p.total)}`}>
+          {formatNumber(p.position)}/{formatNumber(p.total)}
         </span>
       </header>
       <main
