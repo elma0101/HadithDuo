@@ -1,0 +1,29 @@
+/**
+ * The recitation API as one Vercel Function (`npm run build:vercel`): the same app as
+ * `npm start` with `API_ONLY=1`, without its own port.
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createApp } from './app.ts';
+import { parseAllowedOrigins } from './cors.ts';
+import { enqueueGeminiTask, geminiClient } from './gemini.ts';
+import { createGeminiTranscriptionProvider, parseDailyLimit } from './recitation.ts';
+
+const app = createApp({
+  production: true,
+  apiOnly: true,
+  transcriptionProvider: geminiClient
+    ? createGeminiTranscriptionProvider({
+        ai: geminiClient,
+        enqueue: enqueueGeminiTask,
+        model: process.env.GEMINI_TRANSCRIBE_MODEL?.trim() || undefined,
+      })
+    : null,
+  allowedOrigins: parseAllowedOrigins(process.env.ALLOWED_ORIGINS),
+  recitationDailyLimit: parseDailyLimit(process.env.RECITATION_DAILY_LIMIT),
+  // Vercel overwrites X-Forwarded-For with the client's address.
+  trustProxy: '1',
+});
+
+export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  (await app)(req as never, res as never);
+}

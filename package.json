@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
+    "build:vercel": "tsx scripts/build-vercel.ts",
     "start": "tsx server.ts --production",
     "preview": "vite preview",
     "clean": "rm -rf dist",

@@ -85,13 +85,13 @@ The mobile app talks to one server only: this API, for voice recitation grading.
    curl http://localhost:8080/api/health   # {"ok":true,"recitationAvailable":true,"contentVersion":"…"}
    ```
    With `--env-file`, write the values **without quotes**: Docker keeps quotes as part of the value (unlike `dotenv`).
-3. **Deploy to a container host.** The free way, without a payment card, is [Render](https://render.com) with `render.yaml`:
-   - in the Render dashboard: **New › Blueprint**, choose this repository, paste `GEMINI_API_KEY` when asked, **Apply**;
-   - the address looks like `https://siraj-api-xxxx.onrender.com`; check `/api/health` there;
-   - the free server sleeps after 15 minutes without requests and needs about a minute to wake: the app wakes it when it opens and before a recording, and waits;
-   - it deploys again by itself when the server or the content changes on `main` and the checks pass.
+3. **Deploy.** The free way is [Vercel](https://vercel.com)'s Hobby plan (personal, non-commercial use). `vercel.json` and `npm run build:vercel` pack the API alone as one function:
+   - in Vercel: **Add New › Project**, import this repository, change no build setting, add the environment variable `GEMINI_API_KEY`, **Deploy**;
+   - check `https://<project>.vercel.app/api/health`;
+   - it deploys again by itself on every change to `main`; other branches are not deployed;
+   - it accepts 4.5 MB per request (the longest recording, 90 s, is 2.9 MB). The limits kept in memory start again with each new copy of the function.
 
-   Or Google Cloud Run (needs a billing account):
+   Or a container host with the image above, for example Google Cloud Run (needs a billing account; so did Render in our test):
    - push the image to a registry (`gcloud builds submit --tag REGION-docker.pkg.dev/PROJECT/REPO/sirajalhadith`), or let Cloud Run build from source;
    - create the service from the image with the environment variables below; Cloud Run sets `PORT` itself;
    - keep `GEMINI_API_KEY` in a secret manager (e.g. `--set-secrets GEMINI_API_KEY=gemini-key:latest`), never in the image;
