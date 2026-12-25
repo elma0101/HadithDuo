@@ -102,6 +102,12 @@
   text-shadow: 0 0 14px rgba(255, 228, 150, 0.62);
 }
 
+/* Reader: at rest the text is at full strength; unread words are softer only while it plays. */
+.reader-word { color: #faeccb; transition: color 350ms ease; }
+.reader-word[data-illumination='unread'] { color: #a9a39a; }
+.reader-word[data-illumination='read'] { color: #f2b857; }
+.reader-word[data-illumination='active'] { color: #ffe496; text-shadow: 0 0 14px rgba(255, 228, 150, 0.62); }
+
 /* Molten-gold progress gauge shimmer & celebratory pixel sparks */
 .molten-gold-fill {
   background: linear-gradient(
@@ -207,6 +213,7 @@
   .tactile-gold,
   .tactile-twilight,
   .hadith-word,
+  .reader-word,
   .molten-gold-fill,
   .progress-triumph-pulse,
   .pixel-spark-dot,
@@ -285,6 +292,7 @@
   --ui-row-h: 56px;
   --ui-touch: 44px;
   --ui-gutter: 14px;
+  --ui-top: calc(var(--safe-top) + 18px);
   --ui-r-group: 18px;
   --ui-r-button: 18px;
   --ui-r-option: 16px;
@@ -342,7 +350,8 @@
   max-width: 640px;
   margin-inline: auto;
 }
-.ui-safe-top { padding-top: var(--safe-top); }
+/* The top of every page: the safe area plus the margin. Unlayered, so never add a `pt-*` beside it. */
+.ui-safe-top { padding-top: var(--ui-top); }
 
 /* --- Tab bar -------------------------------------------------------------- */
 .ui-tabbar {
@@ -437,7 +446,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: calc(12px + var(--safe-top)) 8px 8px;
+  padding: var(--ui-top) 8px 8px;
 }
 .ui-push-head h1 { font: var(--ui-t-title); }
 

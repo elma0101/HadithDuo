@@ -27,6 +27,32 @@ export const passagesPhrase = (n: number) => countedNoun(n, { one: 'مقطع و�
 export const pointsNoun = (n: number) => nounAfter(n, { few: 'نقاط', many: 'نقطة' });
 export const wordsNoun = (n: number) => nounAfter(n, { few: 'كلمات', many: 'كلمة' });
 
+/**
+ * A streak in words, with the number apart so it can be drawn large. From 3 on, the last two
+ * digits decide: ٤ أيام متتالية، ١٢ يومًا متتاليًا، ١٠٠ يوم متتالٍ، ١٠٣ أيام متتالية.
+ */
+export function streakDays(n: number): { number: string | null; words: string } {
+  if (n <= 0) return { number: null, words: 'ابدأ سلسلتك اليوم' };
+  const number = toArabicDigits(n);
+  if (n === 1) return { number, words: 'يوم واحد' };
+  if (n === 2) return { number, words: 'يومان متتاليان' };
+  const adjective = { أيام: 'متتالية', يومًا: 'متتاليًا', يوم: 'متتالٍ' } as const;
+  const noun = dayNoun(n);
+  return { number, words: `${noun} ${adjective[noun]}` };
+}
+
+/** The same as one phrase; one and two are words alone («يوم واحد», «يومان متتاليان»). */
+export function streakDaysPhrase(n: number): string {
+  const { number, words } = streakDays(n);
+  return n >= 3 ? `${number} ${words}` : words;
+}
+
+/** «أيام», «يومًا» or, after a round hundred (and 101, 102), «يوم»: for numbers from 3 on. */
+export function dayNoun(n: number): 'أيام' | 'يومًا' | 'يوم' {
+  const last = n % 100;
+  return last >= 3 && last <= 10 ? 'أيام' : last >= 11 ? 'يومًا' : 'يوم';
+}
+
 /** Passages forgotten once in the session, then recalled. */
 export function repeatedPassagesLine(n: number): string {
   if (n === 1) return 'راجعتَ مقطعًا مرة أخرى حتى ثبت';

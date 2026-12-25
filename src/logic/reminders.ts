@@ -5,6 +5,7 @@
  * (PR B) cancels and re-creates the whole schedule from it whenever something changes, so
  * each day has a stable notification id and rescheduling never duplicates.
  */
+import { dayNoun } from './countedNouns';
 import type { UserProgress } from './lessonEngine';
 import { getSessionSummaryForDay, toArabicDigits, type SessionContext } from './manuscriptMap';
 import { getHadith } from '../content/registry';
@@ -79,10 +80,9 @@ export function reviewsPhrase(count: number): string {
   return count <= 10 ? `${n} مراجعات` : `${n} مراجعة`;
 }
 
-/** «سلسلة ٣ أيام», «سلسلة ١١ يومًا». */
+/** «سلسلة ٣ أيام», «سلسلة ١١ يومًا», «سلسلة ١٠٠ يوم» (written from 3 days on). */
 export function streakPhrase(days: number): string {
-  const n = toArabicDigits(days);
-  return days <= 10 ? `سلسلة ${n} أيام` : `سلسلة ${n} يومًا`;
+  return `سلسلة ${toArabicDigits(days)} ${dayNoun(days)}`;
 }
 
 const TITLES = ['وقت الحفظ', 'وِردك من الحديث', 'دقائق مع الحديث'];
