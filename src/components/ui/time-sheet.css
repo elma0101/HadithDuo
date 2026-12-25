@@ -1,0 +1,58 @@
+/* The time sheet (docs/design/time-sheet): the sky of 24 hours, two wheels, morning or evening. */
+.ts { padding: 0 0 2px; }
+.ts-sky {
+  position: relative; height: 80px; overflow: hidden; image-rendering: pixelated;
+  background: url('/ui/day-strip.png') 0 0 / 1152px 80px repeat-x; /* 24 px an hour, two days */
+  box-shadow: 0 0 0 2px #dba143; margin: 2px;
+  transition: background-position-x .5s cubic-bezier(.3, .7, .3, 1);
+}
+.ts-sky > i {
+  position: absolute; left: calc(50% - 22px); bottom: 0; width: 44px; height: 44px;
+  background: 50% / 44px no-repeat; transition: transform .5s cubic-bezier(.3, .7, .3, 1);
+}
+.ts-sky::after {
+  content: ''; position: absolute; inset: auto 0 -62px; height: 90px;
+  background: url('/splash/splash-cloud-near.png') 0 0 / 432px 90px;
+}
+.ts-line { margin: 12px 0 8px; text-align: center; font: 700 18px/1.4 var(--font-ui); }
+.ts-line b { color: #ffd987; }
+.ts-pick { display: flex; align-items: center; gap: 12px; }
+.ts-wheels { position: relative; isolation: isolate; flex: 1; min-width: 0; display: flex; align-items: center; }
+.ts-wheels::before, .ts-key::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; image-rendering: pixelated;
+  border: 0 solid transparent; border-image: url('/ui/key-night.png') 3 3 5 3 fill / 6px 6px 10px 6px stretch;
+}
+.ts-wheels::before { inset: 48px 0; border-image-source: url('/ui/key-lit.png'); }
+.ts-wheels > b { flex: none; width: 12px; padding-bottom: 6px; text-align: center; color: #38230f; font: 700 26px/1 var(--font-ui); }
+.ts-wheel {
+  flex: 1; min-width: 0; height: 144px; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none;
+  overscroll-behavior: contain; touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-mask-image: linear-gradient(#0009, #000 34% 66%, #0009); mask-image: linear-gradient(#0009, #000 34% 66%, #0009);
+}
+.ts-wheel::-webkit-scrollbar { display: none; }
+.ts-wheel > div {
+  height: 48px; padding-bottom: 4px; scroll-snap-align: center; text-align: center;
+  color: #c9cdec; font: 600 21px/44px var(--font-ui); font-variant-numeric: tabular-nums;
+}
+.ts-wheel > [data-on] { color: #38230f; font-size: 29px; font-weight: 700; }
+.ts-wheel:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: -3px; }
+.ts-half { flex: none; width: 112px; display: grid; gap: 8px; }
+.ts-key {
+  position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 9px;
+  min-height: 62px; padding-bottom: 4px; color: var(--ui-cream); font: 700 17px/1.4 var(--font-ui); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ts-key:active { padding: 4px 0 0; }
+.ts-key:active::before { border-image-source: url('/ui/key-night-down.png'); }
+.ts-key[aria-pressed='true'] { padding: 0 0 4px; color: #38230f; }
+.ts-key[aria-pressed='true']::before { border-image-source: url('/ui/key-lit.png'); }
+.ts-key[aria-pressed='true'] > .tb-ic { filter: brightness(.42) sepia(.6); }
+.ts-key:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 2px; }
+.ts-end { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 14px; }
+.ts-end > .ts-key { min-height: 0; height: 56px; font-weight: 600; }
+.ts-end > .pz-gold { display: block; width: 100%; min-width: 0; height: 60px; font-size: 18px; animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-sky, .ts-sky > i { transition: none; }
+}
