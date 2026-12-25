@@ -293,7 +293,7 @@ The logo is the smiling lantern (السراج), approved by the owner; every ver
 - **Learned:** every card introduced, **and** the Chain Boss passed (hadiths with one), **or** every card recalled once at tier 2+ with good/easy (hadiths without one). The next locked hadith then becomes `learning` (`unlockedAt` set).
 - **Mastered badge:** a learned hadith reaching **90%** mastery gets `masteredAt`. Never a gate (`MASTERY_BADGE_THRESHOLD`).
 - Mastery / retention / accuracy are **per hadith**: Jibril = max(flashcards, stage lessons); others = flashcards only. With a Chain Boss, flashcard mastery stays < 90% until it is passed.
-- **Chain Boss unlock:** every link ≥ 70% mastery. **Pass:** score ≥ 70.
+- **Chain Boss unlock:** every passage introduced, so it is open as soon as the app asks for it (mastery is never a gate). Every link ≥ 70% mastery is only needed for the mastery badge. **Pass:** score ≥ 70. When nothing is due and only the Chain Boss is missing, the path button, the hadith sheet and the session end all lead to it (`getWholeRecitationDue`).
 
 ### 5.3 Jibril-only extras (`lessonEngine.ts`, `mnemonicEngine.ts`)
 Stage quizzes (hearts, combo, adaptive step-down, deferred reviews), 4 typing tiers with an honesty cap (tier 4 clean pass → 90–100%), cold recall, reinforcement drill — unchanged.

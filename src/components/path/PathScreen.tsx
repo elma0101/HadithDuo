@@ -13,6 +13,7 @@ import { streakLanternState } from '../../logic/characterCues';
 import {
   computeOverallProgress,
   getDailySessionSummaryForProgress,
+  getWholeRecitationDue,
   groupPathByVolume,
   toArabicDigits,
   type PathNode,
@@ -48,6 +49,7 @@ interface PathScreenProps {
   nodes: PathNode[];
   active: boolean;
   onStartDailySession: (allowExtraPractice?: boolean) => void;
+  onStartChainBoss: (hadithId: string) => void;
   onOpenHadith: (hadithId: string) => void;
   onOpenProgress: () => void;
   /** One-time banner for existing learners: «جديد: اختر هدفك اليومي…» (null = hidden). */
@@ -69,6 +71,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
   nodes,
   active,
   onStartDailySession,
+  onStartChainBoss,
   onOpenHadith,
   onOpenProgress,
   goalNotice = null,
@@ -94,7 +97,9 @@ export const PathScreen: React.FC<PathScreenProps> = ({
     () => getDailySessionSummaryForProgress(progress, false, { contentOptions, todayIso }),
     [progress, contentOptions, todayIso]
   );
-  const cta = sessionButtonText(summary);
+  const wholeDue = useMemo(() => getWholeRecitationDue(progress, { contentOptions, todayIso }), [progress, contentOptions, todayIso]);
+  const reciteWhole = wholeDue !== null && summary.items.length === 0;
+  const cta = sessionButtonText(summary, reciteWhole);
   const indexOf = (id: string | null | undefined) => (id ? ordered.findIndex((n) => n.hadith.id === id) : -1);
   const currentIdx = ordered.findIndex((n) => n.isCurrent);
 
@@ -366,7 +371,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
         <GoldButton
           data-testid="start-daily-session-cta"
           data-hover-sound="start"
-          onClick={() => onStartDailySession(cta.extraPractice)}
+          onClick={() => (reciteWhole ? onStartChainBoss(wholeDue) : onStartDailySession(cta.extraPractice))}
           style={cta.detail ? undefined : { justifyContent: 'center' }}
         >
           <span>{cta.label}</span>

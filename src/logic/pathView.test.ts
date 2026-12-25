@@ -67,6 +67,9 @@ test('session button text for every combination of new and due', () => {
     detail: null,
     extraPractice: true,
   });
+  // Only the whole recitation is left: it is the button, but never before today's work.
+  assert.deepEqual(sessionButtonText({ newCount: 0, dueCount: 0 }, true), { label: 'سمّع الحديث كاملًا', detail: null, extraPractice: false });
+  assert.equal(sessionButtonText({ newCount: 0, dueCount: 2 }, true).label, 'ابدأ جلسة اليوم');
   const summary = getDailySessionSummaryForProgress(fresh(), false, ctx);
   assert.equal(sessionButtonText(summary).label, 'ابدأ جلسة اليوم', 'a fresh install has work to do');
 });

@@ -90,6 +90,8 @@
 
 /* session end */
 .rc-end { padding-top: calc(26px + var(--safe-top)); padding-bottom: calc(100px + var(--safe-bottom)); text-align: center; }
+.rc-end.has-next { padding-bottom: calc(148px + var(--safe-bottom)); }
+.rc-back { display: block; width: 100%; margin-top: 4px; text-shadow: 0 2px 0 #14142e, 2px 0 0 #14142e, -2px 0 0 #14142e, 0 -2px 0 #14142e; }
 .rc-end h1, .rc-sub { text-shadow: 0 2px 0 #14142e, 2px 0 0 #14142e, -2px 0 0 #14142e, 0 -2px 0 #14142e; }
 .rc-end h1 { font: 700 31px/1.6 var(--font-hadith); }
 .rc-sub { font: 600 16px/1.6 var(--font-ui); }

@@ -37,7 +37,7 @@ import {
 
 /** 90% mastery only earns the «رُتبة الإتقان» badge; it never gates progress. */
 export { MASTERY_BADGE_THRESHOLD };
-export const CHAIN_BOSS_UNLOCK_PASSAGE_THRESHOLD = 70;
+export const CHAIN_BOSS_READY_PASSAGE_THRESHOLD = 70;
 
 const ARABIC_NUMERALS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 
@@ -184,7 +184,12 @@ export interface ChainBossPassageStatus {
 }
 
 export interface ChainBossEligibility {
+  /** Can be recited: every passage was introduced (mastery is a badge, never a gate). */
   unlocked: boolean;
+  /** Every link is at 70% or more: what the mastery badge asks for. */
+  allReady: boolean;
+  /** Links whose passages were all introduced. */
+  introducedCount: number;
   passed: boolean;
   bestScore: number;
   readyCount: number;
@@ -227,15 +232,19 @@ export function computeChainBossEligibility(
       title: link.title,
       anchorOpening: link.anchorOpening,
       masteryPct,
-      isReady: masteryPct >= CHAIN_BOSS_UNLOCK_PASSAGE_THRESHOLD,
+      isReady: masteryPct >= CHAIN_BOSS_READY_PASSAGE_THRESHOLD,
     };
   });
 
   const readyCount = passages.filter((p) => p.isReady).length;
-  const unlocked = passages.length > 0 && readyCount === passages.length;
+  const allReady = passages.length > 0 && readyCount === passages.length;
+  // The same rule as `getHadithRequirement`: when it asks for the Chain Boss, it is open.
+  const introducedCount = getChainBossLinks(hadithId, contentOptions).filter((link) => link.cardIds.every((id) => Boolean(fcMap[id]))).length;
 
   return {
-    unlocked,
+    unlocked: allReady || (passages.length > 0 && introducedCount === passages.length),
+    allReady,
+    introducedCount,
     passed: getHadithState(progress, hadithId).chainBossPassed,
     bestScore: getHadithState(progress, hadithId).chainBossBestScore,
     readyCount,
@@ -254,7 +263,7 @@ const RETENTION_BY_TIER: Record<0 | 1 | 2 | 3 | 4, number> = {
 
 function computeFlashcardDeckMastery(
   progress: UserProgress,
-  chainBossUnlocked: boolean,
+  chainBossReady: boolean,
   hadithId: string,
   today: number,
   contentOptions: ContentOptions
@@ -327,7 +336,7 @@ function computeFlashcardDeckMastery(
   let masteryPct = hasChainBoss
     ? Math.min(MASTERY_BADGE_THRESHOLD - 2, Math.max(0, rawMasteryAvg))
     : Math.max(0, Math.min(100, rawMasteryAvg));
-  if (hadithState.chainBossPassed && chainBossUnlocked) {
+  if (hadithState.chainBossPassed && chainBossReady) {
     const bossScore = Math.max(70, hadithState.chainBossBestScore || 94);
     masteryPct = Math.max(
       92,
@@ -423,9 +432,9 @@ export function computeHadithMasteryMetrics(
     ? Math.max(0, Math.min(100, rawLegacyMasteryAvg))
     : Math.min(MASTERY_BADGE_THRESHOLD - 1, Math.max(0, rawLegacyMasteryAvg));
 
-  // Chain Boss (7-passage >= 70% unlock) + Flashcard FSRS metrics
+  // Chain Boss readiness (every link >= 70%) + Flashcard FSRS metrics
   const chainEligibility = computeChainBossEligibility(progress, stages, hadithId, contentOptions);
-  const fc = computeFlashcardDeckMastery(progress, chainEligibility.unlocked, hadithId, today, contentOptions);
+  const fc = computeFlashcardDeckMastery(progress, chainEligibility.allReady, hadithId, today, contentOptions);
 
   const accuracyPct = fc.hasFlashcardActivity ? fc.accuracyPct : legacyAccuracyPct;
   const retentionPct = Math.max(fc.retentionPct, legacyRetentionPct);
@@ -779,6 +788,12 @@ export function getCurrentHadithRequirement(
   const progression = createProgressionContext(ctx);
   const current = getCurrentHadithId(progress, progression.pathIds);
   return current ? getHadithRequirement(progress, current, progression) : null;
+}
+
+/** The current hadith, when reciting it whole is all it still needs. */
+export function getWholeRecitationDue(progress: UserProgress, ctx: SessionContext = {}): string | null {
+  const need = getCurrentHadithRequirement(progress, ctx);
+  return need?.missing === 'chain_boss' ? need.hadithId : null;
 }
 
 export function buildReinforcementDrillStage(

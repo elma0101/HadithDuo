@@ -68,6 +68,8 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
     };
   }, [shown, progress, contentOptions, todayIso]);
 
+  /** Only the whole recitation is missing: it is the main button. */
+  const reciteWhole = Boolean(shown?.isCurrent) && details?.requirement?.missing === 'chain_boss';
   const status = shown ? hadithRowStatus(shown) : 'locked';
   const order = shown ? toArabicDigits(shown.hadith.order) : '';
 
@@ -106,11 +108,17 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
                   {hadithRequirementLine(details.requirement)}
                 </p>
               )}
-              {shown.isCurrent && (
-                <GoldButton data-testid="hadith-sheet-continue" data-hover-sound="start" onClick={onContinue}>
-                  تابع الحفظ
-                </GoldButton>
-              )}
+              {shown.isCurrent &&
+                (reciteWhole ? (
+                  <GoldButton data-testid="launch-chain-boss-btn" data-hover-sound="start" onClick={() => onStartChainBoss(shown.hadith.id)}>
+                    <Link2 aria-hidden="true" className="w-5 h-5 shrink-0" />
+                    سمّع الحديث كاملًا
+                  </GoldButton>
+                ) : (
+                  <GoldButton data-testid="hadith-sheet-continue" data-hover-sound="start" onClick={onContinue}>
+                    تابع الحفظ
+                  </GoldButton>
+                ))}
               {details.repeatCount > 0 && (
                 <div className={shown.isCurrent ? 'mt-3.5' : ''}>
                   {shown.isCurrent ? (
@@ -133,7 +141,7 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
                   <p className="mt-2.5 text-center text-[14px] text-[var(--ui-soft)]">تمرين حرّ لا يغيّر مواعيد المراجعة</p>
                 </div>
               )}
-              <div className={`grid gap-[9px] mt-3.5 ${details.chainBoss ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              <div className={`grid gap-[9px] mt-3.5 ${details.chainBoss && !reciteWhole ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 <button
                   type="button"
                   className="ui-secondary"
@@ -143,7 +151,7 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
                   <ScrollText aria-hidden="true" className="w-5 h-5 shrink-0 text-[var(--ui-gold)]" />
                   اقرأ الحديث كاملًا
                 </button>
-                {details.chainBoss &&
+                {details.chainBoss && !reciteWhole &&
                   (details.chainBoss.unlocked ? (
                     <button
                       type="button"
@@ -165,12 +173,12 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
                       className="ui-secondary whitespace-nowrap gap-1.5! px-2! text-[15px]!"
                       disabled
                       data-testid="chain-boss-lock-status"
-                      aria-label={`التسميع المتصل، مقفل: ${toArabicDigits(details.chainBoss.readyCount)} من ${toArabicDigits(details.chainBoss.totalLinks)} مقاطع جاهزة`}
+                      aria-label={`التسميع المتصل، مقفل: تعلّمت ${toArabicDigits(details.chainBoss.introducedCount)} من ${toArabicDigits(details.chainBoss.totalLinks)} مقاطع`}
                     >
                       <Lock aria-hidden="true" className="w-4 h-4 shrink-0" />
                       التسميع المتصل
                       <small className="tabular-nums text-[13px]">
-                        {toArabicDigits(details.chainBoss.readyCount)}/{toArabicDigits(details.chainBoss.totalLinks)}
+                        {toArabicDigits(details.chainBoss.introducedCount)}/{toArabicDigits(details.chainBoss.totalLinks)}
                       </small>
                     </button>
                   ))}

@@ -73,6 +73,7 @@ import {
   getCurrentHadithRequirement,
   getDailySessionSummaryForProgress,
   getRepeatItemsForProgress,
+  getWholeRecitationDue,
   type SessionContext,
 } from './logic/manuscriptMap';
 import { createFreshProgress, loadProgress, saveProgress } from './logic/progressStorage';
@@ -439,6 +440,14 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     });
   };
 
+  /** «تابع الحفظ» never opens an empty session: today's work, else the whole recitation, else extra practice. */
+  const handleContinue = () => {
+    const workToday = getDailySessionSummaryForProgress(progress, false, sessionContext()).items.length > 0;
+    const whole = workToday ? null : getWholeRecitationDue(progress, sessionContext());
+    if (whole) handleStartChainBoss(whole);
+    else handleStartDailySession(!workToday);
+  };
+
   const handleRepeatHadith = (hadithId: string) => {
     openFlashcardSession({
       items: getRepeatItemsForProgress(progress, hadithId, sessionContext()),
@@ -761,6 +770,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           isRepeat={activeFlashcardSession.isRepeat}
           onRateCard={handleRateFlashcard}
           currentHadithRequirement={getCurrentHadithRequirement(progress, sessionContext())}
+          onStartChainBoss={handleStartChainBoss}
           onVoiceActivityChange={setIsVoiceActive}
           onRecitationRecordingChange={setIsRecitationRecording}
           onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
@@ -873,6 +883,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
             nodes={pathNodes}
             active={activeView === 'stages'}
             onStartDailySession={handleStartDailySession}
+            onStartChainBoss={handleStartChainBoss}
             onOpenHadith={setSheetHadithId}
             onOpenProgress={() => navigateToView('progress')}
             milestone={milestone}
@@ -956,7 +967,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
           onBackToPath={() => navigateToView(readerOrigin)}
           hadithId={readerHadithId ?? JIBRIL_HADITH_ID}
-          onPracticeStage={() => handleStartDailySession(false)}
+          onPracticeStage={handleContinue}
         />
       </PushPage>
 
@@ -965,7 +976,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
         progress={progress}
         sessionContext={ctx}
         onClose={() => setSheetHadithId(null)}
-        onContinue={() => handleStartDailySession(false)}
+        onContinue={handleContinue}
         onRepeat={handleRepeatHadith}
         onOpenReader={(id) => openReader(id)}
         onStartChainBoss={handleStartChainBoss}
