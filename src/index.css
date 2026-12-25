@@ -103,12 +103,6 @@
   text-shadow: 0 0 14px rgba(255, 228, 150, 0.62);
 }
 
-/* Reader: at rest the text is at full strength; unread words are softer only while it plays. */
-.reader-word { color: #faeccb; transition: color 350ms ease; }
-.reader-word[data-illumination='unread'] { color: #a9a39a; }
-.reader-word[data-illumination='read'] { color: #f2b857; }
-.reader-word[data-illumination='active'] { color: #ffe496; text-shadow: 0 0 14px rgba(255, 228, 150, 0.62); }
-
 /* Molten-gold progress gauge shimmer & celebratory pixel sparks */
 .molten-gold-fill {
   background: linear-gradient(
@@ -214,7 +208,6 @@
   .tactile-gold,
   .tactile-twilight,
   .hadith-word,
-  .reader-word,
   .molten-gold-fill,
   .progress-triumph-pulse,
   .pixel-spark-dot,

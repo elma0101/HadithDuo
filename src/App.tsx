@@ -972,7 +972,6 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
           onBackToPath={() => navigateToView(readerOrigin)}
           hadithId={readerHadithId ?? JIBRIL_HADITH_ID}
-          onPracticeStage={handleContinue}
         />
       </PushPage>
 

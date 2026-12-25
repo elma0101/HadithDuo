@@ -14,7 +14,7 @@ interface PushPageProps {
   open: boolean;
   label: string;
   testId: string;
-  /** With a title, the page gets a header with a back button at the top right. */
+  /** With a title, the page gets a header with a back button and scrolls; without, the content does both itself. */
   title?: string;
   onBack?: () => void;
   /** Where focus goes back on close when the opener is unknown (taps don't focus buttons on iOS). */
@@ -92,9 +92,13 @@ export const PushPage: React.FC<PushPageProps> = ({ open, label, testId, title, 
               <h1 className="tb-ink">{title}</h1>
             </header>
           )}
-          <div ref={scrollRef} className="ui-push-scroll" data-push-scroll="">
-            {children}
-          </div>
+          {title ? (
+            <div ref={scrollRef} className="ui-push-scroll">
+              {children}
+            </div>
+          ) : (
+            children
+          )}
         </>
       )}
     </div>

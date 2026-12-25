@@ -82,8 +82,62 @@
 .tb-row[data-off] > .tb-star { color: #c9cdf0; }
 .tb-row[data-off] > em { color: #c0c4e6; }
 
+/* The reader */
+.rd { position: relative; flex: 1; min-height: 0; }
+.rd-top { position: absolute; inset: 0 0 auto; z-index: 3; pointer-events: none; }
+.rd-top > div { display: flex; justify-content: space-between; padding: var(--ui-top) 16px 0; }
+.rd-top button { pointer-events: auto; }
+/* The text fades out before it reaches the two buttons. */
+.rd-scroll {
+  position: absolute; inset: 0 0 calc(50px + var(--safe-bottom)); /* ends behind the board: no text under it */
+  overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; scrollbar-color: #57508a transparent;
+  -webkit-mask-image: linear-gradient(transparent calc(var(--safe-top) + 64px), #000 calc(var(--safe-top) + 84px));
+  mask-image: linear-gradient(transparent calc(var(--safe-top) + 64px), #000 calc(var(--safe-top) + 84px));
+}
+.rd-in { padding: calc(var(--safe-top) + 74px) 14px 90px; }
+.rd-in[data-board='options'] { padding-bottom: 270px; }
+.rd-head { position: relative; z-index: 2; display: grid; align-content: center; min-height: 118px; padding: 0 8px 12px 116px; }
+.rd-head p { color: #ffd987; font: 700 15px/1.6 var(--font-ui); }
+.rd-head h1 { font: 700 25px/1.45 var(--font-hadith); }
+.rd-lantern { position: absolute; left: 0; bottom: -14px; width: 112px; height: 112px; pointer-events: none; }
+.rd-lantern.is-lamp { left: 24px; bottom: 0; width: 60px; height: 68px; background: 0 0 / 60px 68px no-repeat; }
+.pz-page.rd-page { margin: 0 2px; padding: 30px 24px 26px; animation: none; }
+.rd-page::after { display: none; }
+.rd-text { color: #38230f; font: 700 24px/2.05 var(--font-hadith); text-align: justify; text-align-last: right; font-feature-settings: 'kern' 1, 'liga' 1, 'calt' 1; }
+.rd-passage { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rd-page[data-mark] [data-memorized] { background: linear-gradient(transparent 16%, #ffdf94 16% 84%, transparent 84%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.rd[data-playing] [data-memorized] { background: none; }
+/* A drawing, not a letter: never selected or copied with the hadith. */
+.rd-mark { display: none; width: 22px; height: 22px; margin: 0 5px; vertical-align: middle; user-select: none; -webkit-user-select: none; background: url('/ui/mark-off.png') 0 0 / 22px; }
+.rd-page[data-mark] .rd-mark { display: inline-block; }
+[data-memorized] .rd-mark { background-image: url('/ui/mark-on.png'); }
+.reader-word { transition: color 300ms ease; }
+.reader-word[data-illumination='unread'] { color: #786036; }
+.reader-word[data-illumination='active'] { background: #ffc84f; box-shadow: 0 0 0 3px #ffc84f; }
+.tb-row.rd-row { min-height: 58px; font-size: 16px; line-height: 1.45; }
+.rd-row[aria-pressed='true'] { color: #ffd987; }
+.rd-board {
+  position: absolute; z-index: 4; left: 50%; bottom: calc(14px + var(--safe-bottom)); width: min(calc(100% - 24px), 440px); padding: 16px 18px 14px;
+  transform: translateX(-50%); background: #1b1e44;
+  box-shadow: inset 0 0 0 2px #1a141b, inset 0 0 0 4px #dba143, inset 0 0 0 8px #1b1e44, inset 0 0 0 10px #57508a;
+  clip-path: polygon(0 6px, 6px 6px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px));
+}
+.rd-blocks { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; height: 10px; margin-bottom: 8px; }
+.rd-blocks i { background: #3b3f78; }
+.rd-blocks i[data-on] { background: #f6c15c; box-shadow: inset 0 2px 0 #ffe9b0; }
+.rd-now { display: flex; align-items: center; gap: 12px; }
+.rd-now p { flex: 1; min-width: 0; font: 700 15px/1.4 var(--font-ui); }
+.rd-now small { display: block; color: #c3c6e4; font: 600 14px/1.5 var(--font-ui); }
+.rd-stop { display: grid; place-items: center; flex: none; width: 56px; height: 52px; padding-bottom: 4px; cursor: pointer; border: 0 solid transparent; border-image: url('/splash/button-gold.png') 8 8 10 8 fill / 16px 16px 20px 16px stretch; }
+.rd-stop:active { border-image-source: url('/splash/button-gold-down.png'); padding-bottom: 0; }
+.rd-size { display: grid; place-items: center; width: 48px; height: 46px; margin-inline-start: -6px; background: #2b3068; font-family: var(--font-hadith); font-weight: 700; line-height: 1; cursor: pointer; }
+.rd-size[aria-pressed='true'] { background: #f6c15c; color: #38230f; box-shadow: inset 0 0 0 2px #ffe9b0; }
+.rd-stop:focus-visible, .rd-size:focus-visible { outline: 3px solid var(--ui-cream); outline-offset: 2px; }
+.rd-note { margin-bottom: 8px; text-align: center; font: 600 15px/1.6 var(--font-ui); }
+.rd-note button { display: block; width: 100%; }
+
 @media (prefers-reduced-motion: reduce) {
-  .tb-sky, .tb-sky[data-on='true'], .tb-current u i { transition: none !important; }
+  .tb-sky, .tb-sky[data-on='true'], .tb-current u i, .reader-word { transition: none !important; }
 }
 
 /* Wide screens: the scrollbar in the night colours. */

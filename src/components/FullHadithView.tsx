@@ -1,24 +1,30 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Check, Loader2, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
+/**
+ * The reader (docs/design/tabs): the whole hadith on one illuminated page. What was memorized
+ * has a soft gold wash and a gold rosette. While it plays the words light up one by one and the
+ * page follows; only the words that change are drawn again.
+ */
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getHadith, JIBRIL_HADITH_ID } from '../content/registry';
 import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
-
-import { formatHadithText, UserProgress } from '../logic/lessonEngine';
-import {
-  buildWeightedWordTimings,
-  findActiveWordIndex,
-  resolveWordIlluminationState,
-  splitArabicWords,
-  WordTiming,
-} from '../logic/wordTimestamps';
-import {
-  playArabicVoice,
-  stopVoicePlayback,
-  VoicePlaybackState,
-} from '../utils/voicePlayer';
-import { passagesPhrase } from '../logic/countedNouns';
+import { formatHadithText, type UserProgress } from '../logic/lessonEngine';
+import { buildWeightedWordTimings, findActiveWordIndex, splitArabicWords, type WordTiming } from '../logic/wordTimestamps';
+import { playArabicVoice, stopVoicePlayback, type VoicePlaybackState } from '../utils/voicePlayer';
 import { toArabicDigits } from '../logic/manuscriptMap';
-import { readerSections } from '../logic/readerSections';
+import { readerSections, type ReaderSection } from '../logic/readerSections';
+import {
+  litBlocks,
+  loadReaderDisplay,
+  READER_FONT_SIZES,
+  saveReaderDisplay,
+  sectionOfWord,
+  type ReaderDisplay,
+} from '../logic/readerDisplay';
+import { PixelCharacter, usePrefersReducedMotion } from './PixelCharacter';
+import { PixelIcon } from './ui/PixelIcon';
+import { LanternSwitch } from './ui/LanternSwitch';
+import { GoldButton } from './ui/GoldButton';
+import { pushSheet } from './ui/sheetStack';
+import { tapLight } from './ui/haptics';
 
 interface FullHadithViewProps {
   progress: UserProgress;
@@ -26,12 +32,55 @@ interface FullHadithViewProps {
   onVoiceActivityChange?: (active: boolean) => void;
   onSwitchToFreeVoice: () => void;
   onBackToPath: () => void;
-  onPracticeStage: () => void;
   /** Hadith to read (default: Jibril). */
   hadithId?: string;
 }
 
-type FontScale = 'sm' | 'md' | 'lg';
+const FULL = 'full-hadith';
+const BLOCKS = 24;
+const IDLE: VoicePlaybackState = { status: 'idle', activeKey: null, errorMessage: null };
+const FONT_LABELS = ['صغير', 'متوسط', 'كبير'];
+
+type WordState = 'rest' | 'unread' | 'read' | 'active';
+
+const Word = React.memo<{ text: string; idx: number; state: WordState }>(({ text, idx, state }) => (
+  <span data-word-idx={idx} data-illumination={state} className="reader-word">
+    {text}
+  </span>
+));
+
+/** `reading`: every word the same, or the position (in this passage) of the word being read. */
+const Passage = React.memo<{
+  section: ReaderSection;
+  tashkeel: boolean;
+  reading: Exclude<WordState, 'active'> | number;
+  onPlay: (id: string) => void;
+}>(({ section, tashkeel, reading, onPlay }) => {
+  const words = useMemo(() => splitArabicWords(formatHadithText(section.text, tashkeel)), [section.text, tashkeel]);
+  const state = (i: number): WordState =>
+    typeof reading !== 'number' ? reading : i === reading ? 'active' : i < reading ? 'read' : 'unread';
+  const word = (i: number) => <Word text={words[i]} idx={section.firstWord + i} state={state(i)} />;
+  const last = words.length - 1;
+  return (
+    // The rows under the page do the same for keyboards and screen readers.
+    <span
+      className="rd-passage"
+      data-memorized={section.done || undefined}
+      onClick={() => {
+        if (window.getSelection()?.isCollapsed === false) return;
+        onPlay(section.id);
+      }}
+    >
+      {words.slice(0, last).map((_, i) => (
+        <React.Fragment key={i}>{word(i)} </React.Fragment>
+      ))}
+      <span className="whitespace-nowrap">
+        {word(last)}
+        <i className="rd-mark" aria-hidden="true" />
+      </span>
+    </span>
+  );
+});
 
 export const FullHadithView: React.FC<FullHadithViewProps> = ({
   progress,
@@ -39,349 +88,350 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
   onVoiceActivityChange,
   onSwitchToFreeVoice,
   onBackToPath,
-  onPracticeStage,
   hadithId = JIBRIL_HADITH_ID,
 }) => {
   const hadith = getHadith(hadithId, CLIENT_CONTENT_OPTIONS) ?? getHadith(JIBRIL_HADITH_ID);
-  const FULL_HADITH_TEXT = hadith?.text ?? '';
-  const [fontScale, setFontScale] = useState<FontScale>('md');
-  const [highlightMastered, setHighlightMastered] = useState<boolean>(true);
-  const [voiceState, setVoiceState] = useState<VoicePlaybackState>({
-    status: 'idle',
-    activeKey: null,
-    errorMessage: null,
-  });
-  const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
-  const [playbackDurationSec, setPlaybackDurationSec] = useState(0);
-  const [exactWordTimings, setExactWordTimings] = useState<WordTiming[] | null>(null);
-  const [activeSpokenText, setActiveSpokenText] = useState<string>('');
-  const [completedScopeKey, setCompletedScopeKey] = useState<string | null>(null);
-  const [maxReachedWordIdx, setMaxReachedWordIdx] = useState(-1);
+  const id = hadith?.id ?? JIBRIL_HADITH_ID;
+  const tashkeel = progress.tashkeelEnabled;
+  const { flashcardStates } = progress;
+  const sections = useMemo(() => readerSections(id, { flashcardStates }, CLIENT_CONTENT_OPTIONS), [id, flashcardStates]);
+  const totalWords = useMemo(() => {
+    const last = sections[sections.length - 1];
+    return last ? last.firstWord + splitArabicWords(last.text).length : 0;
+  }, [sections]);
 
-  useEffect(() => {
-    onVoiceActivityChange?.(
-      voiceState.status === 'loading' || voiceState.status === 'playing'
-    );
-    if (voiceState.status !== 'playing' && voiceState.status !== 'loading') {
-      setPlaybackTimeSec(0);
-    }
-  }, [voiceState.status, onVoiceActivityChange]);
+  const [display, setDisplay] = useState<ReaderDisplay>(loadReaderDisplay);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [voice, setVoice] = useState<VoicePlaybackState>(IDLE);
+  /** Position in what is played: null until the sound starts, -1 before its first word. */
+  const [word, setWord] = useState<number | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
 
-  useEffect(() => {
-    return () => {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  const displayRef = useRef<HTMLButtonElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+
+  const busy = voice.status === 'loading' || voice.status === 'playing';
+  const playing = voice.status === 'playing' && word !== null;
+  const loading = busy && !playing;
+
+  // ---- sound -------------------------------------------------------------------------
+  useEffect(() => onVoiceActivityChange?.(busy), [busy, onVoiceActivityChange]);
+  useEffect(
+    () => () => {
       onVoiceActivityChange?.(false);
       stopVoicePlayback();
-    };
-  }, [onVoiceActivityChange]);
+    },
+    [onVoiceActivityChange]
+  );
 
-  const sections = useMemo(() => readerSections(hadith?.id ?? JIBRIL_HADITH_ID, progress, CLIENT_CONTENT_OPTIONS), [hadith?.id, progress]);
+  const stop = useCallback(() => {
+    stopVoicePlayback();
+    setVoice(IDLE);
+    setWord(null);
+  }, []);
 
-  const fontSizeClass =
-    fontScale === 'sm'
-      ? 'text-[clamp(1.125rem,1.8vw,1.35rem)]'
-      : fontScale === 'lg'
-      ? 'text-[clamp(1.45rem,2.6vw,1.95rem)]'
-      : 'text-[clamp(1.25rem,2.2vw,1.65rem)]';
-
-  const handleTogglePlay = (keyId: string, text: string) => {
-    if (
-      (voiceState.status === 'playing' || voiceState.status === 'loading') &&
-      voiceState.activeKey === keyId
-    ) {
-      stopVoicePlayback();
-      setPlaybackTimeSec(0);
-      setExactWordTimings(null);
-      setVoiceState({ status: 'idle', activeKey: null, errorMessage: null });
+  const play = (key: string) => {
+    const text = key === FULL ? hadith?.text : sections.find((s) => s.id === key)?.text;
+    if (!text) return;
+    if (busy && voice.activeKey === key) {
+      stop();
       return;
     }
-
-    setExactWordTimings(null);
-    setPlaybackTimeSec(0);
-    setPlaybackDurationSec(0);
-    setActiveSpokenText(text);
-    setCompletedScopeKey(null);
-    setMaxReachedWordIdx(-1);
-
-    playArabicVoice({
+    tapLight();
+    setOptionsOpen(false);
+    setWord(null);
+    const words = splitArabicWords(text);
+    let timings: WordTiming[] = [];
+    let exact = false;
+    let reached = -1;
+    void playArabicVoice({
       text,
       voiceName: progress.voiceName,
       voiceSource: progress.voiceSource,
       styleMode: 'hadith',
-      keyId,
+      keyId: key,
       requestTimestamps: true,
-      onStateChange: setVoiceState,
-      onTimeUpdate: (timeSec, durSec) => {
-        setPlaybackTimeSec(timeSec);
-        if (durSec > 0) setPlaybackDurationSec(durSec);
+      onStateChange: setVoice,
+      onTimestampsReady: (t) => {
+        if (t.length !== words.length) return;
+        timings = t;
+        exact = true;
       },
-      onTimestampsReady: (timings) => {
-        setExactWordTimings(timings);
-      },
-      onEnded: () => {
-        setCompletedScopeKey(keyId);
+      onTimeUpdate: (time, duration) => {
+        if (!exact && timings.length === 0 && duration > 0) timings = buildWeightedWordTimings(words, duration);
+        // Never backwards, also when the exact timings replace the estimate.
+        reached = Math.max(reached, findActiveWordIndex(timings, time));
+        setWord(reached);
       },
     });
   };
+  const playRef = useRef(play);
+  playRef.current = play;
+  const playPassage = useCallback((key: string) => playRef.current(key), []);
 
-  const activeWordIdx = useMemo(() => {
-    if (voiceState.status !== 'playing' || !voiceState.activeKey) return -1;
-    const words = splitArabicWords(formatHadithText(activeSpokenText, progress.tashkeelEnabled));
-    if (words.length === 0) return -1;
-    const timings =
-      exactWordTimings && exactWordTimings.length === words.length
-        ? exactWordTimings
-        : playbackDurationSec > 0
-        ? buildWeightedWordTimings(words, playbackDurationSec)
-        : [];
-    return findActiveWordIndex(timings, playbackTimeSec);
-  }, [
-    voiceState.status,
-    voiceState.activeKey,
-    activeSpokenText,
-    progress.tashkeelEnabled,
-    exactWordTimings,
-    playbackDurationSec,
-    playbackTimeSec,
-  ]);
+  // ---- where the reading is ----------------------------------------------------------
+  const only = playing && voice.activeKey !== FULL ? sections.find((s) => s.id === voice.activeKey) : undefined;
+  const from = only?.firstWord ?? 0;
+  const count = only ? splitArabicWords(only.text).length : totalWords;
+  const at = playing ? from + (word ?? -1) : -1;
+  const current = playing ? (only ? sections.indexOf(only) : sectionOfWord(sections, at)) : -1;
 
+  // The page follows the reading; a scroll by hand stops that until the next passage.
+  const following = useRef(true);
   useEffect(() => {
-    if (voiceState.status === 'playing' && activeWordIdx >= 0) {
-      setMaxReachedWordIdx((prev) => (activeWordIdx > prev ? activeWordIdx : prev));
+    following.current = true;
+  }, [current, voice.activeKey]);
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box || !playing || !following.current) return;
+    const el = textRef.current?.querySelector(`[data-word-idx="${Math.max(from, at)}"]`);
+    if (!el) return;
+    const edge = box.getBoundingClientRect().top;
+    const top = el.getBoundingClientRect().top - edge;
+    const visible = (boardRef.current?.getBoundingClientRect().top ?? edge + box.clientHeight) - edge;
+    if (top < 100 || top > visible - 100) {
+      box.scrollTo({ top: box.scrollTop + top - visible * 0.32, behavior: reducedMotion ? 'auto' : 'smooth' });
     }
-  }, [voiceState.status, activeWordIdx]);
+  }, [playing, at, from, reducedMotion]);
+  const letGo = () => {
+    following.current = false;
+  };
 
-  const isFullPlaying =
-    (voiceState.status === 'playing' || voiceState.status === 'loading') &&
-    voiceState.activeKey === 'full-hadith';
-  const isFullCompleted = completedScopeKey === 'full-hadith';
+  // ---- display -----------------------------------------------------------------------
+  // The first word in view stays at its height when the size or the tashkeel changes.
+  const anchor = useRef<{ idx: string; top: number } | null>(null);
+  const keepPlace = () => {
+    const edge = (scrollRef.current?.getBoundingClientRect().top ?? 0) + 100;
+    for (const el of textRef.current?.querySelectorAll<HTMLElement>('[data-word-idx]') ?? []) {
+      const { top } = el.getBoundingClientRect();
+      if (top < edge) continue;
+      anchor.current = { idx: el.dataset.wordIdx ?? '0', top };
+      return;
+    }
+  };
+  useLayoutEffect(() => {
+    const kept = anchor.current;
+    anchor.current = null;
+    const el = kept && textRef.current?.querySelector(`[data-word-idx="${kept.idx}"]`);
+    if (el && scrollRef.current) scrollRef.current.scrollTop += el.getBoundingClientRect().top - kept.top;
+  }, [display.fontSize, display.mark, tashkeel]);
+
+  const changeDisplay = (change: Partial<ReaderDisplay>) => {
+    keepPlace();
+    const next = { ...display, ...change };
+    setDisplay(next);
+    saveReaderDisplay(next);
+  };
+  const closeOptions = useCallback(() => {
+    setOptionsOpen(false);
+    displayRef.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => (optionsOpen ? pushSheet(closeOptions) : undefined), [optionsOpen, closeOptions]);
+
+  // The board changes its buttons: keep the keyboard focus on it.
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    if (document.activeElement === document.body) primaryRef.current?.focus({ preventScroll: true });
+  }, [playing]);
+
+  const lantern = playing ? 'listen' : 'idle';
+  const shownSection = sections[current];
+  const lit = playing ? litBlocks(word ?? -1, count, BLOCKS) : 0;
+  const readingOf = (i: number): Exclude<WordState, 'active'> | number =>
+    !playing ? 'rest' : i < current ? 'read' : i > current ? 'unread' : at < sections[i].firstWord ? 'unread' : at - sections[i].firstWord;
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 ui-safe-top pb-8 sm:pb-10 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <button
-          type="button"
-          onClick={onBackToPath}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-[#989ec2] hover:text-[#f2b857] transition-colors cursor-pointer py-1.5"
-        >
-          <ArrowRight className="w-4 h-4" />
-          <span>العودة إلى مسار الحفظ</span>
-        </button>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => handleTogglePlay('full-hadith', FULL_HADITH_TEXT)}
-            className="tactile-twilight px-3.5 py-2 rounded-xl text-xs font-semibold border border-[#f2b857]/35 bg-[#22253f] text-[#faeccb] hover:border-[#f2b857] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            {voiceState.status === 'loading' && voiceState.activeKey === 'full-hadith' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f2b857]" />
-            ) : isFullPlaying ? (
-              <Square className="w-3.5 h-3.5 fill-current text-[#f2b857]" />
-            ) : isFullCompleted ? (
-              <RotateCcw className="w-3.5 h-3.5 text-[#f2b857]" />
-            ) : (
-              <Volume2 className="w-3.5 h-3.5 text-[#f2b857]" />
-            )}
-            <span>
-              {isFullPlaying
-                ? 'إيقاف القراءة'
-                : isFullCompleted
-                ? 'إعادة الاستماع'
-                : 'استمع للحديث كاملاً'}
-            </span>
+    <main
+      className="rd tb-px"
+      data-playing={playing || undefined}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && optionsOpen) {
+          e.stopPropagation();
+          closeOptions();
+        }
+      }}
+    >
+      <div className="rd-top">
+        <div className="ui-column">
+          <button type="button" className="ui-icon-btn tb-board" aria-label="رجوع" data-testid="reader-back" onClick={onBackToPath}>
+            <PixelIcon name="i-back" />
           </button>
-
           <button
+            ref={displayRef}
             type="button"
-            onClick={onToggleTashkeel}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-              progress.tashkeelEnabled
-                ? 'bg-[#f2b857]/15 border-[#f2b857]/50 text-[#faeccb]'
-                : 'bg-[#22253f] border-[#989ec2]/20 text-[#989ec2]'
-            }`}
+            className="ui-icon-btn tb-board"
+            aria-label="خيارات العرض"
+            aria-expanded={optionsOpen}
+            data-testid="reader-display"
+            onClick={() => {
+              if (optionsOpen) {
+                closeOptions();
+                return;
+              }
+              stop();
+              setOptionsOpen(true);
+            }}
           >
-            {progress.tashkeelEnabled ? 'التشكيل: مفعّل' : 'التشكيل: مخفي'}
+            <PixelIcon name="i-tune" />
           </button>
-
-          <button
-            type="button"
-            onClick={() => setHighlightMastered((prev) => !prev)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-              highlightMastered
-                ? 'bg-[#f2b857]/15 border-[#f2b857]/50 text-[#faeccb]'
-                : 'bg-[#22253f] border-[#989ec2]/20 text-[#989ec2]'
-            }`}
-          >
-            {highlightMastered ? 'تمييز المحفوظ: مفعّل' : 'تمييز المحفوظ: معطّل'}
-          </button>
-
-          <div
-            role="group"
-            aria-label="حجم الخط"
-            className="flex items-center gap-1 p-1 bg-[#22253f] rounded-xl border border-[#f2b857]/15"
-          >
-            {(
-              [
-                { id: 'sm', label: 'صغير' },
-                { id: 'md', label: 'متوسط' },
-                { id: 'lg', label: 'كبير' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setFontScale(opt.id)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                  fontScale === opt.id
-                    ? 'bg-[#181b30] text-[#f2b857] border border-[#f2b857]/40'
-                    : 'text-[#989ec2] hover:text-[#faeccb]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
 
-      {voiceState.status === 'error' && voiceState.errorMessage && (
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-medium text-[#f5d5ce] bg-[#2d1a22]/90 border border-[#c96a63]/55 rounded-xl px-4 py-2.5">
-          <span>{voiceState.errorMessage}</span>
-          {voiceState.isRateLimit && progress.voiceSource === 'gemini' && (
-            <button
-              type="button"
-              onClick={onSwitchToFreeVoice}
-              className="px-3 py-1.5 rounded-lg bg-[#f2b857] text-[#151018] font-semibold hover:bg-[#f7c774] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              استخدم الصوت المجاني (بدون حدود)
-            </button>
-          )}
+      <div
+        ref={scrollRef}
+        className="rd-scroll"
+        data-testid="reader-scroll"
+        onWheel={letGo}
+        onTouchMove={letGo}
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget) letGo(); // the scrollbar
+        }}
+        onKeyDown={(e) => {
+          if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) letGo();
+        }}
+      >
+        <div className="ui-column rd-in" data-board={optionsOpen ? 'options' : undefined}>
+          <header className="rd-head tb-ink">
+            <p>الحديث {toArabicDigits(hadith?.order ?? 0)}</p>
+            <h1>{hadith?.title}</h1>
+            {progress.charactersEnabled ? (
+              <div className="rd-lantern" data-testid="reader-lantern" data-character-state={lantern}>
+                <PixelCharacter who="lantern" state={lantern} size={112} />
+              </div>
+            ) : (
+              <div className="rd-lantern is-lamp" aria-hidden="true" style={{ backgroundImage: 'url(/session/lamp-3.png)' }} />
+            )}
+          </header>
+
+          <article className="pz-obj pz-page rd-page" data-mark={display.mark || undefined}>
+            <div ref={textRef} data-testid="full-hadith-text" className="rd-text" style={{ fontSize: display.fontSize }}>
+              {sections.map((section, i) => (
+                <React.Fragment key={section.id}>
+                  {i > 0 && ' '}
+                  <Passage section={section} tashkeel={tashkeel} reading={readingOf(i)} onPlay={playPassage} />
+                </React.Fragment>
+              ))}
+            </div>
+          </article>
+
+          <section aria-labelledby="reader-passages">
+            <h2 id="reader-passages" className="tb-h2 tb-ink">مقاطع الحديث</h2>
+            <div className="tb-board tb-rows">
+              {sections.map((section) => {
+                const on = busy && voice.activeKey === section.id;
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    className="tb-row rd-row"
+                    data-testid={`reader-passage-${section.order}`}
+                    aria-pressed={on}
+                    aria-label={`استمع إلى ${section.title}${section.done ? '، محفوظ' : ''}`}
+                    onClick={() => play(section.id)}
+                  >
+                    <PixelIcon name={section.done ? 'mark-on' : 'mark-off'} />
+                    <span className="tb-name">{section.title}</span>
+                    <PixelIcon name="i-speak" />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         </div>
-      )}
+      </div>
 
-      <article className="bg-[#181b30] border border-[#f2b857]/20 rounded-2xl p-6 sm:p-10">
-        <header className="border-b border-[#f2b857]/15 pb-5 mb-7">
-          <p className="text-xs font-semibold text-[#f2b857] mb-1.5">
-            {hadith ? `الحديث ${toArabicDigits(hadith.order)} · ${hadith.title}` : ''}
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#faeccb]">
-            النص الكامل للحديث الشريف
-          </h1>
-          <p className="text-sm text-[#989ec2] mt-2">
-            مضبوط لفظاً وحرفاً مع تنسيق عربي متوازن لسهولة القراءة والمراجعة على جميع الشاشات.
-          </p>
-        </header>
-
-        {/* Justified Full Hadith Prose with persistent dim-to-gold whole-word sync */}
-        <div
-          data-testid="full-hadith-text"
-          className={`hadith-justified ${fontSizeClass} leading-[2.2]`}
-        >
-          {sections.map((section, idx) => {
-            const readingFull = voiceState.status === 'playing' && voiceState.activeKey === 'full-hadith';
-            const reading = readingFull || (voiceState.status === 'playing' && voiceState.activeKey === section.id);
-            return (
-              <React.Fragment key={section.id}>
-                <span
-                  data-memorized={section.done || undefined}
-                  className={
-                    highlightMastered && section.done
-                      ? 'bg-[#f2b857]/12 border-b border-[#f2b857]/35 rounded px-1 py-0.5'
-                      : ''
-                  }
+      <div ref={boardRef} className="rd-board" data-testid="reader-board">
+        {optionsOpen ? (
+          <div role="group" aria-label="خيارات العرض" data-testid="reader-options">
+            <div className="ui-row" role="group" aria-label="حجم الخط">
+              <span className="ui-row-label" aria-hidden="true">حجم الخط</span>
+              {READER_FONT_SIZES.map((size, i) => (
+                <button
+                  key={size}
+                  type="button"
+                  className="rd-size"
+                  style={{ fontSize: 18 + i * 6 }}
+                  aria-label={FONT_LABELS[i]}
+                  aria-pressed={display.fontSize === size}
+                  data-testid={`reader-size-${size}`}
+                  onClick={() => changeDisplay({ fontSize: size })}
                 >
-                  {splitArabicWords(formatHadithText(section.text, progress.tashkeelEnabled)).map((w, wIdx) => (
-                    <React.Fragment key={wIdx}>
-                      {wIdx > 0 ? ' ' : ''}
-                      <span
-                        data-word-idx={section.firstWord + wIdx}
-                        data-illumination={
-                          reading
-                            ? resolveWordIlluminationState({
-                                wordIndex: readingFull ? section.firstWord + wIdx : wIdx,
-                                isPlaying: true,
-                                activeWordIndex: activeWordIdx,
-                                maxReachedWordIndex: maxReachedWordIdx,
-                                isCompleted: false,
-                              })
-                            : 'rest'
-                        }
-                        className="reader-word"
-                      >
-                        {w}
-                      </span>
-                    </React.Fragment>
-                  ))}
-                </span>
-                {idx < sections.length - 1 ? ' ' : ''}
-              </React.Fragment>
-            );
-          })}
-        </div>
-
-        {/* Stage breakdown quick-practice bar */}
-        <section className="mt-10 pt-6 border-t border-[#f2b857]/15">
-          <h2 className="text-sm font-bold text-[#faeccb] mb-4">
-            مقاطع الحديث ({passagesPhrase(sections.length)})
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {sections.map((stage) => {
-              const done = stage.done;
-              const isStagePlaying =
-                (voiceState.status === 'playing' || voiceState.status === 'loading') &&
-                voiceState.activeKey === stage.id;
-              return (
-                <div
-                  key={stage.id}
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#22253f] border border-[#f2b857]/15"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-xs text-[#989ec2]">
-                      <span>المقطع {toArabicDigits(stage.order)}</span>
-                      {done && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-[#f2b857] font-semibold inline-flex items-center gap-1">
-                            <Check className="w-3.5 h-3.5" />
-                            محفوظ
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <div className="text-sm font-bold text-[#faeccb] truncate">
-                      {stage.title}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleTogglePlay(stage.id, stage.text)}
-                      aria-label={`استمع إلى ${stage.title}`}
-                      className="w-9 h-9 rounded-lg bg-[#181b30] border border-[#f2b857]/25 hover:border-[#f2b857] text-[#f2b857] flex items-center justify-center cursor-pointer"
-                    >
-                      {voiceState.status === 'loading' && voiceState.activeKey === stage.id ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : isStagePlaying ? (
-                        <Square className="w-3.5 h-3.5 fill-current" />
-                      ) : (
-                        <Volume2 className="w-4 h-4" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onPracticeStage()}
-                      className="px-3 py-2 rounded-lg bg-[#181b30] border border-[#f2b857]/25 hover:border-[#f2b857] text-[#faeccb] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                    >
-                      <Play className="w-3.5 h-3.5 text-[#f2b857]" />
-                      <span>تدرّب</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                  أ
+                </button>
+              ))}
+            </div>
+            <LanternSwitch
+              label="التشكيل"
+              checked={tashkeel}
+              testId="reader-tashkeel"
+              onChange={() => {
+                keepPlace();
+                onToggleTashkeel();
+              }}
+            />
+            <LanternSwitch label="تمييز ما حفظته" checked={display.mark} testId="reader-mark" onChange={(mark) => changeDisplay({ mark })} />
+            <GoldButton className="mt-2" data-testid="reader-options-done" onClick={closeOptions}>
+              تم
+            </GoldButton>
           </div>
-        </section>
-      </article>
+        ) : playing && shownSection ? (
+          <>
+            <div className="rd-blocks" aria-hidden="true">
+              {Array.from({ length: BLOCKS }, (_, i) => (
+                <i key={i} data-on={i < lit || undefined} />
+              ))}
+            </div>
+            <div className="rd-now">
+              <p data-testid="reader-now">
+                {shownSection.title}
+                <small>
+                  المقطع {toArabicDigits(current + 1)} من {toArabicDigits(sections.length)}
+                </small>
+              </p>
+              <button ref={primaryRef} type="button" className="rd-stop" aria-label="إيقاف القراءة" data-testid="reader-stop" onClick={stop}>
+                <i className="rc-ic is-stop" aria-hidden="true" />
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {voice.status === 'error' && voice.errorMessage && (
+              <p className="rd-note" role="status" data-testid="reader-voice-error">
+                {voice.errorMessage}
+                {voice.isRateLimit && progress.voiceSource === 'gemini' && (
+                  <button
+                    type="button"
+                    className="rc-link"
+                    onClick={() => {
+                      setVoice(IDLE);
+                      onSwitchToFreeVoice();
+                    }}
+                  >
+                    استخدم الصوت المجاني
+                  </button>
+                )}
+              </p>
+            )}
+            <GoldButton ref={primaryRef} data-testid="reader-listen" aria-busy={loading} onClick={() => (loading ? stop() : play(FULL))}>
+              {loading ? (
+                'لحظة، يُجهَّز الصوت…'
+              ) : (
+                <>
+                  <PixelIcon name="i-play-ink" className="-scale-x-100" />
+                  استمع للحديث
+                </>
+              )}
+            </GoldButton>
+          </>
+        )}
+      </div>
     </main>
   );
 };
