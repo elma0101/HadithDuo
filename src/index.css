@@ -2,6 +2,7 @@
 @import "./components/puzzles/puzzles.css";
 @import "./components/recite/recite.css";
 @import "./components/shell/tabs.css";
+@import "./components/first-launch.css";
 
 @layer base {
   :root {

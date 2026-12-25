@@ -1,6 +1,8 @@
-import React from 'react';
-import { Bell, BellOff, Clock, Settings2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Bell, Clock } from 'lucide-react';
 import { LanternSwitch } from './ui/LanternSwitch';
+import { PixelIcon } from './ui/PixelIcon';
+import { clockDigits, clockPhrase, FIRST_OTHER_TIME, REMINDER_PRESETS } from '../logic/reminderChoice';
 import { DEFAULT_REMINDER_TIME, type ReminderSettings } from '../logic/reminders';
 import type { ReminderPermission } from '../utils/reminderNotifications';
 
@@ -22,7 +24,7 @@ const TimeInput: React.FC<{
     onChange={(event) => {
       if (event.target.value) onChange(event.target.value);
     }}
-    className="rounded-xl bg-[#202442] border border-[#f2b857]/35 px-3 py-1.5 text-lg font-bold text-[#faeccb] tabular-nums [color-scheme:dark] focus:outline-none focus:border-[#ffe496] disabled:opacity-45"
+    className="rm-time"
   />
 );
 
@@ -34,96 +36,119 @@ export const ReminderBlockedNotice: React.FC<{ canAsk: boolean; onFix: () => voi
   <div
     data-testid="reminder-blocked"
     role="status"
-    className="w-full bg-[#2b3068] shadow-[inset_0_0_0_2px_#57508a] px-4 py-3 space-y-2"
+    className="tb-board rm-blocked"
   >
-    <p className="text-sm text-[#faeccb] leading-relaxed flex items-start gap-2">
-      <BellOff className="w-4 h-4 mt-0.5 text-[#ffd987] shrink-0" aria-hidden="true" />
-      <span>
-        التذكير معطّل من إعدادات الجهاز. اسمح للتطبيق بإرسال الإشعارات ليصلك التذكير.
-      </span>
+    <p>
+      <PixelIcon name="i-bell-off" />
+      <span>التذكير معطّل من إعدادات الجهاز. اسمح للتطبيق بإرسال الإشعارات ليصلك التذكير.</span>
     </p>
-    <button
-      type="button"
-      data-testid="reminder-open-settings"
-      onClick={onFix}
-      className="inline-flex items-center gap-2 rounded-lg border border-[#f2b857]/45 px-3 py-1.5 text-xs font-semibold text-[#faeccb] hover:border-[#ffe496] cursor-pointer"
-    >
-      <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
+    <button type="button" data-testid="reminder-open-settings" onClick={onFix}>
       {canAsk ? 'السماح بالإشعارات' : 'فتح إعدادات الإشعارات'}
     </button>
   </div>
 );
 
-/** Onboarding step «متى نذكّرك؟» (native app only): a time, or «لا أريد تذكيرًا». */
+/**
+ * First launch, «متى نذكّرك؟» (native app only): three ready times, «وقت آخر» with the
+ * phone's own time picker, or no reminder.
+ */
 export const ReminderTimeStep: React.FC<{
   value: ReminderSettings;
   onChange: (value: ReminderSettings) => void;
-}> = ({ value, onChange }) => {
-  const choice = (enabled: boolean, selected: boolean) =>
-    `w-full text-right rounded-2xl px-5 py-4 border transition-colors cursor-pointer ${
-      selected === enabled
-        ? 'border-[#f2b857] bg-[#f2b857]/14'
-        : 'border-[#f2b857]/25 bg-[#181b30]/88 hover:border-[#f2b857]/60'
-    }`;
+  onTap: () => void;
+}> = ({ value, onChange, onTap }) => {
+  const picker = useRef<HTMLInputElement>(null);
+  const isPreset = REMINDER_PRESETS.some((p) => p.time === value.time);
+  // A time picked under «وقت آخر» stays there, even when it equals a ready one.
+  const [other, setOther] = useState<string | null>(isPreset ? null : value.time);
+  const [onOther, setOnOther] = useState(!isPreset);
+
+  const choose = (next: ReminderSettings, isOther: boolean) => {
+    setOnOther(isOther);
+    onChange(next);
+    onTap();
+  };
+  const openPicker = () => {
+    const time = other ?? FIRST_OTHER_TIME;
+    setOther(time);
+    // Chosen at once: the picker sends nothing when its first time is accepted.
+    choose({ enabled: true, time }, true);
+    const input = picker.current;
+    if (!input) return;
+    try {
+      input.showPicker();
+    } catch {
+      input.focus();
+      input.click();
+    }
+  };
+
+  const otherChosen = value.enabled && onOther;
   return (
-    <section data-testid="onboarding-reminder-step" className="space-y-3">
-      <h2 className="font-hadith text-2xl font-bold text-[#faeccb] text-center">متى نذكّرك؟</h2>
-      <p className="text-sm text-[#b4bad6] text-center leading-relaxed">
-        تذكير واحد في اليوم بمراجعاتك ومقاطعك الجديدة.
-      </p>
-      <div role="radiogroup" aria-label="التذكير اليومي" className="space-y-3">
-        <div className={choice(true, value.enabled)}>
+    <div data-testid="onboarding-reminder-step" role="radiogroup" aria-label="التذكير اليومي" className="fl-options" data-solid="">
+      <div className="fl-times">
+        {REMINDER_PRESETS.map((preset) => (
           <button
+            key={preset.time}
             type="button"
             role="radio"
-            aria-checked={value.enabled}
-            data-testid="onboarding-reminder-on"
-            onClick={() => onChange({ ...value, enabled: true })}
-            className="w-full flex items-center justify-between gap-3 text-right cursor-pointer"
+            aria-checked={value.enabled && !onOther && value.time === preset.time}
+            data-testid={`onboarding-reminder-${preset.time.slice(0, 2)}`}
+            className="fl-option"
+            onClick={() => choose({ enabled: true, time: preset.time }, false)}
           >
-            <span className="flex items-center gap-2 text-lg font-bold text-[#faeccb]">
-              <Bell className="w-5 h-5 text-[#f2b857]" aria-hidden="true" />
-              ذكّرني كل يوم
-            </span>
-            <span
-              aria-hidden="true"
-              className={`w-4 h-4 rounded-full border-2 shrink-0 ${
-                value.enabled ? 'border-[#ffe496] bg-[#f2b857]' : 'border-[#f2b857]/45'
-              }`}
-            />
+            <PixelIcon name={preset.icon} />
+            <b>{preset.name}</b>
+            <small>{clockDigits(preset.time)}</small>
           </button>
-          {value.enabled && (
-            <div className="mt-3 flex items-center justify-between gap-3">
-              <span className="text-sm text-[#cfd3ea]">في الساعة</span>
-              <TimeInput
-                testId="onboarding-reminder-time"
-                value={value.time}
-                onChange={(time) => onChange({ enabled: true, time })}
-              />
-            </div>
-          )}
-        </div>
+        ))}
+      </div>
+      <div className="fl-other">
+        <input
+          ref={picker}
+          type="time"
+          required
+          tabIndex={-1}
+          aria-hidden="true"
+          data-testid="onboarding-reminder-time"
+          value={other ?? FIRST_OTHER_TIME}
+          onChange={(event) => {
+            const time = event.target.value;
+            if (!time) return;
+            setOther(time);
+            setOnOther(true);
+            onChange({ enabled: true, time });
+          }}
+        />
         <button
           type="button"
           role="radio"
-          aria-checked={!value.enabled}
-          data-testid="onboarding-reminder-off"
-          onClick={() => onChange({ ...value, enabled: false })}
-          className={`${choice(false, value.enabled)} flex items-center justify-between gap-3`}
+          aria-checked={otherChosen}
+          data-testid="onboarding-reminder-other"
+          className="fl-option is-low"
+          onClick={openPicker}
         >
-          <span className="flex items-center gap-2 text-base font-bold text-[#faeccb]">
-            <BellOff className="w-5 h-5 text-[#989ec2]" aria-hidden="true" />
-            لا أريد تذكيرًا
+          <PixelIcon name="i-clock" />
+          <span>
+            <b>وقت آخر</b>
           </span>
-          <span
-            aria-hidden="true"
-            className={`w-4 h-4 rounded-full border-2 shrink-0 ${
-              !value.enabled ? 'border-[#ffe496] bg-[#f2b857]' : 'border-[#f2b857]/45'
-            }`}
-          />
+          {otherChosen && <em>{clockPhrase(value.time)}</em>}
         </button>
       </div>
-    </section>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={!value.enabled}
+        data-testid="onboarding-reminder-off"
+        className="fl-option is-low"
+        onClick={() => choose({ ...value, enabled: false }, onOther)}
+      >
+        <PixelIcon name="i-bell-off" />
+        <span>
+          <b>بلا تذكير</b>
+        </span>
+      </button>
+    </div>
   );
 };
 

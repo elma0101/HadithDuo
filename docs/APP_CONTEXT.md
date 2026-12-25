@@ -265,8 +265,9 @@ Three pixel characters from the home scene: **student** (الطالب), **teache
   - **Session summary:** the student and the lantern on their rug: `celebrate` once when a session was completed, `idle` when there was nothing to do.
   - **Path:** the student beside the current star (84 px), walking to the next star when a hadith is finished; a 28 px lantern in the streak chip: lit (`idle`) when the streak is active or protected, `sleep` when it has ended for a learner who has practised before, never asleep for a new learner. تقدّمي shows the same lantern at 112 px; the finished-hadith sheet shows it celebrating.
   - **Settings:** the student in the daily goal sheet (`happy` on a new pick).
-  - **Daily-goal onboarding:** the student at the top with «أهلًا بك! لنبدأ بخطوة صغيرة كل يوم».
-- **Small screens:** when a step opens, a character row is hidden for that step if it would push the step's main button (visible without scrolling today) out of view. The decision is made once per step, so nothing jumps; on a 360 × 640 phone this hides it on many steps and on the onboarding.
+  - **First launch** (`DailyGoalOnboarding.tsx`, `first-launch.css`, art and prototype in `docs/design/typing`): two screens on the calm session sky, with the student and the lantern on their rug and the gold button always visible. «ما هدفك اليومي؟»: three lamps, the chosen row is lit paper, the lantern's glow grows with the goal. «متى نذكّرك؟» (native app only; without it there are no step stars): ٧:٠٠, ٥:٠٠, ٨:٠٠, «وقت آخر» (the phone's time picker, shown in Arabic) or «بلا تذكير»; the sky follows the time (`reminderChoice.ts`). The arrow and the Android back button return to the goal and keep the choice (`pushSheet`). The notification permission is asked after «ابدأ الحفظ».
+  - **Goal minutes** (10 / 15 / 20): a full day, measured by `scripts/goal-minutes.ts` with the current planner; run it again when the planner changes.
+- **Small screens:** when a step opens, a character row is hidden for that step if it would push the step's main button (visible without scrolling today) out of view. The decision is made once per step, so nothing jumps; on a 360 × 640 phone this hides it on many steps.
 - **Setting `charactersEnabled`** (progress v5, default `true`): off removes every character, bubble and reserved space and shows the previous icons (check, crown).
 
 ---

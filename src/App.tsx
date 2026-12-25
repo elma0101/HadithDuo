@@ -46,7 +46,6 @@ import { HadithSheet } from './components/shell/HadithSheet';
 import { closeTopSheet, hasOpenSheet } from './components/ui/sheetStack';
 import { setHapticsSuppressed, tapLight } from './components/ui/haptics';
 import { DailyGoalOnboarding } from './components/DailyGoalOnboarding';
-import { ReminderTimeStep } from './components/ReminderControls';
 import { DEFAULT_REMINDER_TIME, type ReminderSettings } from './logic/reminders';
 import {
   getReminderPermission,
@@ -849,10 +848,9 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
         initialGoal={progress.dailyNewCards}
         soundEnabled={progress.soundEnabled}
         charactersEnabled={progress.charactersEnabled}
+        reminder={isNativeApp() ? { value: onboardingReminder, onChange: setOnboardingReminder } : undefined}
         onComplete={handleCompleteOnboarding}
-      >
-        {isNativeApp() && <ReminderTimeStep value={onboardingReminder} onChange={setOnboardingReminder} />}
-      </DailyGoalOnboarding>
+      />
     );
   }
 

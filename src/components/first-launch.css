@@ -1,0 +1,74 @@
+/* ------------------------------------------------------------------------
+ * The first launch (docs/design/typing): the daily goal, then the reminder.
+ * Shares the sky, rug, step stars and gold button of the puzzles (pz-*).
+ * The chosen option is lit paper with dark ink; the others are dark boards.
+ * ---------------------------------------------------------------------- */
+.fl-back { display: grid; place-items: center; width: 44px; height: 44px; flex: none; cursor: pointer; }
+.fl-back:focus-visible { outline: 3px solid var(--ui-gold); }
+.fl-main { padding: 0 16px calc(96px + var(--safe-bottom)); }
+.fl-head { display: grid; align-content: start; min-height: 134px; padding: 0 4px; text-align: center; }
+.fl-head h1 { outline: none; font: 700 33px/1.5 var(--font-hadith); }
+.fl-head p { max-width: 252px; margin: 0 auto; color: #e6e3f2; font: 600 15px/1.55 var(--font-ui); text-wrap: balance; }
+.fl-options { display: grid; gap: 10px; }
+.fl-times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+.fl-option {
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: 14px;
+  width: 100%; min-height: 78px; padding: 10px 18px; text-align: start; line-height: 1.4;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.fl-option::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border: 0 solid transparent;
+  border-image: url('/ui/board.png') 8 fill / 16px stretch;
+  background: linear-gradient(#1f2350, #1f2350) 50% / calc(100% - 20px) calc(100% - 20px) no-repeat;
+}
+.fl-option > span { flex: 1; min-width: 0; }
+.fl-option b { display: block; font: 700 19px/1.4 var(--font-ui); }
+.fl-option small, .fl-option em { font: 600 15px/1.5 var(--font-ui); color: #c9cdec; }
+.fl-option em { font-weight: 700; font-size: 17px; }
+.fl-option:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 2px; }
+.fl-option[aria-checked='true'] { color: var(--pz-ink); }
+.fl-option[aria-checked='true']::before {
+  border-image: url('/session/word-lit.png') 9 10 11 10 fill / 18px 20px 22px 20px stretch;
+  background: linear-gradient(#fff3cb, #fff3cb) 50% / calc(100% - 24px) calc(100% - 24px) no-repeat;
+}
+.fl-option[aria-checked='true'] :is(small, em) { color: #6e4d22; }
+.fl-option[aria-checked='true'] > .tb-ic { filter: brightness(.42) sepia(.6); }
+.fl-lamp { flex: none; width: 60px; height: 68px; margin: -8px 0 -4px; background: 0 0 / 60px 68px no-repeat; }
+.fl-seal { flex: none; width: 36px; height: 36px; visibility: hidden; background: url('/session/seal.png') 0 0 / 36px; }
+.fl-option[aria-checked='true'] .fl-seal { visibility: visible; }
+.fl-options[data-picked] [aria-checked='true'] .fl-seal { animation: pz-stamp .35s var(--pz-spring); }
+.fl-times .fl-option { display: grid; justify-items: center; align-content: center; gap: 4px; padding: 14px 6px 16px; text-align: center; }
+.fl-option.is-low { min-height: 60px; }
+.fl-option.is-low b { font-size: 17px; }
+/* The phone's own time picker opens from this field; the row in front shows the time in Arabic. */
+.fl-other { position: relative; }
+.fl-other > input { position: absolute; inset: auto 0 0; width: 100%; height: 44px; opacity: 0; pointer-events: none; }
+
+@media (max-height: 700px) {
+  .fl-head { min-height: 104px; }
+  .fl-head h1 { font-size: 28px; line-height: 1.4; }
+  .fl-head p { max-width: none; font-size: 14px; }
+  .fl-options { gap: 6px; }
+  .fl-option { min-height: 70px; padding-block: 7px; }
+  .fl-times .fl-option { padding-block: 10px 12px; }
+  .fl-option.is-low { min-height: 54px; }
+}
+
+/* Settings: the reminder time on paper, and the notice when the phone blocks reminders. */
+.rm-time {
+  min-width: 112px; height: 46px; padding: 0 12px 4px; color: var(--pz-ink); color-scheme: light;
+  font: 700 18px/1 var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; image-rendering: pixelated;
+  border: 0 solid transparent; border-image: url('/ui/key.png') 3 3 5 3 fill / 6px 6px 10px 6px stretch;
+}
+.rm-time:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 2px; }
+.rm-time:disabled { opacity: .5; }
+.rm-blocked { width: 100%; padding: 14px 16px 16px; }
+.rm-blocked p { display: flex; align-items: flex-start; gap: 10px; font: 600 15px/1.6 var(--font-ui); }
+.rm-blocked .tb-ic { margin-top: 2px; }
+.rm-blocked button {
+  min-height: 46px; margin-top: 10px; padding: 4px 18px 8px; color: var(--ui-cream); font: 600 15px/1.4 var(--font-ui); cursor: pointer;
+  image-rendering: pixelated; border: 0 solid transparent; border-image: url('/ui/key-night.png') 3 3 5 3 fill / 6px 6px 10px 6px stretch;
+}
+.rm-blocked button:active { padding-block: 8px 4px; border-image-source: url('/ui/key-night-down.png'); }
+.rm-blocked button:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 2px; }
