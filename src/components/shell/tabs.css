@@ -1,0 +1,90 @@
+/* ------------------------------------------------------------------------
+ * تقدّمي, الأحاديث, the tab bar and the reader (docs/design/tabs).
+ * Art in public/ui, 2 CSS px per art pixel. Shares the sky, page, rug and
+ * glow of the puzzles (pz-*) and the bars of the session end (rc-bars).
+ * ---------------------------------------------------------------------- */
+.tb-px, .tb-px * { image-rendering: pixelated; }
+.tb-ic { display: block; flex: none; background: 50% / 100% 100% no-repeat; image-rendering: pixelated; }
+.tb-ink { text-shadow: 0 2px 0 #14142e, 2px 0 0 #14142e, -2px 0 0 #14142e, 0 -2px 0 #14142e; }
+.tb-h1 { font: 700 30px/1.4 var(--font-hadith); }
+.tb-h2 { margin: 26px 6px 4px; text-align: center; font: 700 20px/1.6 var(--font-ui); }
+
+/* The sky behind the tabs: one for all, off on the path, which has its own. */
+.tb-sky { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity var(--ui-fade) ease, visibility 0s var(--ui-fade); }
+.tb-sky[data-on='true'] { opacity: 1; visibility: visible; transition: opacity var(--ui-fade) ease; }
+.tb-sky .pz-sky, .ui-push > .pz-sky { position: absolute; }
+.pz-sky.is-calm .pz-sky-art { background-image: url('/session/sky-calm.png'); }
+/* What scrolls up fades out before the status bar. */
+.tb-fade {
+  -webkit-mask-image: linear-gradient(transparent calc(var(--safe-top) + 2px), #000 calc(var(--safe-top) + 18px));
+  mask-image: linear-gradient(transparent calc(var(--safe-top) + 2px), #000 calc(var(--safe-top) + 18px));
+}
+
+/* The dark board: 9-slice frame behind the content. */
+.tb-board { position: relative; isolation: isolate; }
+.tb-board::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border: 0 solid transparent; image-rendering: pixelated;
+  border-image: url('/ui/board.png') 8 fill / 16px stretch;
+  background: linear-gradient(#1f2350, #1f2350) 50% / calc(100% - 20px) calc(100% - 20px) no-repeat;
+}
+
+/* تقدّمي */
+.tb-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding-inline: 18px; }
+.tb-days { text-align: center; font: 700 21px/1.3 var(--font-ui); }
+.tb-days b { display: block; color: #ffe2a0; font-size: 52px; line-height: 1.05; }
+.pz-cast.tb-cast { position: relative; z-index: 0; left: auto; bottom: auto; margin: 2px auto 8px; height: 138px; }
+.tb-lamp-only { width: 60px; height: 68px; margin: 14px auto 16px; background: 0 0 / 60px 68px no-repeat; image-rendering: pixelated; }
+.tb-week { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.tb-week li { display: grid; justify-items: center; gap: 3px; padding: 5px 0 3px; color: #c3c6e4; font: 600 14px/1.3 var(--font-ui); }
+.tb-week li[data-today] { color: #ffd987; font-weight: 700; box-shadow: inset 0 0 0 2px #dba143; }
+.tb-safe { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; text-align: center; color: #d6e8f8; font: 600 15px/1.5 var(--font-ui); }
+.pz-page.tb-current { margin: 34px 16px 0; padding: 26px 24px 24px; text-align: center; animation: none; }
+.tb-current h2 { font: 700 24px/1.5 var(--font-hadith); }
+.tb-current > p { color: #6e4d22; font: 600 15px/1.6 var(--font-ui); }
+.tb-current .rc-bars { display: grid; gap: 10px; margin-top: 12px; }
+.tb-forty { display: grid; grid-template-columns: repeat(7, minmax(44px, 1fr)); justify-items: center; padding-inline: 14px; }
+.tb-forty button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tb-forty button[data-current]::after { content: ''; position: absolute; inset: 4px; box-shadow: inset 0 0 0 2px #dba143; }
+.tb-forty button[aria-pressed='true'] { background: #ffffff1c; }
+.tb-forty button:focus-visible, .tb-row:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: -3px; }
+.tb-caption { display: grid; place-items: center; min-height: 72px; margin: 8px 16px 0; padding: 12px 16px; text-align: center; font: 600 16px/1.5 var(--font-ui); }
+.tb-caption small { display: block; color: #ffd987; font: 700 14px/1.5 var(--font-ui); }
+@media (max-width: 374px) {
+  /* The stars keep their 44 px: the margins give way. */
+  .tb-forty { padding-inline: 4px; }
+}
+
+/* الأحاديث */
+.tb-find { position: relative; isolation: isolate; margin: 2px 16px 6px; }
+.tb-find::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border: 0 solid transparent; image-rendering: pixelated;
+  border-image: url('/session/word.png') 9 10 11 10 fill / 18px 20px 22px 20px stretch;
+  background: linear-gradient(#f6e7c3, #f6e7c3) 50% / calc(100% - 24px) calc(100% - 24px) no-repeat;
+}
+.tb-find input { width: 100%; height: 56px; padding: 0 22px 5px 58px; background: none; color: #38230f; font: 600 17px/1.4 var(--font-ui); border-radius: 12px; }
+.tb-find input::placeholder { color: #755a2f; opacity: 1; }
+.tb-find input::-webkit-search-cancel-button { display: none; }
+.tb-find input:focus-visible { outline: 3px solid #a5560c; outline-offset: -7px; }
+.tb-find > .tb-ic { position: absolute; left: 22px; top: 17px; pointer-events: none; filter: brightness(.28) sepia(.5); }
+.tb-find > button { position: absolute; left: 8px; top: 4px; display: grid; place-items: center; width: 44px; height: 44px; color: #38230f; cursor: pointer; }
+.tb-find > button:focus-visible { outline: 3px solid #a5560c; outline-offset: -5px; }
+.tb-volume { margin: 18px 22px 6px; color: #ffd987; font: 700 16px/1.5 var(--font-ui); }
+.tb-rows { margin-inline: 16px; padding: 6px 14px; }
+.tb-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; text-align: start; font: 600 17px/1.4 var(--font-ui); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tb-row + .tb-row { border-top: 2px dotted #474d92; }
+.tb-row:active { background: #ffffff12; }
+.tb-row > .tb-star { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 46px; color: #38230f; font: 700 16px/1 var(--font-ui); }
+.tb-star > i { position: absolute; inset: 0; background-size: 100% 100%; image-rendering: pixelated; }
+.tb-star > b { position: relative; margin-top: -5px; }
+.tb-row > .tb-name { flex: 1; min-width: 0; }
+.tb-row > em { flex: none; font: 700 14px/1.4 var(--font-ui); color: #ffd987; }
+.tb-row[data-off] { color: #c0c4e6; }
+.tb-row[data-off] > .tb-star { color: #c9cdf0; }
+.tb-row[data-off] > em { color: #c0c4e6; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-sky, .tb-sky[data-on='true'], .tb-current u i { transition: none !important; }
+}
+
+/* Wide screens: the scrollbar in the night colours. */
+.ui-panel, .ui-push-scroll, .ui-sheet-body { scrollbar-color: #57508a transparent; }

@@ -1,25 +1,18 @@
 /**
- * الأحاديث tab (mobile UI §3): all 42 hadiths by volume, with a search field. A row opens
+ * الأحاديث tab (docs/design/tabs): all 42 hadiths, one board per volume, with a search field. A row opens
  * the hadith sheet.
  */
 import React, { useId, useMemo, useState } from 'react';
-import { Crown, Lock, Search, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { groupPathByVolume, toArabicDigits, type PathNode } from '../../logic/manuscriptMap';
+import { starImages } from '../../logic/pathView';
+import { PixelIcon } from '../ui/PixelIcon';
 import { HADITH_ROW_LABEL, hadithRowStatus, matchesHadithSearch } from '../../logic/hadithList';
 
 interface HadithsTabProps {
   nodes: PathNode[];
   onOpenHadith: (hadithId: string) => void;
 }
-
-const NUMBER_STYLE: Record<string, string> = {
-  mastered: 'bg-[var(--ui-gold)] text-[var(--ui-ink)]',
-  learned: 'bg-[var(--ui-gold)] text-[var(--ui-ink)]',
-  current: 'bg-[var(--ui-gold-now)] text-[var(--ui-ink)]',
-  learning: 'bg-[var(--ui-gold-now)] text-[var(--ui-ink)]',
-  locked: 'bg-[var(--ui-raise)] text-[var(--ui-mute)]',
-  coming_soon: 'bg-transparent border-2 border-dashed border-[var(--ui-edge)] text-[var(--ui-mute)]',
-};
 
 export const HadithsTab: React.FC<HadithsTabProps> = ({ nodes, onOpenHadith }) => {
   const [query, setQuery] = useState('');
@@ -33,11 +26,11 @@ export const HadithsTab: React.FC<HadithsTabProps> = ({ nodes, onOpenHadith }) =
   );
 
   return (
-    <div className="ui-column pb-6" data-testid="hadiths-tab">
-      <header className="ui-safe-top px-[18px] pb-2.5">
-        <h1 className="ui-title">الأحاديث</h1>
+    <div className="ui-column tb-px ui-safe-top pb-6" data-testid="hadiths-tab">
+      <header className="tb-head">
+        <h1 className="tb-h1 tb-ink">الأحاديث</h1>
       </header>
-      <div className="relative">
+      <div className="tb-find">
         <label htmlFor={searchId} className="sr-only">
           ابحث عن حديث
         </label>
@@ -47,68 +40,56 @@ export const HadithsTab: React.FC<HadithsTabProps> = ({ nodes, onOpenHadith }) =
           inputMode="search"
           enterKeyHint="search"
           autoComplete="off"
-          className="ui-search"
           placeholder="ابحث عن حديث"
           data-testid="hadith-search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         {query ? (
-          <button
-            type="button"
-            aria-label="مسح البحث"
-            data-testid="hadith-search-clear"
-            className="ui-icon-btn absolute left-[calc(var(--ui-gutter)+2px)] top-[2px]"
-            onClick={() => setQuery('')}
-          >
-            <X aria-hidden="true" />
+          <button type="button" aria-label="مسح البحث" data-testid="hadith-search-clear" onClick={() => setQuery('')}>
+            <X aria-hidden="true" className="w-6 h-6" strokeWidth={2.6} />
           </button>
         ) : (
-          <Search
-            aria-hidden="true"
-            className="absolute left-[calc(var(--ui-gutter)+14px)] top-[13px] w-[22px] h-[22px] text-[var(--ui-mute)] pointer-events-none"
-          />
+          <PixelIcon name="i-find" />
         )}
       </div>
 
       {volumes.length === 0 ? (
-        <p className="ui-label text-center" role="status" data-testid="hadith-search-empty">
+        <p className="tb-board mx-4 mt-4 px-4 py-6 text-center font-semibold" role="status" data-testid="hadith-search-empty">
           لا يوجد حديث بهذا الاسم
         </p>
       ) : (
         volumes.map((volume) => (
           <section key={volume.volume} aria-label={volume.title} data-testid={`hadiths-volume-${volume.volume}`}>
-            <h2 className="ui-label pt-2">{volume.title}</h2>
-            <div className="ui-group">
+            <h2 className="tb-volume tb-ink">{volume.title}</h2>
+            <div className="tb-board tb-rows">
               {volume.nodes.map((node) => {
                 const status = hadithRowStatus(node);
-                const dim = status === 'locked' || status === 'coming_soon';
+                // The mastered star has a crown and no room for a number: the row says «متقن».
+                const star = starImages(status === 'mastered' ? 'learned' : status);
                 return (
                   <button
                     key={node.hadith.id}
                     type="button"
-                    className={`ui-row ${dim ? 'text-[var(--ui-mute)]!' : ''}`}
+                    className="tb-row"
                     data-testid={`hadith-row-${node.hadith.order}`}
                     data-status={status}
+                    data-off={status === 'locked' || status === 'coming_soon' || undefined}
                     onClick={() => onOpenHadith(node.hadith.id)}
                   >
-                    <b
-                      className={`w-[34px] h-[34px] flex-none rounded-[11px] grid place-items-center text-[15px] font-bold ${NUMBER_STYLE[status]}`}
-                    >
-                      {toArabicDigits(node.hadith.order)}
-                    </b>
-                    <span className="ui-row-label">{node.hadith.title}</span>
-                    <span className="ui-row-value inline-flex items-center gap-1">
-                      {status === 'mastered' && <Crown aria-hidden="true" className="w-4 h-4 text-[var(--ui-gold)]" />}
-                      {status === 'locked' ? (
-                        <>
-                          <Lock aria-hidden="true" className="w-4 h-4" />
-                          <span className="sr-only">مقفل</span>
-                        </>
-                      ) : (
-                        HADITH_ROW_LABEL[status]
-                      )}
+                    <span className="tb-star">
+                      <i aria-hidden="true" style={{ backgroundImage: `url(${star.face}), url(${star.base})` }} />
+                      <b>{toArabicDigits(node.hadith.order)}</b>
                     </span>
+                    <span className="tb-name">{node.hadith.title}</span>
+                    {status === 'locked' ? (
+                      <>
+                        <PixelIcon name="i-lock" />
+                        <span className="sr-only">مقفل</span>
+                      </>
+                    ) : (
+                      <em>{HADITH_ROW_LABEL[status]}</em>
+                    )}
                   </button>
                 );
               })}

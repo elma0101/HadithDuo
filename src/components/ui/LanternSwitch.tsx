@@ -1,4 +1,5 @@
 import React from 'react';
+import { PixelIcon } from './PixelIcon';
 import { tapLight } from './haptics';
 
 interface LanternSwitchProps {
@@ -11,7 +12,7 @@ interface LanternSwitchProps {
 }
 
 /**
- * A switch drawn as a small lantern: lit knob with a glow when on, grey knob when off, so
+ * A switch drawn as a small lantern: lit when on, dark and closed when off, so
  * the state never depends on colour alone. The whole row is the touch target.
  */
 export const LanternSwitch: React.FC<LanternSwitchProps> = ({ label, icon, checked, onChange, disabled, testId }) => (
@@ -29,8 +30,6 @@ export const LanternSwitch: React.FC<LanternSwitchProps> = ({ label, icon, check
   >
     {icon}
     <span className="ui-row-label">{label}</span>
-    <b className="ui-switch" aria-hidden="true">
-      <i />
-    </b>
+    <PixelIcon name={checked ? 'day-on' : 'day-off'} />
   </button>
 );

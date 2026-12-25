@@ -3,9 +3,12 @@
  * `visibility: hidden` and inert, so nothing in them can take focus or scroll the app sideways.
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { SessionSky } from '../puzzles/SessionSky';
+import { PixelIcon } from '../ui/PixelIcon';
 
 const MOVE_MS = 280;
+/** The tabs and pages sit just after nightfall, low enough that the moon is above the screen. */
+export const TABS_DAWN = 0.25;
 
 interface PushPageProps {
   open: boolean;
@@ -24,6 +27,7 @@ export const PushPage: React.FC<PushPageProps> = ({ open, label, testId, title, 
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
   const pageRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
@@ -41,7 +45,7 @@ export const PushPage: React.FC<PushPageProps> = ({ open, label, testId, title, 
     // Apply the closed position first, so the change to open is animated.
     pageRef.current?.getBoundingClientRect();
     setShown(true);
-    pageRef.current?.scrollTo({ top: 0 });
+    scrollRef.current?.scrollTo({ top: 0 });
   }, [open, mounted]);
 
   // Focus moves in once the page is visible, and back to the opener when it closes.
@@ -79,15 +83,18 @@ export const PushPage: React.FC<PushPageProps> = ({ open, label, testId, title, 
     >
       {mounted && (
         <>
+          <SessionSky dawn={TABS_DAWN} calm still={!shown} />
           {title && (
             <header className="ui-push-head ui-column">
-              <button ref={backRef} type="button" className="ui-icon-btn" aria-label="رجوع" data-testid={`${testId}-back`} onClick={onBack}>
-                <ChevronRight aria-hidden="true" />
+              <button ref={backRef} type="button" className="ui-icon-btn tb-board" aria-label="رجوع" data-testid={`${testId}-back`} onClick={onBack}>
+                <PixelIcon name="i-back" />
               </button>
-              <h1>{title}</h1>
+              <h1 className="tb-ink">{title}</h1>
             </header>
           )}
-          {children}
+          <div ref={scrollRef} className="ui-push-scroll" data-push-scroll="">
+            {children}
+          </div>
         </>
       )}
     </div>

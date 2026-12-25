@@ -37,7 +37,7 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
   return (
     <section aria-labelledby="backup-title" data-testid="backup-section" className="mb-5">
       <h3 id="backup-title" className="ui-label px-1! pt-0!">النسخ الاحتياطي</h3>
-      <div className="ui-group mx-0!">
+      <div className="ui-group tb-board mx-0!">
         <button type="button" className="ui-row" data-testid="backup-export" disabled={!canExport || busy} onClick={onExport}>
           <FileUp aria-hidden="true" />
           <span className="ui-row-label">تصدير نسختي</span>
@@ -110,7 +110,7 @@ export const ReplaceProgressSheet: React.FC<ReplaceSheetProps> = ({ open, pendin
   return (
     <BottomSheet open={open} onClose={onClose} labelledBy="replace-sheet-title" testId="replace-sheet">
       <h2 id="replace-sheet-title" className="ui-title mb-4">{isUndo ? 'تراجع عن الاستيراد' : 'استيراد نسخة'}</h2>
-      <dl className="ui-group mx-0!" data-testid="replace-summary">
+      <dl className="ui-group tb-board mx-0!" data-testid="replace-summary">
         {rows.map(([label, value]) => (
           <div key={label} className="ui-row min-h-[46px]!">
             <dt className="ui-row-label">{label}</dt>

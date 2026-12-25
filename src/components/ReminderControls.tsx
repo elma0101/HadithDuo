@@ -34,10 +34,10 @@ export const ReminderBlockedNotice: React.FC<{ canAsk: boolean; onFix: () => voi
   <div
     data-testid="reminder-blocked"
     role="status"
-    className="w-full rounded-xl border border-[#e8826d]/40 bg-[#e8826d]/10 px-4 py-3 space-y-2"
+    className="w-full bg-[#2b3068] shadow-[inset_0_0_0_2px_#57508a] px-4 py-3 space-y-2"
   >
     <p className="text-sm text-[#faeccb] leading-relaxed flex items-start gap-2">
-      <BellOff className="w-4 h-4 mt-0.5 text-[#e8826d] shrink-0" aria-hidden="true" />
+      <BellOff className="w-4 h-4 mt-0.5 text-[#ffd987] shrink-0" aria-hidden="true" />
       <span>
         التذكير معطّل من إعدادات الجهاز. اسمح للتطبيق بإرسال الإشعارات ليصلك التذكير.
       </span>

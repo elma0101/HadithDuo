@@ -1,12 +1,12 @@
 /**
- * تقدّمي (mobile UI §5): the streak card with the lantern and the last 7 days, the current
- * hadith's three bars, and the totals. The settings icon is at the top left.
+ * تقدّمي (docs/design/tabs): the days in a row, the student and the lantern on their rug, the
+ * week in seven small lamps, the current hadith on the illuminated page and the forty stars.
  */
-import React, { useMemo } from 'react';
-import { Flame, Snowflake, SlidersHorizontal } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
 import { HADITH_STAGES } from '../../data/hadithJibril';
 import type { UserProgress } from '../../logic/lessonEngine';
-import { streakDays, streakDaysPhrase } from '../../logic/countedNouns';
+import { fortySkyLines, memorizedPassagesLine, streakDays, streakDaysPhrase } from '../../logic/countedNouns';
+import { HADITH_STAR_LABEL, hadithRowStatus } from '../../logic/hadithList';
 import { getDisplayedStreak } from '../../logic/streak';
 import { streakLanternState } from '../../logic/characterCues';
 import { streakWeek } from '../../logic/pathView';
@@ -17,19 +17,72 @@ import {
   type PathNode,
   type SessionContext,
 } from '../../logic/manuscriptMap';
-import { ListGroup, ListRow } from '../ui/ListGroup';
 import { PixelCharacter } from '../PixelCharacter';
+import { PixelIcon } from '../ui/PixelIcon';
 
 interface ProgressTabProps {
   progress: UserProgress;
   nodes: PathNode[];
   sessionContext: SessionContext;
+  /** The tab is on screen: the bars fill and the student greets. */
+  active: boolean;
   onOpenSettings: () => void;
 }
 
-const SQUARE_LABEL = { practised: 'تدرّبت', protected: 'يوم حماية', empty: 'لا تدريب' } as const;
+const DAY = {
+  practised: { label: 'تدرّبت', icon: 'day-on' },
+  protected: { label: 'يوم حماية', icon: 'day-safe' },
+  empty: { label: 'لا تدريب', icon: 'day-off' },
+} as const;
 
-export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessionContext, onOpenSettings }) => {
+/** The 42 stars, 7 in a row; a tapped one writes its number, title and state on the board. */
+const FortySky: React.FC<{ nodes: PathNode[]; progress: UserProgress }> = ({ nodes, progress }) => {
+  const [picked, setPicked] = useState<string | null>(null);
+  const overall = computeOverallProgress(progress);
+  const lines = fortySkyLines(overall.learnedCount, overall.masteredCount, progress.xp, overall.total);
+  const shown = nodes.find((n) => n.hadith.id === picked);
+  return (
+    <section aria-labelledby="forty-title" data-testid="progress-forty">
+      <h2 id="forty-title" className="tb-h2 tb-ink">سماء الأربعين</h2>
+      <div className="tb-forty">
+        {nodes.map((node) => {
+          const status = hadithRowStatus(node);
+          const art = status === 'mastered' ? 'seal' : status === 'learned' ? 'pip-on' : 'pip-off';
+          const size = status === 'mastered' ? 36 : 26;
+          return (
+            <button
+              key={node.hadith.id}
+              type="button"
+              data-testid={`forty-star-${node.hadith.order}`}
+              data-status={status}
+              data-current={node.isCurrent || undefined}
+              aria-pressed={picked === node.hadith.id}
+              aria-label={`الحديث ${toArabicDigits(node.hadith.order)}: ${node.hadith.title}، ${HADITH_STAR_LABEL[status]}`}
+              onClick={() => setPicked(picked === node.hadith.id ? null : node.hadith.id)}
+            >
+              <i aria-hidden="true" className="tb-ic" style={{ width: size, height: size, backgroundImage: `url(/session/${art}.png)` }} />
+            </button>
+          );
+        })}
+      </div>
+      <div className="tb-board tb-caption" aria-live="polite" data-testid="progress-totals">
+        {shown ? (
+          <p>
+            {toArabicDigits(shown.hadith.order)}. {shown.hadith.title}
+            <small>{HADITH_STAR_LABEL[hadithRowStatus(shown)]}</small>
+          </p>
+        ) : (
+          <p>
+            {lines.lit}
+            <small>{lines.totals}</small>
+          </p>
+        )}
+      </div>
+    </section>
+  );
+};
+
+export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessionContext, active, onOpenSettings }) => {
   const { contentOptions, todayIso } = sessionContext;
   const streak = getDisplayedStreak(progress, todayIso ?? '');
   const days = streakDays(streak.days);
@@ -42,94 +95,106 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessi
         : null,
     [progress, current, contentOptions]
   );
-  const overall = computeOverallProgress(progress);
-  const lantern = streakLanternState(streak.status, progress.lastPracticedDate);
-  const freezeLine =
-    streak.status === 'protected'
+  // Without a streak the line under the week says that the lantern sleeps, so here it does.
+  const lantern = streak.days === 0 ? 'sleep' : streakLanternState(streak.status, progress.lastPracticedDate);
+  const practisedToday = week[week.length - 1]?.square === 'practised';
+  const greets = active && practisedToday;
+  const weekLine =
+    streak.days === 0
+      ? 'السراج نائم. جلسة قصيرة توقظه.'
+      : streak.status === 'protected'
       ? 'سلسلتك محمية اليوم، تدرّب لتحافظ عليها'
       : streak.freezeAvailable
       ? 'يوم حماية متاح إن فاتك يوم'
       : 'لا يوجد يوم حماية متاح الآن';
 
   return (
-    <div className="ui-column pb-6" data-testid="progress-tab">
-      <header className="ui-safe-top flex items-center justify-between px-[18px] pb-2.5">
-        <h1 className="ui-title">تقدّمي</h1>
-        <button type="button" className="ui-icon-btn" aria-label="الإعدادات" data-testid="open-settings" onClick={onOpenSettings}>
-          <SlidersHorizontal aria-hidden="true" />
+    <div className="ui-column tb-px ui-safe-top pb-6" data-testid="progress-tab">
+      <header className="tb-head">
+        <h1 className="tb-h1 tb-ink">تقدّمي</h1>
+        <button type="button" className="ui-icon-btn tb-board" aria-label="الإعدادات" data-testid="open-settings" onClick={onOpenSettings}>
+          <PixelIcon name="i-tune" />
         </button>
       </header>
 
-      <section className="ui-hero-card" data-testid="progress-streak" data-status={streak.status} aria-label="السلسلة">
-        <div className="grid place-items-center w-[112px] h-[112px]">
-          {progress.charactersEnabled ? (
-            <span data-testid="progress-lantern" data-character-state={lantern}>
-              <PixelCharacter who="lantern" state={lantern} size={112} />
-            </span>
-          ) : (
-            <Flame aria-hidden="true" className={`w-16 h-16 ${streak.days > 0 ? 'text-[var(--ui-gold)]' : 'text-[var(--ui-mute)]'}`} />
-          )}
-        </div>
-        <div>
+      <section data-testid="progress-streak" data-status={streak.status} aria-label="السلسلة">
+        <p className="tb-days tb-ink">
           {days.number && (
-            <b className="block text-[46px] leading-[1.1]" aria-hidden="true" data-testid="progress-streak-days">
+            <b aria-hidden="true" data-testid="progress-streak-days">
               {days.number}
             </b>
           )}
           <span aria-hidden="true">{days.words}</span>
           <span className="sr-only">{streakDaysPhrase(streak.days)}</span>
-        </div>
-        <ol className="ui-week" data-testid="progress-week" aria-label="آخر سبعة أيام">
-          {week.map((d) => (
-            <li key={d.iso} data-square={d.square} aria-label={`${d.initial}: ${SQUARE_LABEL[d.square]}`}>
-              <i aria-hidden="true">{d.square === 'protected' && <Snowflake className="w-4 h-4" />}</i>
-              <span aria-hidden="true">{d.initial}</span>
-            </li>
-          ))}
-        </ol>
-        <p className="col-span-full inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--ui-soft)]" data-testid="progress-freeze">
-          <Snowflake aria-hidden="true" className="w-4 h-4 shrink-0 text-[#9fd3f2]" />
-          {freezeLine}
         </p>
+        {progress.charactersEnabled ? (
+          <div className="pz-cast tb-cast" aria-hidden="true">
+            {lantern !== 'sleep' && (
+              <div className="pz-glow" data-size={2}>
+                <i />
+              </div>
+            )}
+            <div className="pz-student">
+              <PixelCharacter who="student" state={greets ? 'happy' : 'idle'} rest="idle" playKey={`progress-${greets}`} size={112} />
+            </div>
+            <div className="pz-lantern" data-testid="progress-lantern" data-character-state={lantern}>
+              <PixelCharacter who="lantern" state={lantern} size={112} />
+            </div>
+            <div className="pz-rug" />
+          </div>
+        ) : (
+          <div className="tb-lamp-only" aria-hidden="true" style={{ backgroundImage: `url(/session/lamp-${lantern === 'sleep' ? 0 : 3}.png)` }} />
+        )}
+        <div className="tb-board mx-4 px-3.5 py-3.5">
+          <ol className="tb-week" data-testid="progress-week" aria-label="آخر سبعة أيام">
+            {week.map((d, i) => {
+              const today = i === week.length - 1;
+              return (
+                <li key={d.iso} data-square={d.square} data-today={today || undefined} aria-label={`${today ? 'اليوم' : d.initial}: ${DAY[d.square].label}`}>
+                  <PixelIcon name={DAY[d.square].icon} />
+                  <span aria-hidden="true">{today ? 'اليوم' : d.initial}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="tb-safe" data-testid="progress-freeze">
+            {streak.days > 0 && (streak.freezeAvailable || streak.status === 'protected') && <PixelIcon name="day-safe" />}
+            {weekLine}
+          </p>
+        </div>
       </section>
 
       {current && metrics && (
-        <section data-testid="progress-current" aria-label="الحديث الحالي">
-          <h2 className="ui-label">الحديث الحالي</h2>
-          <div className="ui-group pt-3.5">
-            <p className="px-4 pb-3 font-bold">{current.hadith.title}</p>
-            {metrics.flashcardsPracticedCount === 0 ? (
-              <p className="px-4 pb-4 text-[var(--ui-soft)] font-semibold" data-testid="progress-first-session">
-                ابدأ أول جلسة لترى تقدّمك هنا
-              </p>
-            ) : (
-              (
-                [
-                  ['الدقة', metrics.accuracyPct, 'accuracy'],
-                  ['الرسوخ', metrics.retentionPct, 'retention'],
-                  ['الإتقان', metrics.masteryPct, 'mastery'],
-                ] as const
-              ).map(([label, value, key]) => (
-                <div key={key} className="ui-bar" data-testid={`progress-bar-${key}`}>
-                  <p>
+        <section className="pz-obj pz-page tb-current" data-testid="progress-current" aria-label="الحديث الحالي">
+          <h2>{current.hadith.title}</h2>
+          {metrics.flashcardsPracticedCount === 0 ? (
+            <p data-testid="progress-first-session">ابدأ أول جلسة لترى تقدّمك هنا</p>
+          ) : (
+            <>
+              <p data-testid="progress-memorized">{memorizedPassagesLine(metrics.flashcardsPracticedCount, metrics.flashcardsTotalCount)}</p>
+              <div className="rc-bars">
+                {(
+                  [
+                    ['الدقة', metrics.accuracyPct, 'accuracy'],
+                    ['الرسوخ', metrics.retentionPct, 'retention'],
+                    ['الإتقان', metrics.masteryPct, 'mastery'],
+                  ] as const
+                ).map(([label, value, key]) => (
+                  <div key={key} data-testid={`progress-bar-${key}`}>
                     <span>{label}</span>
-                    <span>{toArabicDigits(value)}٪</span>
-                  </p>
-                  <div role="presentation">
-                    <i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+                    <u aria-hidden="true">
+                      <i style={{ width: active ? `${Math.max(0, Math.min(100, value))}%` : 0 }} />
+                    </u>
+                    <b>{toArabicDigits(value)}٪</b>
                   </div>
-                </div>
-              ))
-            )}
-          </div>
+                ))}
+              </div>
+            </>
+          )}
         </section>
       )}
 
-      <ListGroup title="المجموع" testId="progress-totals">
-        <ListRow label="أحاديث حُفظت" value={toArabicDigits(overall.learnedCount)} />
-        <ListRow label="أحاديث أُتقنت" value={toArabicDigits(overall.masteredCount)} />
-        <ListRow label="النقاط" value={toArabicDigits(progress.xp)} />
-      </ListGroup>
+      <FortySky nodes={nodes} progress={progress} />
     </div>
   );
 };

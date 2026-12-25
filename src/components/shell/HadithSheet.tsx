@@ -4,6 +4,7 @@
  * «تابع الحفظ», repeating the cards already learned, then the reader and the Chain Boss. Locked and coming-soon hadiths only close.
  */
 import React, { useId, useMemo, useRef } from 'react';
+import { nounAfter } from '../../logic/countedNouns';
 import { CheckCircle2, Keyboard, Link2, Lock, RotateCcw, ScrollText } from 'lucide-react';
 import { HADITH_STAGES, type HadithStage } from '../../data/hadithJibril';
 import { JIBRIL_HADITH_ID } from '../../content/registry';
@@ -86,7 +87,7 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
               <>
                 <p className="text-[var(--ui-soft)]" data-testid="hadith-sheet-cards">
                   {toArabicDigits(details.metrics.flashcardsPracticedCount)} من {toArabicDigits(details.metrics.flashcardsTotalCount)}{' '}
-                  مقاطع في الذاكرة
+                  {nounAfter(details.metrics.flashcardsTotalCount, { few: 'مقاطع', many: 'مقطعًا' })} في الذاكرة
                 </p>
                 {details.metrics.flashcardsPracticedCount > 0 && (
                   <p className="text-[var(--ui-soft)] text-[14px] font-semibold" data-testid="hadith-sheet-metrics">

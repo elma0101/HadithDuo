@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { passagesPhrase, pointsNoun, repeatedPassagesLine, reviewsLeftLine, streakDays, streakDaysPhrase, wordsNoun } from './countedNouns';
+import { fortySkyLines, memorizedPassagesLine, passagesPhrase, pointsNoun, repeatedPassagesLine, reviewsLeftLine, streakDays, streakDaysPhrase, wordsNoun } from './countedNouns';
 
 test('counted nouns follow the number', () => {
   assert.deepEqual([1, 2, 3, 10, 11, 100, 103].map(passagesPhrase), ['مقطع واحد', 'مقطعان', '٣ مقاطع', '١٠ مقاطع', '١١ مقطعًا', '١٠٠ مقطعًا', '١٠٣ مقاطع']);
@@ -37,4 +37,20 @@ test('the number of days in a row, from none to beyond a hundred', () => {
   for (const [n, phrase] of Object.entries(expected)) assert.equal(streakDaysPhrase(Number(n)), phrase);
   assert.equal(streakDays(0).number, null);
   assert.deepEqual(streakDays(4), { number: '٤', words: 'أيام متتالية' });
+});
+
+test('memorized passages of the current hadith: one, two, a few, eleven and more', () => {
+  assert.equal(memorizedPassagesLine(1, 9), 'حفظتَ مقطعًا واحدًا من أصل ٩');
+  assert.equal(memorizedPassagesLine(2, 12), 'حفظتَ مقطعين من أصل ١٢');
+  assert.equal(memorizedPassagesLine(2, 2), 'حفظتَ المقطعين');
+  assert.equal(memorizedPassagesLine(4, 9), 'حفظتَ ٤ من ٩ مقاطع');
+  assert.equal(memorizedPassagesLine(11, 12), 'حفظتَ ١١ من ١٢ مقطعًا');
+});
+
+test('the board of the forty stars gives learned, mastered and points', () => {
+  assert.deepEqual(fortySkyLines(0, 0, 0), { lit: 'المس نجمة لترى حديثها', totals: 'لا نقاط بعد' });
+  assert.deepEqual(fortySkyLines(1, 1, 540), { lit: 'أضأتَ نجمة واحدة من ٤٢', totals: 'أتقنتَ واحدة منها، ولك ٥٤٠ نقطة' });
+  assert.deepEqual(fortySkyLines(2, 0, 2), { lit: 'أضأتَ نجمتين من ٤٢', totals: 'لك نقطتان' });
+  assert.deepEqual(fortySkyLines(5, 3, 105), { lit: 'أضأتَ ٥ نجوم من ٤٢', totals: 'أتقنتَ ٣ منها، ولك ١٠٥ نقاط' });
+  assert.deepEqual(fortySkyLines(42, 2, 11), { lit: 'أضأتَ ٤٢ نجمة من ٤٢', totals: 'أتقنتَ اثنتين منها، ولك ١١ نقطة' });
 });

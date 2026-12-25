@@ -66,3 +66,29 @@ export function reviewsLeftLine(n: number): string {
   if (n === 2) return 'بقيت مراجعتان ناجحتان لينفتح الحديث التالي';
   return `بقيت ${toArabicDigits(n)} ${nounAfter(n, { few: 'مراجعات ناجحة', many: 'مراجعة ناجحة' })} لينفتح الحديث التالي`;
 }
+
+/** «حفظتَ ٤ من ٩ مقاطع», «حفظتَ مقطعًا واحدًا من أصل ٩», «حفظتَ مقطعين من أصل ١٢». */
+export function memorizedPassagesLine(n: number, total: number): string {
+  if (n === 2 && total === 2) return 'حفظتَ المقطعين';
+  if (n === 1) return `حفظتَ مقطعًا واحدًا من أصل ${toArabicDigits(total)}`;
+  if (n === 2) return `حفظتَ مقطعين من أصل ${toArabicDigits(total)}`;
+  return `حفظتَ ${toArabicDigits(n)} من ${toArabicDigits(total)} ${nounAfter(total, { few: 'مقاطع', many: 'مقطعًا' })}`;
+}
+
+/** The board under «سماء الأربعين»: how many stars are lit, then the mastered ones and the points. */
+export function fortySkyLines(learned: number, mastered: number, points: number, total = 42): { lit: string; totals: string } {
+  const of = toArabicDigits(total);
+  const lit =
+    learned === 0
+      ? 'المس نجمة لترى حديثها'
+      : learned === 1
+      ? `أضأتَ نجمة واحدة من ${of}`
+      : learned === 2
+      ? `أضأتَ نجمتين من ${of}`
+      : `أضأتَ ${toArabicDigits(learned)} ${nounAfter(learned, { few: 'نجوم', many: 'نجمة' })} من ${of}`;
+  const inPoints =
+    points === 0 ? 'لا نقاط بعد' : `لك ${countedNoun(points, { one: 'نقطة واحدة', two: 'نقطتان', few: 'نقاط', many: 'نقطة' })}`;
+  if (mastered === 0) return { lit, totals: inPoints };
+  const gold = mastered === 1 ? 'أتقنتَ واحدة' : mastered === 2 ? 'أتقنتَ اثنتين' : `أتقنتَ ${toArabicDigits(mastered)}`;
+  return { lit, totals: `${gold} منها، و${inPoints}` };
+}
