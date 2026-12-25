@@ -232,7 +232,7 @@ Routing is a state machine in `App.tsx` (routes in `viewRouting.ts`). The phone 
    - **الحفظ:** هدفك اليومي (sheet: 3 / 5 / 8 new cards, the student plays `happy` on a new pick), التذكير اليومي (switch, then the time; native app only; the blocked-by-the-phone message and button stay).
    - **الصوت:** صوت القارئ (sheet: a tap selects and plays a reviewed card; hidden when only one voice is bundled), القراءة التلقائية, المؤثرات الصوتية (`soundEnabled`), أجواء الفجر (disabled and dimmed while effects are off).
    - **العرض:** a sample line from a reviewed card (`settingsSample`) that cross-fades with the tashkeel switch, إظهار التشكيل, الشخصيات المتحركة.
-   - **خيارات متقدمة** (sheet): typing challenge, privacy policy, reset progress; dev builds only: simulate the next day and the voice source. Reset opens a confirmation sheet; only «احذف تقدّمي» deletes, while «إلغاء», Escape, dragging or tapping outside cancel.
+   - **خيارات متقدمة** (sheet): النسخ الاحتياطي (export, import, undo, last export date), typing challenge, privacy policy, reset progress; dev builds only: simulate the next day and the voice source. Reset opens a confirmation sheet; it offers to export first, only «احذف تقدّمي» deletes, while «إلغاء», Escape, dragging or tapping outside cancel.
 
 ### Motion (mobile UI §7)
 - Durations: press 80 ms; tab change 280 ms (content 200 ms); sheet 320 ms; push page 280 ms; switch 240 ms; bars 320 ms from the right; hadith finished about 550 ms per step.
@@ -358,6 +358,7 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 
 ## 7b. Mobile app (Capacitor, Phase 3)
 - `android/` and `ios/` (Capacitor 9), `webDir: dist`, app id `com.sirajalhadith.app` (`capacitor.config.ts`). `npm run build:mobile` = `vite build --mode mobile` (reads `.env.mobile`, requires `VITE_API_BASE_URL`) + `cap sync`. Plugins: preferences, app, splash-screen, status-bar, local-notifications, haptics.
+- **Backup files** (`src/logic/backup.ts`, `src/utils/backupFile.ts`, `BackupSection.tsx`): `{ app: "sirajalhadith", format: 1, exportedAt, progressVersion, progress }`, without the device id. Web: a download; app: `@capacitor/filesystem` (cache folder) + the share sheet of `@capacitor/share`. Import goes through the same sanitizer and v4 migration as a normal load, shows a summary, and first keeps the replaced progress in `hadithduo_pre_import_backup` (undo in Settings until the app restarts). `lastBackupAt` in progress drives a one-line reminder in Settings after 30 days.
 - **Storage** (`src/logic/storageAdapter.ts`, `progressPersistence.ts`, `src/appStorage.ts`): async adapter (localStorage on the web, Preferences in the app). Progress and the device id load before the first render (short navy screen); saves are debounced (400 ms) and flushed when the page hides or the app goes to the background. First native launch copies `hadithduo_v5_state` / v4 / device id from the WebView's localStorage once (marker `hadithduo_web_copy_done`).
 - **Phone shell** (`src/hooks/useNativeShell.ts`, `src/logic/backNavigation.ts`): back button follows the order in §4 (opening, sheet, player, settings, reader, tabs, exit). Background: stops voice, ambience (stays off until the next tap) and any recording (discarded, «التسجيل توقف»), saves progress.
 - **Touch devices** (`(hover: none)` or native): no hover sounds, no fullscreen, no button callouts; safe-area insets on the sky header, page headers, player headers, sheets and the tab bar; they come only from `--safe-top/right/bottom/left` (`src/index.css`), which Capacitor's `SystemBars` fills on Android (`insetsHandling: 'css'`; `env()` is wrong in WebViews before 140); session headers are sticky and `SkyVeil` repeats the sky behind them, so content fades out below the stars; `viewport-fit=cover`; status bar dark style over the navy theme. Intro splash at most once a day in the app.
@@ -381,7 +382,7 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 - Recitation grading checks words, not tashkeel or tajwid; free-tier rate limit; swapped words inside very well-known formulas may be "autocorrected" by the transcriber.
 
 ### ❌ Not implemented
-- Accounts, cloud sync, backend database; store submission of the apps (owner, `docs/RELEASE.md`); progress backup (Phase 4C); translations; human reciter audio; E2E tests; ESLint/Prettier.
+- Accounts, cloud sync, backend database; store submission of the apps (owner, `docs/RELEASE.md`); translations; human reciter audio; E2E tests; ESLint/Prettier.
 
 ---
 

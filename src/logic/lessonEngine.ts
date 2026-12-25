@@ -88,6 +88,8 @@ export interface UserProgress {
   streakFreezeNoticeShownFor: string | null;
   /** Daily reminder notification (native app only): on/off and local time `HH:MM`. */
   reminder: ReminderSettings;
+  /** Local date of the last exported backup file. */
+  lastBackupAt: string | null;
 }
 
 export interface LessonSessionState {
@@ -132,6 +134,7 @@ export const INITIAL_USER_PROGRESS: UserProgress = {
   fajrAmbienceEnabled: true,
   tashkeelEnabled: true,
   charactersEnabled: true,
+  lastBackupAt: null,
   onboardingCompletedAt: null,
   goalNoticePending: false,
   streakFreezeUsedFor: null,

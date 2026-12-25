@@ -6,6 +6,7 @@ import {
   Check,
   ChevronLeft,
   Ellipsis,
+  FileUp,
   Keyboard,
   Play,
   RotateCcw,
@@ -28,6 +29,11 @@ import { apiUrl } from '../utils/apiBase';
 import { playArabicVoice, stopVoicePlayback } from '../utils/voicePlayer';
 import { VOICE_OPTIONS, VOICE_SOURCE_OPTIONS, VoiceId, VoiceSource } from '../logic/speechPrompt';
 import { dailyGoalName, settingsSample, voiceShortLabel } from '../logic/settingsView';
+import { loadOptions } from '../appStorage';
+import { getLocalDateIso } from '../logic/dates';
+import { BACKUP_ERROR_TEXT, MAX_BACKUP_BYTES, parseBackup, shouldSuggestBackup, summarizeProgress } from '../logic/backup';
+import type { ExportResult } from '../utils/backupFile';
+import { BackupSection, ReplaceProgressSheet, type PendingReplacement } from './BackupSection';
 import { ListGroup, ListRow } from './ui/ListGroup';
 import { LanternSwitch } from './ui/LanternSwitch';
 import { BottomSheet } from './ui/BottomSheet';
@@ -47,6 +53,15 @@ interface SettingsViewProps {
   onSelectVoice: (voice: VoiceId) => void;
   onSelectVoiceSource: (source: VoiceSource) => void;
   onResetProgress: () => void;
+  backup: {
+    /** An import can still be undone (until the app restarts). */
+    canUndo: boolean;
+    onExport: () => Promise<ExportResult>;
+    /** False when the current progress could not be kept: nothing was replaced. */
+    onImport: (progress: UserProgress) => Promise<boolean>;
+    readUndoCopy: () => Promise<UserProgress | null>;
+    onUndo: (previous: UserProgress) => void;
+  };
   /** Native app only (null on the web, which has no reminders). */
   reminder?: {
     permission: ReminderPermission;
@@ -55,7 +70,7 @@ interface SettingsViewProps {
   } | null;
 }
 
-type SettingsSheet = 'goal' | 'voice' | 'advanced' | 'reset' | null;
+type SettingsSheet = 'goal' | 'voice' | 'advanced' | 'reset' | 'replace' | null;
 
 /** A selectable option in a sheet: the check shows the choice, not colour alone. */
 const OptionButton: React.FC<{
@@ -94,6 +109,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSelectVoice,
   onSelectVoiceSource,
   onResetProgress,
+  backup,
   reminder = null,
 }) => {
   const [sheet, setSheet] = useState<SettingsSheet>(null);
@@ -120,6 +136,65 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (document.activeElement === document.body) advancedRowRef.current?.focus({ preventScroll: true });
     }, 340);
   };
+
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMessage, setBackupMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  const [replacement, setReplacement] = useState<(PendingReplacement & { progress: UserProgress }) | null>(null);
+  const fail = (text: string) => setBackupMessage({ text, isError: true });
+
+  const runBackupStep = async (step: () => Promise<void>) => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    setBackupMessage(null);
+    try {
+      await step();
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const exportBackup = () =>
+    runBackupStep(async () => {
+      const result = await backup.onExport();
+      if (result === 'done') setBackupMessage({ text: 'صُدِّرت نسختك', isError: false });
+      else if (result === 'failed') fail('تعذّر تصدير النسخة. حاول مرة أخرى.');
+    });
+
+  const askToReplace = (kind: PendingReplacement['kind'], next: UserProgress, exportedAt: string | null) => {
+    setReplacement({ kind, exportedAt, progress: next, summary: summarizeProgress(next, getLocalDateIso()) });
+    setSheet('replace');
+  };
+
+  const pickBackupFile = (file: File) =>
+    runBackupStep(async () => {
+      if (file.size > MAX_BACKUP_BYTES) return fail(BACKUP_ERROR_TEXT.invalid);
+      const text = await file.text().catch(() => null);
+      if (text === null) return fail('تعذّرت قراءة الملف. حاول مرة أخرى.');
+      const parsed = parseBackup(text, loadOptions());
+      if ('error' in parsed) return fail(BACKUP_ERROR_TEXT[parsed.error]);
+      askToReplace('import', parsed.progress, parsed.exportedAt);
+    });
+
+  const openUndo = () =>
+    runBackupStep(async () => {
+      const previous = await backup.readUndoCopy();
+      if (previous) askToReplace('undo', previous, null);
+      else fail('تعذّرت استعادة تقدّمك السابق.');
+    });
+
+  const confirmReplacement = () =>
+    runBackupStep(async () => {
+      if (!replacement) return;
+      if (replacement.kind === 'undo') {
+        backup.onUndo(replacement.progress);
+        setBackupMessage({ text: 'عاد تقدّمك السابق', isError: false });
+      } else if (await backup.onImport(replacement.progress)) {
+        setBackupMessage({ text: 'استُوردت النسخة', isError: false });
+      } else {
+        fail('تعذّر حفظ تقدّمك الحالي، فلم يتغيّر شيء.');
+      }
+      setSheet('advanced');
+    });
 
   const pickVoice = (voice: VoiceId) => {
     tapLight();
@@ -219,13 +294,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           type="button"
           className="ui-row"
           data-testid="settings-advanced"
-          onClick={() => setSheet('advanced')}
+          onClick={() => {
+            setBackupMessage(null);
+            setSheet('advanced');
+          }}
         >
           <Ellipsis aria-hidden="true" />
           <span className="ui-row-label">خيارات متقدمة</span>
           <ChevronLeft className="ui-chevron" aria-hidden="true" />
         </button>
       </ListGroup>
+      {shouldSuggestBackup(progress, getLocalDateIso()) && (
+        <p className="px-5 pt-3 text-[14px] text-[var(--ui-soft)]" data-testid="backup-nudge">
+          احفظ نسخة من تقدّمك
+        </p>
+      )}
 
       {/* Daily goal: the three existing options; the choice applies at once. */}
       <BottomSheet open={sheet === 'goal'} onClose={closeSheet} labelledBy="goal-sheet-title" testId="daily-goal-section">
@@ -283,6 +366,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <BottomSheet open={sheet === 'advanced'} onClose={closeSheet} labelledBy="advanced-sheet-title" testId="advanced-sheet">
         <h2 id="advanced-sheet-title" className="ui-title">خيارات متقدمة</h2>
         <p className="text-[15px] text-[var(--ui-soft)] mb-4">إعدادات نادرة الاستخدام</p>
+        <BackupSection
+          lastBackupAt={progress.lastBackupAt}
+          canExport={hasAnyProgress}
+          busy={backupBusy}
+          message={backupMessage}
+          canUndo={backup.canUndo}
+          onExport={() => void exportBackup()}
+          onPickFile={(file) => void pickBackupFile(file)}
+          onUndo={() => void openUndo()}
+        />
         <div className="ui-group mx-0!">
           <LanternSwitch
             testId="toggle-typing-challenge-btn"
@@ -315,7 +408,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="ui-row ui-row-danger"
             data-testid="reset-progress-btn"
             disabled={!hasAnyProgress}
-            onClick={() => setSheet('reset')}
+            onClick={() => {
+              setBackupMessage(null);
+              setSheet('reset');
+            }}
           >
             <RotateCcw aria-hidden="true" />
             <span className="ui-row-label">إعادة ضبط التقدم</span>
@@ -349,6 +445,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
         <button
           type="button"
+          className="ui-secondary w-full mt-4"
+          data-testid="reset-export"
+          disabled={backupBusy}
+          onClick={() => void exportBackup()}
+        >
+          <FileUp className="w-5 h-5" aria-hidden="true" />
+          صدّر نسخة أولًا
+        </button>
+        <p role="status" className="text-center text-[15px] font-semibold mt-2">{backupMessage?.text}</p>
+        <button
+          type="button"
           className="ui-danger-btn"
           data-testid="reset-confirm"
           onClick={() => {
@@ -359,6 +466,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           احذف تقدّمي
         </button>
       </BottomSheet>
+
+      <ReplaceProgressSheet
+        open={sheet === 'replace'}
+        pending={replacement}
+        busy={backupBusy}
+        onClose={() => setSheet('advanced')}
+        onConfirm={() => void confirmReplacement()}
+      />
     </main>
   );
 };

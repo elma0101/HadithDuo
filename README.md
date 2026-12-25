@@ -123,6 +123,7 @@ Tests are pure and never call the network (no Gemini, no Edge TTS).
 - **90% mastery is only a badge** («رُتبة الإتقان»). It never blocks progress.
 - **Voice recitation** («سمّع بصوتك», needs `GEMINI_API_KEY`): the learner recites a hidden passage aloud and gets a grade and up to 3 weak points. The transcription is blind (the model never sees the hadith) and grading is deterministic. Words and their order are checked, not tashkeel or tajwid. Recordings are never stored.
 - **Progress** lives in the browser (`localStorage` key `hadithduo_v5_state`). Saves from older versions (`hadithduo_v4_state`) are migrated once and kept as a backup copy.
+- **Backup files:** Settings › «خيارات متقدمة» exports the progress as a JSON file the learner keeps, and imports it on another device. An import shows a summary first and can be undone until the app restarts.
 
 ## Adding a hadith
 
