@@ -68,11 +68,11 @@ test('parseReminderTime accepts HH:MM only', () => {
 test('Arabic count wording', () => {
   assert.equal(reviewsPhrase(1), 'مراجعة واحدة');
   assert.equal(reviewsPhrase(2), 'مراجعتان');
-  assert.equal(reviewsPhrase(4), '٤ مراجعات');
-  assert.equal(reviewsPhrase(12), '١٢ مراجعة');
-  assert.equal(streakPhrase(5), 'سلسلة ٥ أيام');
-  assert.equal(streakPhrase(14), 'سلسلة ١٤ يومًا');
-  assert.equal(streakPhrase(100), 'سلسلة ١٠٠ يوم');
+  assert.equal(reviewsPhrase(4), '4 مراجعات');
+  assert.equal(reviewsPhrase(12), '12 مراجعة');
+  assert.equal(streakPhrase(5), 'سلسلة 5 أيام');
+  assert.equal(streakPhrase(14), 'سلسلة 14 يومًا');
+  assert.equal(streakPhrase(100), 'سلسلة 100 يوم');
 });
 
 test('predictDueCount: reviews accumulate when the learner does not practise', () => {
@@ -125,7 +125,7 @@ test('schedule: counts grow over the week', () => {
     [1, 1, 3, 3, 4, 4, 4]
   );
   assert.match(s[0].body, /لديك مراجعة واحدة اليوم|مراجعة واحدة بانتظارك/);
-  assert.match(s[2].body, /٣ مراجعات/);
+  assert.match(s[2].body, /3 مراجعات/);
 });
 
 test('schedule: only new cards → the hadith title message', () => {
@@ -153,8 +153,8 @@ test('schedule: streak text from 3 days, only while the streak is alive', () => 
   // Practised yesterday with a 5-day streak: today and tomorrow (protected) mention it.
   const p = learner({ streakDays: 5, lastPracticedDate: '2026-12-22' }, [0]);
   const s = buildReminderSchedule(p, ON, morning);
-  assert.ok(s[0].body.endsWith('· سلسلة ٥ أيام'), s[0].body);
-  assert.ok(s[1].body.endsWith('· سلسلة ٥ أيام'), s[1].body); // protected by the freeze
+  assert.ok(s[0].body.endsWith('· سلسلة 5 أيام'), s[0].body);
+  assert.ok(s[1].body.endsWith('· سلسلة 5 أيام'), s[1].body); // protected by the freeze
   assert.ok(!s[2].body.includes('سلسلة'), s[2].body); // broken by then
   // A 2-day streak is not mentioned.
   const short = buildReminderSchedule(learner({ streakDays: 2, lastPracticedDate: '2026-12-22' }, [0]), ON, morning);

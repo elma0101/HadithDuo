@@ -5,13 +5,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, BookOpenCheck, FilePlus2, Loader2, PenLine, RotateCcw, Sparkles } from 'lucide-react';
 import { NAWAWI_THEMATIC_VOLUMES } from '../data/nawawiForty';
-import { toArabicDigits } from '../logic/manuscriptMap';
 import { DevApiError, reviewApi, type ContentStatusRow } from './reviewApi';
 import { parseReviewRoute, reviewHash, STATUS_LABEL, type ReviewRoute } from './reviewRoute';
 import { ReviewHadithScreen } from './ReviewHadithScreen';
 import { NAWAWI_FORTY_HADITHS } from '../data/nawawiForty';
 import type { AudioManifest } from '../content/audioManifest';
 import { fetchReviewManifest, manifestEntry, PlayToggle, recordingUrl, useReviewPlayer } from './reviewAudio';
+import { formatNumber } from '../logic/numbers';
 
 const STATUS_STYLE: Record<ContentStatusRow['status'], string> = {
   no_source: 'bg-[#22253f] text-[#989ec2] border-[#989ec2]/20',
@@ -162,7 +162,7 @@ const ReviewList: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
           </p>
         </div>
         <div data-testid="review-progress" className="text-sm font-bold text-[#f2b857] bg-[#181b30] border border-[#f2b857]/25 rounded-xl px-4 py-2">
-          {toArabicDigits(reviewedCount)} مراجَع من {toArabicDigits(42)}
+          {formatNumber(reviewedCount)} مراجَع من {formatNumber(42)}
         </div>
       </header>
 
@@ -180,17 +180,17 @@ const ReviewList: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
                 .filter((r) => volumeOf(r.id) === vol.volume)
                 .map((row) => (
                   <li key={row.id} data-testid={`review-row-${row.id}`} className="px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <span className="w-8 text-[#989ec2] text-sm">{toArabicDigits(row.order)}</span>
+                    <span className="w-8 text-[#989ec2] text-sm">{formatNumber(row.order)}</span>
                     <button type="button" onClick={() => onOpen(row.id)} className="flex-1 min-w-40 text-right font-semibold hover:text-[#f2b857] cursor-pointer">
                       {row.title}
                     </button>
                     <span className={`text-[11px] px-2 py-0.5 rounded-full border ${STATUS_STYLE[row.status]}`}>{STATUS_LABEL[row.status]}</span>
-                    <span className="text-xs text-[#989ec2] w-16">{row.cardCount ? `${toArabicDigits(row.cardCount)} بطاقات` : '—'}</span>
+                    <span className="text-xs text-[#989ec2] w-16">{row.cardCount ? `${formatNumber(row.cardCount)} بطاقات` : '—'}</span>
                     <span className={`text-xs w-14 ${row.errors.length ? 'text-[#ff8a80] font-bold' : 'text-[#989ec2]'}`}>
-                      {toArabicDigits(row.errors.length)} خطأ
+                      {formatNumber(row.errors.length)} خطأ
                     </span>
                     <span className={`text-xs w-16 ${row.warnings.length ? 'text-[#f2b857]' : 'text-[#989ec2]'}`}>
-                      {toArabicDigits(row.warnings.length)} تنبيه
+                      {formatNumber(row.warnings.length)} تنبيه
                     </span>
                     {(() => {
                       const entry = manifestEntry(manifest, row.id);

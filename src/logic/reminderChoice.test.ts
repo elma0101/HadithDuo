@@ -4,11 +4,11 @@ import { clockDigits, clockPhrase, reminderDawn, REMINDER_PRESETS } from './remi
 import { DEFAULT_REMINDER_TIME } from './reminders';
 
 test('the reminder time in Arabic, on a 12-hour clock', () => {
-  assert.equal(clockPhrase('21:30'), '٩:٣٠ مساءً');
-  assert.equal(clockPhrase('07:05'), '٧:٠٥ صباحًا');
-  assert.equal(clockPhrase('00:00'), '١٢:٠٠ صباحًا');
-  assert.equal(clockPhrase('12:15'), '١٢:١٥ مساءً');
-  assert.deepEqual(REMINDER_PRESETS.map((p) => clockDigits(p.time)), ['٧:٠٠', '٥:٠٠', '٨:٠٠']);
+  assert.equal(clockPhrase('21:30'), '9:30 مساءً');
+  assert.equal(clockPhrase('07:05'), '7:05 صباحًا');
+  assert.equal(clockPhrase('00:00'), '12:00 صباحًا');
+  assert.equal(clockPhrase('12:15'), '12:15 مساءً');
+  assert.deepEqual(REMINDER_PRESETS.map((p) => clockDigits(p.time)), ['7:00', '5:00', '8:00']);
 });
 
 test('the time chosen at first is one of the three ready ones', () => {

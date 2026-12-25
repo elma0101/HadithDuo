@@ -4,10 +4,11 @@
  */
 import React, { useId, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
-import { groupPathByVolume, toArabicDigits, type PathNode } from '../../logic/manuscriptMap';
+import { groupPathByVolume, type PathNode } from '../../logic/manuscriptMap';
 import { starImages } from '../../logic/pathView';
 import { PixelIcon } from '../ui/PixelIcon';
 import { HADITH_ROW_LABEL, hadithRowStatus, matchesHadithSearch } from '../../logic/hadithList';
+import { formatNumber } from '../../logic/numbers';
 
 interface HadithsTabProps {
   nodes: PathNode[];
@@ -79,7 +80,7 @@ export const HadithsTab: React.FC<HadithsTabProps> = ({ nodes, onOpenHadith }) =
                   >
                     <span className="tb-star">
                       <i aria-hidden="true" style={{ backgroundImage: `url(${star.face}), url(${star.base})` }} />
-                      <b>{toArabicDigits(node.hadith.order)}</b>
+                      <b>{formatNumber(node.hadith.order)}</b>
                     </span>
                     <span className="tb-name">{node.hadith.title}</span>
                     {status === 'locked' ? (

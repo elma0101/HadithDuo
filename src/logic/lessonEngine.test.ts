@@ -99,9 +99,9 @@ import {
   getStageOpeningExcerpt,
   MASTERY_BADGE_THRESHOLD,
   applyProgressionRules,
-  toArabicDigits,
   getDailySessionSummaryForProgress,
 } from './manuscriptMap';
+import { formatNumber } from './numbers';
 
 test('canonical Hadith Jibril text reconstructs word-for-word without any error', () => {
   assert.equal(verifyCanonicalHadithIntegrity(), true);
@@ -672,7 +672,7 @@ test('manuscriptMap computes 42-Hadith thematic volumes, honest <90% caps until 
   const overall = computeOverallProgress(sampleProgress);
   assert.equal(overall.learnedCount, 0);
   assert.equal(overall.masteredCount, 0);
-  assert.ok(overall.fullText.includes('٠/٤٢'));
+  assert.ok(overall.fullText.includes('0/42'));
 
   // Hard Honesty Cap: Even if all 7 stages complete Tier 1–3 cleanly, overall mastery stays < 90% until Tier 4 Blind Recall passes!
   let progressWithTiers1To3 = { ...INITIAL_USER_PROGRESS };
@@ -762,7 +762,7 @@ test('manuscriptMap computes 42-Hadith thematic volumes, honest <90% caps until 
 
   const excerpt = getStageOpeningExcerpt(HADITH_STAGES[0].text, true, 90);
   assert.ok(excerpt.endsWith('...'));
-  assert.equal(toArabicDigits(43), '٤٣');
+  assert.equal(formatNumber(43), '43');
 });
 
 test('mnemonicEngine normalizes Arabic input, generates Tiers 1-4 accurately, deducts hints, and enforces Hard Honesty Cap', () => {

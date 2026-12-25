@@ -57,13 +57,14 @@ import {
 } from '../utils/voicePlayer';
 import { LearningCloudBackdrop } from './LearningCloudBackdrop';
 import { MnemonicRecallExercise } from './MnemonicRecallExercise';
-import { HadithMasteryMetrics, toArabicDigits } from '../logic/manuscriptMap';
+import { HadithMasteryMetrics } from '../logic/manuscriptMap';
 import {
   getPassagePracticeText,
   MNEMONIC_TIERS,
   MnemonicTier,
   MnemonicTierEvaluation,
 } from '../logic/mnemonicEngine';
+import { formatNumber, percentText, plusText } from '../logic/numbers';
 
 interface LessonPlayerProps {
   stage: HadithStage;
@@ -807,7 +808,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
           <div className="space-y-1.5">
             <p className="text-xs sm:text-sm font-semibold text-[#f2b857]">
-              المقطع {toArabicDigits(stage.order)} · {tierInfo.shortLabel}: {tierInfo.title}
+              المقطع {formatNumber(stage.order)} · {tierInfo.shortLabel}: {tierInfo.title}
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#faeccb]">
               {isCleanBlindPass
@@ -821,10 +822,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               className="text-xs sm:text-sm text-[#b4bad6] leading-relaxed"
             >
               {isCleanBlindPass
-                ? 'أُضيء هذا المقطع بالذهب الخالص وتجاوز حد ٩٠٪ للإتقان.'
+                ? `أُضيء هذا المقطع بالذهب الخالص وتجاوز حد ${percentText(90)} للإتقان.`
                 : tierEvaluation.tier === 4
-                ? 'الصدق المعرفي: كثرة التلميحات أبقت إتقان هذا المقطع دون ٩٠٪ — أعد المستوى ٤ بدون تلميحات.'
-                : `سقف هذا المستوى ${toArabicDigits(tierEvaluation.maxCapPct)}٪ — ارتقِ إلى المستوى التالي للاقتراب من ٩٠٪.`}
+                ? `الصدق المعرفي: كثرة التلميحات أبقت إتقان هذا المقطع دون ${percentText(90)} — أعد المستوى 4 بدون تلميحات.`
+                : `سقف هذا المستوى ${percentText(tierEvaluation.maxCapPct)} — ارتقِ إلى المستوى التالي للاقتراب من ${percentText(90)}.`}
             </p>
           </div>
 
@@ -834,7 +835,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 data-testid="tier-summary-accuracy"
                 className="text-2xl font-bold text-[#faeccb] tabular-nums"
               >
-                {toArabicDigits(tierEvaluation.accuracyPct)}٪
+                {percentText(tierEvaluation.accuracyPct)}
               </div>
               <div className="text-xs text-[#989ec2] mt-1">الدقة الحقيقية</div>
             </div>
@@ -843,15 +844,15 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 data-testid="tier-summary-mastery"
                 className="text-2xl font-bold text-[#ffe496] tabular-nums"
               >
-                {toArabicDigits(tierEvaluation.masteryAwardedPct)}٪
+                {percentText(tierEvaluation.masteryAwardedPct)}
               </div>
               <div className="text-xs text-[#989ec2] mt-1">إتقان المقطع</div>
             </div>
             <div>
               <div className="text-2xl font-bold text-amber-300 tabular-nums">
                 {tierEvaluation.coldRecallAccuracyPct !== null
-                  ? `${toArabicDigits(tierEvaluation.coldRecallAccuracyPct)}٪`
-                  : `${toArabicDigits(tierEvaluation.maxCapPct)}٪`}
+                  ? percentText(tierEvaluation.coldRecallAccuracyPct)
+                  : percentText(tierEvaluation.maxCapPct)}
               </div>
               <div className="text-xs text-[#989ec2] mt-1">
                 {tierEvaluation.coldRecallAccuracyPct !== null
@@ -889,7 +890,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>أعد التسميع الحر (المستوى ٤) لتجاوز ٩٠٪</span>
+                <span>أعد التسميع الحر (المستوى 4) لتجاوز {percentText(90)}</span>
               </button>
             ) : nextStage ? (
               <button
@@ -1007,22 +1008,22 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           <div className="space-y-2">
             <p className="text-sm font-semibold text-[#f2b857]">
               {isGrandCompletion
-                ? `مبارك! بلغت ${toArabicDigits(hadithMastery?.masteryPct ?? 100)}٪ إتقاناً وفُتح المسار التالي`
+                ? `مبارك! بلغت ${percentText(hadithMastery?.masteryPct ?? 100)} إتقاناً وفُتح المسار التالي`
                 : needsNinetyGate
-                ? `أنهيت التمرين بدقة ${toArabicDigits(accuracy)}٪ — اقتربت من هدف ٩٠٪!`
-                : `أحسنت! أتممت المرحلة ${toArabicDigits(stage.order)} بإتقان`}
+                ? `أنهيت التمرين بدقة ${percentText(accuracy)} — اقتربت من هدف ${percentText(90)}!`
+                : `أحسنت! أتممت المرحلة ${formatNumber(stage.order)} بإتقان`}
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#faeccb]">
               {isGrandCompletion
                 ? 'إتقان حديث جبريل عليه السلام الكامل'
                 : needsNinetyGate
-                ? `الإتقان الحالي ${toArabicDigits(hadithMastery?.masteryPct ?? 0)}٪ من ٩٠٪`
+                ? `الإتقان الحالي ${percentText(hadithMastery?.masteryPct ?? 0)} من ${percentText(90)}`
                 : stage.title}
             </h1>
             {(isGrandCompletion || needsNinetyGate) && (
               <p className="text-xs sm:text-sm text-[#b4bad6]">
                 {needsNinetyGate
-                  ? 'أتمم تدريب التثبيت للمقاطع الأقل رسوخاً للوصول إلى ٩٠٪ وفتح الحديث التالي.'
+                  ? `أتمم تدريب التثبيت للمقاطع الأقل رسوخاً للوصول إلى ${percentText(90)} وفتح الحديث التالي.`
                   : 'ثبّتّ الأركان والمعاني والألفاظ النبوية الشريفة من البداية إلى الختام.'}
               </p>
             )}
@@ -1031,19 +1032,19 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           <div className="grid grid-cols-3 gap-3 py-5 border-y border-[#f2b857]/15">
             <div>
               <div className="text-2xl font-bold text-[#f2b857] tabular-nums" dir="ltr">
-                +{toArabicDigits(totalXp)}
+                {plusText(totalXp)}
               </div>
               <div className="text-xs text-[#989ec2] mt-1">نقاط الخبرة</div>
             </div>
             <div className="border-x border-[#f2b857]/15">
               <div className="text-2xl font-bold text-[#faeccb] tabular-nums" dir="ltr">
-                {toArabicDigits(accuracy)}%
+                {percentText(accuracy)}
               </div>
               <div className="text-xs text-[#989ec2] mt-1">دقة التمرين</div>
             </div>
             <div>
               <div className="text-2xl font-bold text-amber-300 tabular-nums">
-                {toArabicDigits(session.maxCombo)}
+                {formatNumber(session.maxCombo)}
               </div>
               <div className="text-xs text-[#989ec2] mt-1">أطول سلسلة</div>
             </div>
@@ -1072,7 +1073,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>تدريب التثبيت للوصول إلى ٩٠٪</span>
+                <span>تدريب التثبيت للوصول إلى {percentText(90)}</span>
               </button>
             ) : nextStage && !isReinforcement ? (
               <button
@@ -1224,7 +1225,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               })}
             </div>
             <span className="text-xs font-semibold text-[#f2b857] tabular-nums shrink-0">
-              {toArabicDigits(session.completedUniqueIds.length)}/{toArabicDigits(session.totalInitialCount)}
+              {formatNumber(session.completedUniqueIds.length)}/{formatNumber(session.totalInitialCount)}
             </span>
           </div>
 
@@ -1232,7 +1233,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             {session.combo >= 2 && (
               <span className="text-xs font-bold text-[#f2b857] inline-flex items-center gap-1 tabular-nums">
                 <Flame className="w-4 h-4" />
-                {toArabicDigits(session.combo)}
+                {formatNumber(session.combo)}
               </span>
             )}
 
@@ -1249,7 +1250,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                   session.hearts > 0 ? 'fill-[#c96a63] text-[#c96a63]' : 'text-[#989ec2]'
                 }`}
               />
-              <span>{toArabicDigits(session.hearts)}</span>
+              <span>{formatNumber(session.hearts)}</span>
             </div>
 
             {session.phase === 'preview' && (
@@ -1347,7 +1348,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 className="tactile-twilight w-full bg-[#22253f] border border-[#f2b857]/25 hover:border-[#f2b857] text-[#faeccb] font-semibold text-sm py-3 px-4 rounded-xl flex items-center gap-3 cursor-pointer"
               >
                 <Map className="w-4 h-4 text-[#f2b857] shrink-0" />
-                <span>مراحل حفظ الحديث (٧ مراحل)</span>
+                <span>مراحل حفظ الحديث (7 مراحل)</span>
               </button>
 
               <button
@@ -1396,7 +1397,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           <div className="max-w-2xl w-full space-y-5">
             <div className="text-center space-y-1.5">
               <p className="text-xs font-semibold text-[#f2b857]">
-                المرحلة {toArabicDigits(stage.order)} · {stage.title}
+                المرحلة {formatNumber(stage.order)} · {stage.title}
               </p>
               <h1 className="text-xl sm:text-2xl font-bold text-[#faeccb]">
                 اقرأ المقطع بتركيز قبل بدء الأسئلة
@@ -1459,7 +1460,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             <p className="text-sm text-[#b4bad6] text-center">
               {mnemonicTier === 1
                 ? 'تأمّل الألفاظ والترتيب بدقة، ثم أكّد المعنى واكتب الكلمات بالحرف الأول لإضاءة المقطع.'
-                : `تأمّل الألفاظ والترتيب بدقة، ثم انتقل لاختبار حفظك عبر ${toArabicDigits(stage.exercises.length)} تمارين تفاعلية.`}
+                : `تأمّل الألفاظ والترتيب بدقة، ثم انتقل لاختبار حفظك عبر ${formatNumber(stage.exercises.length)} تمارين تفاعلية.`}
             </p>
           </div>
         ) : mnemonicTier !== undefined && mnemonicStagePhase === 'mnemonic' ? (
@@ -1589,7 +1590,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                           {formatText(option)}
                         </span>
                         <span className="w-7 h-7 rounded-lg bg-[#181b30] border border-[#f2b857]/25 text-[#f2b857] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
-                          {toArabicDigits(idx + 1)}
+                          {formatNumber(idx + 1)}
                         </span>
                       </button>
                     );
@@ -1635,7 +1636,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                           {formatText(option)}
                         </span>
                         <span className="w-7 h-7 rounded-lg bg-[#181b30] border border-[#f2b857]/25 text-[#f2b857] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
-                          {toArabicDigits(idx + 1)}
+                          {formatNumber(idx + 1)}
                         </span>
                       </button>
                     );
@@ -1677,7 +1678,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                           {formatText(option)}
                         </span>
                         <span className="w-7 h-7 rounded-lg bg-[#181b30] border border-[#f2b857]/25 text-[#f2b857] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
-                          {toArabicDigits(idx + 1)}
+                          {formatNumber(idx + 1)}
                         </span>
                       </button>
                     );
@@ -1739,7 +1740,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                           {formatText(option)}
                         </span>
                         <span className="w-7 h-7 rounded-lg bg-[#181b30] border border-[#f2b857]/25 text-[#f2b857] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
-                          {toArabicDigits(idx + 1)}
+                          {formatNumber(idx + 1)}
                         </span>
                       </button>
                     );
@@ -1784,7 +1785,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                           {formatText(option)}
                         </span>
                         <span className="w-7 h-7 rounded-lg bg-[#181b30] border border-[#f2b857]/25 text-[#f2b857] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
-                          {toArabicDigits(idx + 1)}
+                          {formatNumber(idx + 1)}
                         </span>
                       </button>
                     );
@@ -1825,7 +1826,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                             data-testid={`word-slot-${slotIdx}`}
                             className="min-w-[7.5rem] h-11 px-3 rounded-xl border border-dashed border-[#989ec2]/30 bg-[#121526]/70 inline-flex items-center justify-center text-xs text-[#989ec2]/75"
                           >
-                            الموضع {toArabicDigits(slotIdx + 1)}
+                            الموضع {formatNumber(slotIdx + 1)}
                           </div>
                         );
                       }
@@ -2046,7 +2047,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     <span>
                       {feedback.status === 'correct'
                         ? session.combo >= 2
-                          ? `أحسنت! سلسلة ${toArabicDigits(session.combo + 1)} إجابات`
+                          ? `أحسنت! سلسلة ${formatNumber(session.combo + 1)} إجابات`
                           : 'إجابة صحيحة!'
                         : 'لنتثبّت من الصواب — ستُعاد بتلميح للمساعدة'}
                     </span>
@@ -2056,7 +2057,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                         dir="ltr"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
-                        +{toArabicDigits(session.combo >= 2 ? 15 : 10)}
+                        {plusText(session.combo >= 2 ? 15 : 10)}
                       </span>
                     )}
                   </div>
@@ -2087,14 +2088,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 text-center">
               <p className="text-xs sm:text-sm font-medium text-[#b4bad6]">
                 {adaptiveView?.isSteppedDown
-                  ? 'اختر الإجابة (١–٢) ثم اضغط تحقق أو Enter'
+                  ? 'اختر الإجابة (1–2) ثم اضغط تحقق أو Enter'
                   : currentExercise?.type === 'word_order'
                   ? 'رتّب المقاطع المطلوبة في مواضعها ثم اضغط تحقق'
                   : currentExercise?.type === 'match_pairs'
-                  ? `طابق الأزواج الأربعة (${toArabicDigits(matchedPairIds.length)}/${toArabicDigits(
+                  ? `طابق الأزواج الأربعة (${formatNumber(matchedPairIds.length)}/${formatNumber(
                       currentExercise.pairs.length
                     )})`
-                  : 'اختر الإجابة (١–٤) ثم اضغط تحقق أو Enter'}
+                  : 'اختر الإجابة (1–4) ثم اضغط تحقق أو Enter'}
               </p>
 
               <button

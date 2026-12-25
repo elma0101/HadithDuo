@@ -19,7 +19,7 @@ import {
   getScheduleDay,
   UserProgress,
 } from '../logic/lessonEngine';
-import { computeHadithMasteryMetrics, toArabicDigits } from '../logic/manuscriptMap';
+import { computeHadithMasteryMetrics } from '../logic/manuscriptMap';
 import {
   checkChoice,
   checkOrder,
@@ -74,6 +74,7 @@ import { OpeningPage, ReciteStep } from './recite/ReciteStep';
 import { TrailBar, type StageFrame } from './recite/ReciteStage';
 import { ResultStep } from './recite/ResultStep';
 import { SessionEnd } from './recite/SessionEnd';
+import { formatNumber } from '../logic/numbers';
 
 interface FlashcardSessionPlayerProps {
   progress: UserProgress;
@@ -475,7 +476,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         : mistaken || hinted
         ? 'إجابة صحيحة'
         : streak >= 3
-        ? `${toArabicDigits(streak)} ${streak <= 10 ? 'إجابات' : 'إجابة'} متتالية!`
+        ? `${formatNumber(streak)} ${streak <= 10 ? 'إجابات' : 'إجابة'} متتالية!`
         : PRAISE[streak % PRAISE.length];
     setBoard({ title, explanation: formatCardText(explanation) });
   };
@@ -830,7 +831,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
           id: card.id,
           tier: currentItem.tier,
           step: cardStep,
-          name: `مقطع ${toArabicDigits(card.order)} · ${card.topicCue}`,
+          name: `مقطع ${formatNumber(card.order)} · ${card.topicCue}`,
         }}
         position={Math.min(completedUniqueIds.length + 1, totalUniqueCards)}
         total={totalUniqueCards}
@@ -957,8 +958,8 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       <TrailBar value={completedUniqueIds.length} max={totalUniqueCards} label="التقدّم في الجلسة" />
     ),
     count: {
-      text: `${toArabicDigits(position)}/${toArabicDigits(totalUniqueCards)}`,
-      label: `المقطع ${toArabicDigits(position)} من ${toArabicDigits(totalUniqueCards)}`,
+      text: `${formatNumber(position)}/${formatNumber(totalUniqueCards)}`,
+      label: `المقطع ${formatNumber(position)} من ${formatNumber(totalUniqueCards)}`,
     },
     data: {
       'data-testid': 'flashcard-card',

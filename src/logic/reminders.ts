@@ -7,10 +7,11 @@
  */
 import { dayNoun } from './countedNouns';
 import type { UserProgress } from './lessonEngine';
-import { getSessionSummaryForDay, toArabicDigits, type SessionContext } from './manuscriptMap';
+import { getSessionSummaryForDay, type SessionContext } from './manuscriptMap';
 import { getHadith } from '../content/registry';
 import { getLocalDateIso, isoDateToDayNumber } from './dates';
 import { getDisplayedStreak, getStreakTodayIso } from './streak';
+import { formatNumber } from './numbers';
 
 export const REMINDER_DAYS = 7;
 export const DEFAULT_REMINDER_TIME = '20:00';
@@ -72,17 +73,17 @@ export function predictDueCount(progress: UserProgress, dayNumber: number, ctx: 
 // Arabic wording
 // ---------------------------------------------------------------------------
 
-/** «مراجعة واحدة», «مراجعتان», «٣ مراجعات», «١١ مراجعة». */
+/** «مراجعة واحدة», «مراجعتان», «3 مراجعات», «11 مراجعة». */
 export function reviewsPhrase(count: number): string {
   if (count === 1) return 'مراجعة واحدة';
   if (count === 2) return 'مراجعتان';
-  const n = toArabicDigits(count);
+  const n = formatNumber(count);
   return count <= 10 ? `${n} مراجعات` : `${n} مراجعة`;
 }
 
-/** «سلسلة ٣ أيام», «سلسلة ١١ يومًا», «سلسلة ١٠٠ يوم» (written from 3 days on). */
+/** «سلسلة 3 أيام», «سلسلة 11 يومًا», «سلسلة 100 يوم» (written from 3 days on). */
 export function streakPhrase(days: number): string {
-  return `سلسلة ${toArabicDigits(days)} ${dayNoun(days)}`;
+  return `سلسلة ${formatNumber(days)} ${dayNoun(days)}`;
 }
 
 const TITLES = ['وقت الحفظ', 'وِردك من الحديث', 'دقائق مع الحديث'];

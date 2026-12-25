@@ -2,11 +2,11 @@
 import React from 'react';
 import { useRecitationFlow, type RecitationFlowOptions, type RecitationPhase } from '../../hooks/useRecitationFlow';
 import type { CharacterCue, CueMemory } from '../../logic/characterCues';
-import { toArabicDigits } from '../../logic/manuscriptMap';
 import { useCueMemory } from '../CharacterRow';
 import { HadithPage } from '../puzzles/HadithPage';
 import { RecitationBoard } from './RecitationBoard';
 import { ReciteStage, type StageFrame } from './ReciteStage';
+import { formatNumber } from '../../logic/numbers';
 
 const TITLES: Partial<Record<RecitationPhase, string>> = {
   requesting: 'بانتظار إذن الميكروفون…',
@@ -16,7 +16,7 @@ const TITLES: Partial<Record<RecitationPhase, string>> = {
 
 function countdown(ms: number): string {
   const seconds = Math.ceil(ms / 1000);
-  return toArabicDigits(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
+  return formatNumber(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
 }
 
 interface ReciteStepProps extends RecitationFlowOptions {

@@ -2,6 +2,7 @@ import { getHadithCards, JIBRIL_HADITH_ID } from '../content/registry';
 import type { HadithFlashcard } from '../content/types';
 import { getFlowingMnemonicStub } from './mnemonicEngine';
 import type { RecitationGrade } from './recitationScoring';
+import { formatNumber } from './numbers';
 
 export type FlashcardTier = 1 | 2 | 3;
 export type FlashcardRating = 'again' | 'hard' | 'good' | 'easy';
@@ -312,12 +313,10 @@ export function formatIntervalLabelAr(intervalDays: number, rating: FlashcardRat
   if (rating === 'again' || intervalDays <= 0) {
     return 'تُعاد في الجلسة';
   }
-  const arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
-  const toAr = (n: number) => String(n).replace(/\d/g, (d) => arabicDigits[Number(d)] ?? d);
   if (intervalDays === 1) return 'بعد يوم';
   if (intervalDays === 2) return 'بعد يومين';
-  if (intervalDays <= 10) return `بعد ${toAr(intervalDays)} أيام`;
-  return `بعد ${toAr(intervalDays)} يوماً`;
+  if (intervalDays <= 10) return `بعد ${formatNumber(intervalDays)} أيام`;
+  return `بعد ${formatNumber(intervalDays)} يوماً`;
 }
 
 /**
@@ -412,17 +411,17 @@ export function getFlashcardTierTitle(tier: FlashcardTier): {
   switch (tier) {
     case 1:
       return {
-        badge: 'المستوى ١ · فهم وتدرّج وربط',
+        badge: 'المستوى 1 · فهم وتدرّج وربط',
         instruction: 'استمع وأضِئ النص، ثم تدرّج من المعنى إلى الفراغ والترتيب والربط فالتسميع.',
       };
     case 2:
       return {
-        badge: 'المستوى ٢ · كلمتا البداية والتسميع الصوتي',
+        badge: 'المستوى 2 · كلمتا البداية والتسميع الصوتي',
         instruction: 'استظهر بقية المقطع غيباً اعتماداً على كلمتي الافتتاح أو استمع للبداية وأكمل بصوتك.',
       };
     case 3:
       return {
-        badge: 'المستوى ٣ · استذكار خالص بالعنوان',
+        badge: 'المستوى 3 · استذكار خالص بالعنوان',
         instruction: 'استحضر المقطع كاملاً من الذاكرة بالعنوان فقط دون أي مفاتيح نصية.',
       };
   }

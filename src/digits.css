@@ -1,0 +1,8 @@
+/* The Arabic subsets have no Western digits; only these characters come from the Latin files.
+   Amiri keeps its colon as it was, for the hadith texts. */
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 400; font-display: swap; src: url('@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-latin-400-normal.woff2') format('woff2'); unicode-range: U+25, U+2B, U+2F, U+30-3A; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 500; font-display: swap; src: url('@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-latin-500-normal.woff2') format('woff2'); unicode-range: U+25, U+2B, U+2F, U+30-3A; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 600; font-display: swap; src: url('@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-latin-600-normal.woff2') format('woff2'); unicode-range: U+25, U+2B, U+2F, U+30-3A; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; font-weight: 700; font-display: swap; src: url('@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-latin-700-normal.woff2') format('woff2'); unicode-range: U+25, U+2B, U+2F, U+30-3A; }
+@font-face { font-family: 'Amiri'; font-weight: 400; font-display: swap; src: url('@fontsource/amiri/files/amiri-latin-400-normal.woff2') format('woff2'); unicode-range: U+25, U+2B, U+30-39; }
+@font-face { font-family: 'Amiri'; font-weight: 700; font-display: swap; src: url('@fontsource/amiri/files/amiri-latin-700-normal.woff2') format('woff2'); unicode-range: U+25, U+2B, U+30-39; }

@@ -21,17 +21,17 @@ export const DAILY_GOAL_OPTIONS: readonly DailyGoalOption[] = [
   { cards: 8, name: 'مكثف', minutes: 20 },
 ];
 
-/** «نحو ١٠ دقائق». */
+/** «نحو 10 دقائق». */
 function aboutMinutes(option: DailyGoalOption, toDigits: (n: number) => string): string {
   return `نحو ${toDigits(option.minutes)} ${option.minutes <= 10 ? 'دقائق' : 'دقيقة'}`;
 }
 
-/** «٣ مقاطع جديدة يوميًا · نحو ١٠ دقائق» (digits converted by the caller's helper). */
+/** «3 مقاطع جديدة يوميًا · نحو 10 دقائق» (digits converted by the caller's helper). */
 export function dailyGoalDetail(option: DailyGoalOption, toDigits: (n: number) => string): string {
   return `${toDigits(option.cards)} مقاطع جديدة يوميًا · ${aboutMinutes(option, toDigits)}`;
 }
 
-/** «٣ مقاطع · نحو ١٠ دقائق», where the question above already says "new, every day". */
+/** «3 مقاطع · نحو 10 دقائق», where the question above already says "new, every day". */
 export function dailyGoalShort(option: DailyGoalOption, toDigits: (n: number) => string): string {
   return `${toDigits(option.cards)} مقاطع · ${aboutMinutes(option, toDigits)}`;
 }

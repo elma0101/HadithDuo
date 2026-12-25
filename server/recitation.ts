@@ -433,7 +433,7 @@ export function registerRecitationRoutes(
         const status = (err as { status?: number })?.status;
         res
           .status(status === 413 ? 413 : 400)
-          .json({ error: status === 413 ? 'حجم التسجيل يتجاوز ٨ ميغابايت.' : 'تعذر قراءة التسجيل.' });
+          .json({ error: status === 413 ? 'حجم التسجيل يتجاوز 8 ميغابايت.' : 'تعذر قراءة التسجيل.' });
         return;
       }
       next();

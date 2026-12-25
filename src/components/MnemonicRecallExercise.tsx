@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Eye, HelpCircle, RotateCcw, Sparkles } from 'lucide-react';
 import { HADITH_STAGES, HadithStage } from '../data/hadithJibril';
 import { formatHadithText } from '../logic/lessonEngine';
-import { toArabicDigits } from '../logic/manuscriptMap';
 import {
   buildTierMnemonicTokens,
   ColdRecallSpec,
@@ -18,6 +17,7 @@ import {
   TIER_MAX_MASTERY,
 } from '../logic/mnemonicEngine';
 import { playSoundEffect } from '../utils/sound';
+import { formatNumber, percentText } from '../logic/numbers';
 
 interface MnemonicRecallExerciseProps {
   stage: HadithStage;
@@ -329,7 +329,7 @@ export const MnemonicRecallExercise: React.FC<MnemonicRecallExerciseProps> = ({
           <span>{tierMeta.title}</span>
           <span aria-hidden="true">·</span>
           <span data-testid="tier-max-cap-label" className="text-[#b4bad6]">
-            سقف المستوى: {toArabicDigits(TIER_MAX_MASTERY[tier])}٪
+            سقف المستوى: {percentText(TIER_MAX_MASTERY[tier])}
           </span>
         </div>
         <h1 className="text-lg sm:text-2xl font-bold text-[#faeccb]">
@@ -374,24 +374,24 @@ export const MnemonicRecallExercise: React.FC<MnemonicRecallExerciseProps> = ({
       <article className="bg-[#181b30]/94 backdrop-blur-md border border-[#f2b857]/35 rounded-2xl shadow-[inset_0_0_28px_rgba(242,184,87,0.07),0_14px_40px_rgba(7,9,20,0.55)] overflow-hidden">
         <div className="border-b border-[#f2b857]/15 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#1d2038]/75 text-xs">
           <span className="font-semibold text-[#faeccb]">
-            المقطع {toArabicDigits(stage.order)} · {stage.title}
+            المقطع {formatNumber(stage.order)} · {stage.title}
           </span>
           <div
             data-testid="mnemonic-live-hud"
             className="flex items-center gap-3 tabular-nums"
           >
             <span className="text-[#b4bad6]">
-              الكلمات: {toArabicDigits(progressCount)}/{toArabicDigits(totalBlanksCount)}
+              الكلمات: {formatNumber(progressCount)}/{formatNumber(totalBlanksCount)}
             </span>
             <span aria-hidden="true" className="text-[#989ec2]/40">|</span>
             <span data-testid="live-mnemonic-accuracy" className="text-[#f2b857] font-semibold">
-              الدقة: {toArabicDigits(liveEvaluation.accuracyPct)}٪
+              الدقة: {percentText(liveEvaluation.accuracyPct)}
             </span>
             {(mainHints + coldHints) > 0 && (
               <>
                 <span aria-hidden="true" className="text-[#989ec2]/40">|</span>
                 <span data-testid="live-hints-count" className="text-[#e59d95]">
-                  تلميحات: {toArabicDigits(mainHints + coldHints)}
+                  تلميحات: {formatNumber(mainHints + coldHints)}
                 </span>
               </>
             )}

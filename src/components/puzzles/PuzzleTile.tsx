@@ -8,7 +8,7 @@ interface PuzzleTileProps extends Omit<TileDragOptions, 'disabled'> {
   id: string;
   text: string;
   state?: TileState;
-  /** Tells screen readers more than the text («الدرجة ٢»...). */
+  /** Tells screen readers more than the text («الدرجة 2»...). */
   label?: string;
   locked?: boolean;
   className?: string;

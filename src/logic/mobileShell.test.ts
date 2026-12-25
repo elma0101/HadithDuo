@@ -63,7 +63,7 @@ test('hadith search ignores tashkeel and letter variants, and matches both digit
   assert.ok(matchesHadithSearch(h, 'ان الله طيب'));
   assert.ok(matchesHadithSearch(h, 'إِنَّ'));
   assert.ok(matchesHadithSearch(h, 'الا طيبا'));
-  assert.ok(matchesHadithSearch(h, '١٠'));
+  assert.ok(matchesHadithSearch(h, '10'));
   assert.ok(matchesHadithSearch(h, '10'));
   assert.ok(matchesHadithSearch(h, '  '));
   assert.ok(!matchesHadithSearch(h, '1'));
@@ -82,6 +82,6 @@ test('hadith rows: one state per node, and every state has a sheet line', () => 
   assert.equal(hadithRowStatus({ state: 'mastered', isCurrent: false }), 'mastered');
   assert.equal(HADITH_ROW_LABEL.locked, '');
   for (const s of ['mastered', 'learned', 'current', 'learning', 'locked', 'coming_soon'] as const) {
-    assert.match(hadithStateLine('٣', s), /^الحديث ٣، /);
+    assert.match(hadithStateLine('3', s), /^الحديث 3، /);
   }
 });

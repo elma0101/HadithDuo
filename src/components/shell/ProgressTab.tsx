@@ -13,12 +13,12 @@ import { streakWeek } from '../../logic/pathView';
 import {
   computeHadithMasteryMetrics,
   computeOverallProgress,
-  toArabicDigits,
   type PathNode,
   type SessionContext,
 } from '../../logic/manuscriptMap';
 import { PixelCharacter } from '../PixelCharacter';
 import { PixelIcon } from '../ui/PixelIcon';
+import { formatNumber, percentText } from '../../logic/numbers';
 
 interface ProgressTabProps {
   progress: UserProgress;
@@ -57,7 +57,7 @@ const FortySky: React.FC<{ nodes: PathNode[]; progress: UserProgress }> = ({ nod
               data-status={status}
               data-current={node.isCurrent || undefined}
               aria-pressed={picked === node.hadith.id}
-              aria-label={`الحديث ${toArabicDigits(node.hadith.order)}: ${node.hadith.title}، ${HADITH_STAR_LABEL[status]}`}
+              aria-label={`الحديث ${formatNumber(node.hadith.order)}: ${node.hadith.title}، ${HADITH_STAR_LABEL[status]}`}
               onClick={() => setPicked(picked === node.hadith.id ? null : node.hadith.id)}
             >
               <i aria-hidden="true" className="tb-ic" style={{ width: size, height: size, backgroundImage: `url(/session/${art}.png)` }} />
@@ -68,7 +68,7 @@ const FortySky: React.FC<{ nodes: PathNode[]; progress: UserProgress }> = ({ nod
       <div className="tb-board tb-caption" aria-live="polite" data-testid="progress-totals">
         {shown ? (
           <p>
-            {toArabicDigits(shown.hadith.order)}. {shown.hadith.title}
+            {formatNumber(shown.hadith.order)}. {shown.hadith.title}
             <small>{HADITH_STAR_LABEL[hadithRowStatus(shown)]}</small>
           </p>
         ) : (
@@ -185,7 +185,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessi
                     <u aria-hidden="true">
                       <i style={{ width: active ? `${Math.max(0, Math.min(100, value))}%` : 0 }} />
                     </u>
-                    <b>{toArabicDigits(value)}٪</b>
+                    <b>{percentText(value)}</b>
                   </div>
                 ))}
               </div>
