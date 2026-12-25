@@ -85,7 +85,13 @@ The mobile app talks to one server only: this API, for voice recitation grading.
    curl http://localhost:8080/api/health   # {"ok":true,"recitationAvailable":true,"contentVersion":"…"}
    ```
    With `--env-file`, write the values **without quotes**: Docker keeps quotes as part of the value (unlike `dotenv`).
-3. **Deploy to a container host**, for example Google Cloud Run:
+3. **Deploy to a container host.** The free way, without a payment card, is [Render](https://render.com) with `render.yaml`:
+   - in the Render dashboard: **New › Blueprint**, choose this repository, paste `GEMINI_API_KEY` when asked, **Apply**;
+   - the address looks like `https://siraj-api-xxxx.onrender.com`; check `/api/health` there;
+   - the free server sleeps after 15 minutes without requests and needs about a minute to wake: the app wakes it when it opens and before a recording, and waits;
+   - it deploys again by itself when the server or the content changes on `main` and the checks pass.
+
+   Or Google Cloud Run (needs a billing account):
    - push the image to a registry (`gcloud builds submit --tag REGION-docker.pkg.dev/PROJECT/REPO/sirajalhadith`), or let Cloud Run build from source;
    - create the service from the image with the environment variables below; Cloud Run sets `PORT` itself;
    - keep `GEMINI_API_KEY` in a secret manager (e.g. `--set-secrets GEMINI_API_KEY=gemini-key:latest`), never in the image;

@@ -1,5 +1,5 @@
 /** The board under a recitation: the microphone, the recording, the check, or one calm message. */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { RecitationFlow } from '../../hooks/useRecitationFlow';
 import { RECITATION_SCOPE_NOTE_AR } from '../../logic/recitationScoring';
 import { isNativeApp } from '../../platform';
@@ -15,6 +15,20 @@ const Meter: React.FC<{ level: number }> = ({ level }) => (
     })}
   </div>
 );
+
+/** One calm line once the wait is longer than usual: the server is waking up. */
+const SlowNote: React.FC<{ afterMs: number }> = ({ afterMs }) => {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLate(true), afterMs);
+    return () => window.clearTimeout(timer);
+  }, [afterMs]);
+  return (
+    <p role="status" data-testid="recitation-waking" hidden={!late}>
+      {late && 'نجهّز خدمة التسميع، وقد يستغرق ذلك نحو دقيقة'}
+    </p>
+  );
+};
 
 export const RecitationBoard: React.FC<{ flow: RecitationFlow; revealTestId: string; onReveal: () => void }> = ({ flow, revealTestId, onReveal }) => {
   const { phase, problem } = flow;
@@ -58,6 +72,7 @@ export const RecitationBoard: React.FC<{ flow: RecitationFlow; revealTestId: str
           <i />
           <i />
         </div>
+        <SlowNote afterMs={10_000} />
         <button type="button" className="rc-link" onClick={flow.cancel}>
           إلغاء
         </button>
@@ -94,6 +109,7 @@ export const RecitationBoard: React.FC<{ flow: RecitationFlow; revealTestId: str
           {problem.text && <p>{problem.text}</p>}
         </div>
       )}
+      {phase === 'checking' && <SlowNote afterMs={2_500} />}
       <PixelGoldButton data-testid="recitation-start-btn" disabled={phase === 'checking'} onClick={flow.start}>
         <i className="rc-ic is-mic" />
         {problem ? 'حاول مرة أخرى' : 'سمّع بصوتك'}

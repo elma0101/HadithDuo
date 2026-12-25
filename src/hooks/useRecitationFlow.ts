@@ -12,6 +12,7 @@ import {
 import {
   assessRecitationAudio,
   fetchRecitationStatus,
+  wakeRecitationServer,
   recitationProblem,
   type RecitationAvailability,
   type RecitationProblem,
@@ -193,6 +194,7 @@ export function useRecitationFlow(options: RecitationFlowOptions): RecitationFlo
     setProblem(null);
     setShowIntro(false);
     playSoundEffect('tap', soundEnabled);
+    void wakeRecitationServer(); // so it is ready by the end of the recording
     void recorder.start();
   };
 
