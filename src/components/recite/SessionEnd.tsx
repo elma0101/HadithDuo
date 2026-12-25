@@ -11,6 +11,8 @@ import { SessionSky } from '../puzzles/SessionSky';
 const MAX_STARS = 6;
 const STONES = 5;
 const ACTION_UP_PX = 58;
+/** The link under the gold button. */
+const LINK_PX = 48;
 
 const Star: React.FC<{ lit: boolean; delay?: number }> = ({ lit, delay }) => (
   <span className="rc-star">
@@ -60,6 +62,8 @@ export interface SessionEndProps {
   lantern: Pick<CharacterCue, 'state' | 'rest' | 'key'>;
   lanternTestId: string;
   button: { testId: string; onClick: () => void };
+  /** The way forward, as the gold button; returning to the path becomes a link under it. */
+  next?: { label: string; testId: string; onClick: () => void } | null;
 }
 
 export const SessionEnd: React.FC<SessionEndProps> = (p) => {
@@ -82,7 +86,7 @@ export const SessionEnd: React.FC<SessionEndProps> = (p) => {
   return (
     <div className="pz-stage">
       <SessionSky dawn={1} />
-      <main ref={content} data-testid={p.testId} className="pz-main rc-end">
+      <main ref={content} data-testid={p.testId} className={`pz-main rc-end ${p.next ? 'has-next' : ''}`}>
         {shown > 0 && (
           <div className={`rc-stars ${p.stars > 4 ? 'is-many' : ''}`} aria-hidden="true" data-testid="session-stars" data-solid="">
             {Array.from({ length: shown }, (_, i) => (
@@ -143,15 +147,26 @@ export const SessionEnd: React.FC<SessionEndProps> = (p) => {
           lantern={{ cue: p.lantern, glow: cheering ? 3 : 1, testId: p.lanternTestId }}
           streak={0}
           flares={cheering ? 1 : 0}
-          up={ACTION_UP_PX}
+          up={ACTION_UP_PX + (p.next ? LINK_PX : 0)}
           content={content}
           studentAway={false}
         />
       )}
       <div className="pz-action">
-        <PixelGoldButton data-testid={p.button.testId} onClick={p.button.onClick}>
-          العودة إلى المسار
-        </PixelGoldButton>
+        {p.next ? (
+          <>
+            <PixelGoldButton data-testid={p.next.testId} onClick={p.next.onClick}>
+              {p.next.label}
+            </PixelGoldButton>
+            <button type="button" className="rc-link rc-back" data-testid={p.button.testId} onClick={p.button.onClick}>
+              العودة إلى المسار
+            </button>
+          </>
+        ) : (
+          <PixelGoldButton data-testid={p.button.testId} onClick={p.button.onClick}>
+            العودة إلى المسار
+          </PixelGoldButton>
+        )}
       </div>
     </div>
   );

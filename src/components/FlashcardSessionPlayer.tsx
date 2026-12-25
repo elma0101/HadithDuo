@@ -94,6 +94,7 @@ interface FlashcardSessionPlayerProps {
   onOpenTypingChallenge?: () => void;
   /** What the current hadith still needs before the next one unlocks (summary hint). */
   currentHadithRequirement?: HadithRequirement | null;
+  onStartChainBoss?: (hadithId: string) => void;
   onExit: () => void;
 }
 
@@ -158,6 +159,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   onSwitchToFreeVoice,
   onOpenTypingChallenge,
   currentHadithRequirement = null,
+  onStartChainBoss,
   onExit,
 }) => {
   const [queue, setQueue] = useState<DailySessionItem[]>(() => initialItems);
@@ -770,6 +772,11 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         lantern={summaryLanternCue(!empty)}
         lanternTestId="summary-lantern"
         button={{ testId: 'flashcard-summary-back-btn', onClick: onExit }}
+        next={
+          need?.missing === 'chain_boss' && onStartChainBoss
+            ? { label: 'سمّع الحديث كاملًا', testId: 'summary-chain-boss-btn', onClick: () => onStartChainBoss(need.hadithId) }
+            : null
+        }
       />
     );
   }

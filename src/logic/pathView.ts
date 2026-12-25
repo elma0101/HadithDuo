@@ -53,10 +53,11 @@ function newCards(n: number): string {
   return `${toArabicDigits(n)} جديدة`;
 }
 
-export function sessionButtonText(summary: { newCount: number; dueCount: number }): SessionButtonText {
+export function sessionButtonText(summary: { newCount: number; dueCount: number }, wholeRecitationDue = false): SessionButtonText {
   const parts: string[] = [];
   if (summary.newCount > 0) parts.push(newCards(summary.newCount));
   if (summary.dueCount > 0) parts.push(reviews(summary.dueCount));
+  if (parts.length === 0 && wholeRecitationDue) return { label: 'سمّع الحديث كاملًا', detail: null, extraPractice: false };
   if (parts.length === 0) return { label: 'مراجعة إضافية سريعة', detail: null, extraPractice: true };
   // Arabic comma, not «·»: next to an Arabic digit a middle dot reads as a zero («٢٠»).
   return { label: 'ابدأ جلسة اليوم', detail: parts.join('، '), extraPractice: false };
