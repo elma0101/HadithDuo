@@ -10,11 +10,12 @@ your machine, or in CI secrets.
 - [ ] **Deploy the recitation API** (README › Deploying the API) and note its HTTPS address.
 - [ ] Put your contact email in `server/privacy.ts` (`PRIVACY_CONTACT_PLACEHOLDER`) and redeploy. The privacy policy URL is `https://<your-api>/privacy`.
 - [ ] `cp .env.mobile.example .env.mobile` and set `VITE_API_BASE_URL=https://<your-api>`.
-- [ ] Replace the placeholder art in `resources/` (`icon.png` 1024×1024, `splash.png` and `splash-dark.png` 2732×2732), then regenerate:
+- [ ] Icons and launch pictures are final and committed. Only if their drawing changes, make them again (needs Pillow):
   ```bash
-  npx capacitor-assets generate --assetPath resources --iconBackgroundColor '#14172b' --splashBackgroundColor '#14172b' --splashBackgroundColorDark '#14172b'
-  rm -rf public/assets/icons public/manifest.webmanifest   # the web app has no PWA manifest
+  python3 scripts/app-icons.py      # every icon: Android, iOS, web, store/play-icon-512.png
+  python3 scripts/splash-images.py  # launch pictures
   ```
+  **Do not run `capacitor-assets generate`:** it overwrites the launch pictures and puts back the 16.7% inset around the Android icon.
 - [ ] Choose the honorific convention and finish reviewing content (`npm run content:status`), then `npm run audio:render` (a test fails while a reviewed hadith has no audio).
 - [ ] **App id / name:** `com.hadithduo.app` / `HadithDuo` are set in `capacitor.config.ts` (`APP_ID`, `APP_NAME`). They were copied into the native projects when they were created. To change them **before the first upload** (store ids can't change afterwards):
   - Android: `applicationId` in `android/app/build.gradle`, `package` / `namespace`, the Java package folder of `MainActivity`, and `app_name` / `package_name` in `android/app/src/main/res/values/strings.xml`;
@@ -68,6 +69,8 @@ npm run build:mobile         # production web build with .env.mobile, then cap s
 > النصوص منقولة من طبعات معتمدة ومراجَعة قبل نشرها.
 
 *(Have the Arabic proofread, and keep it truthful as features change.)*
+
+**Graphics:** app icon `store/play-icon-512.png` (512 px) and feature graphic `store/play-feature-1024x500.png`, both uploaded by hand.
 
 **Category:** Education · **Content rating:** answer the questionnaire (no violence, no user-generated content, no ads) · **Screenshots:** phone screenshots of the path, a card, the reader and the recitation feedback.
 

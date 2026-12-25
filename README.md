@@ -68,7 +68,7 @@ npx cap open ios                     # Xcode, macOS only
 - **Storage:** progress, settings and the device id are saved with `@capacitor/preferences` in the app (not the WebView's `localStorage`, which the OS may clear), debounced and immediately when the app goes to the background. On the first launch, progress found in the WebView's `localStorage` is copied over once.
 - **Phone behaviour:** safe areas, no hover sounds or fullscreen on touch devices, the intro splash once a day, the Android back button (player → path → exit), audio/ambience/recording stop in the background, and an offline message on the recitation button.
 - Plugins: `@capacitor/preferences`, `@capacitor/app`, `@capacitor/splash-screen`, `@capacitor/status-bar`.
-- Icons and splash are generated from `resources/` with `@capacitor/assets` (placeholders for now).
+- Icons are drawn by `scripts/app-icons.py` and launch pictures by `scripts/splash-images.py`. Do not run `capacitor-assets generate`: it overwrites both.
 - CI builds the mobile bundle and an Android debug APK on every push. Releasing: [`docs/RELEASE.md`](docs/RELEASE.md).
 
 ## Deploying the API
@@ -168,7 +168,7 @@ server/cors.ts, privacy.ts  CORS for the app origins; the /privacy page
 Dockerfile               Container image of the server (API_ONLY=1 for the API only)
 capacitor.config.ts      Capacitor config (APP_ID, APP_NAME)
 android/, ios/           Native projects (Capacitor)
-resources/               Icon and splash sources (@capacitor/assets)
+resources/               Main icon and launch pictures (made by scripts/)
 src/appStorage.ts        Start-up: durable storage, web → native copy, progress before first render
 src/hooks/useNativeShell.ts  App lifecycle and Android back button
 server/edgeTts.ts        Edge neural TTS (dev /api/tts and npm run audio:render)

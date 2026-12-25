@@ -20,5 +20,7 @@
         <item name="android:background">@drawable/splash</item>
         <!-- Android 12+ shows the icon on this colour first: the app's navy, like the splash. -->
         <item name="windowSplashScreenBackground">#14172b</item>
+        <!-- The lantern alone, without the launcher icon's background disc. -->
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
     </style>
 </resources>

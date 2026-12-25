@@ -268,6 +268,9 @@ Three pixel characters from the home scene: **student** (الطالب), **teache
 
 ---
 
+### 4.2 Logo
+The logo is the smiling lantern (السراج), approved by the owner; every version is in `docs/design/logo/overview.png`. `scripts/app-icons.py` draws it on a 64 × 64 grid and makes every icon: Android launcher (background, foreground and monochrome layers of 108 dp, no inset), notification (`ic_stat_hadithduo`, its own 24 px drawing), iOS (normal, dark, tinted), browser tab and Play icon. `public/icons/og-image.png` and `store/play-feature-1024x500.png` (the banner) come from the logo kit, not from the script. Android 12+ shows the lantern alone on navy just before the launch picture. The logo never appears beside hadith text in the app. Never run `capacitor-assets generate`. The letter ن (`spare-letter-nun-1024.png`) is a spare idea and is not used.
+
 ## 5. Learning engines — exact rules
 
 ### 5.1 Spaced repetition (`spacing.ts`, `sessionPlan.ts`, `flashcardEngine.ts`)
