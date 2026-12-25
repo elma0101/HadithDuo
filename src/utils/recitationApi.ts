@@ -55,25 +55,75 @@ export const RECITATION_CLIENT_TIMEOUT_MS = 35_000;
  */
 export type RecitationAvailability = 'available' | 'unavailable' | 'offline';
 
-let availabilityPromise: Promise<RecitationAvailability> | null = null;
+/** A free host puts the server to sleep when idle; waking it takes about a minute. */
+const WAKE_LIMIT_MS = 90_000;
+const WAKE_RETRY_MS = 3_000;
+/** Failed connections in a row before giving up: no server at all, not a sleeping one. */
+const MAX_CONNECTION_FAILURES = 3;
+/** Without an answer for this long, the server may be asleep again (Render: 15 minutes). */
+const STALE_AFTER_MS = 10 * 60_000;
 
-/** Cached per page load; an `offline` answer is retried on the next call. */
+/**
+ * Asks the server for its state and waits while it wakes up: the host holds the request, or
+ * answers something that is not ours until the server runs.
+ */
+export async function probeRecitationServer(
+  clock: { now: () => number; sleep: (ms: number) => Promise<void> } = {
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  }
+): Promise<RecitationAvailability> {
+  const deadline = clock.now() + WAKE_LIMIT_MS;
+  let connectionFailures = 0;
+  while (clock.now() < deadline) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.max(0, deadline - clock.now()));
+    try {
+      const res = await fetch(apiUrl('/api/health'), { signal: controller.signal });
+      connectionFailures = 0;
+      const body = res.ok ? ((await res.json().catch(() => null)) as { ok?: unknown; recitationAvailable?: unknown; contentVersion?: unknown } | null) : null;
+      if (body?.ok === true) {
+        checkContentVersion(body.contentVersion);
+        return body.recitationAvailable === true ? 'available' : 'unavailable';
+      }
+    } catch {
+      connectionFailures++;
+      if (connectionFailures >= MAX_CONNECTION_FAILURES) return 'offline';
+    } finally {
+      clearTimeout(timer);
+    }
+    await clock.sleep(WAKE_RETRY_MS);
+  }
+  return 'offline';
+}
+
+let availabilityPromise: Promise<RecitationAvailability> | null = null;
+let lastAnswerAt = 0;
+
+function probeOnce(): Promise<RecitationAvailability> {
+  const pending = probeRecitationServer();
+  availabilityPromise = pending;
+  void pending.then((status) => {
+    if (status !== 'offline') lastAnswerAt = Date.now();
+    else if (availabilityPromise === pending) availabilityPromise = null;
+  });
+  return pending;
+}
+
+/** Cached per page load; an `offline` answer is retried on the next call. Called when the app opens, to wake the server early. */
 export function fetchRecitationStatus(): Promise<RecitationAvailability> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve('offline');
-  if (!availabilityPromise) {
-    const pending: Promise<RecitationAvailability> = fetch(apiUrl('/api/health'))
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((body: { recitationAvailable?: unknown; contentVersion?: unknown }): RecitationAvailability => {
-        checkContentVersion(body?.contentVersion);
-        return body?.recitationAvailable === true ? 'available' : 'unavailable';
-      })
-      .catch(() => 'offline' as const);
-    availabilityPromise = pending;
-    void pending.then((status) => {
-      if (status === 'offline' && availabilityPromise === pending) availabilityPromise = null;
-    });
+  return availabilityPromise ?? probeOnce();
+}
+
+/** Before recording and sending: wakes the server if it has been quiet long enough to sleep. */
+export async function wakeRecitationServer(): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (lastAnswerAt > 0 && Date.now() - lastAnswerAt >= STALE_AFTER_MS) {
+    lastAnswerAt = 0; // one check at a time; others wait for it below
+    void probeOnce();
   }
-  return availabilityPromise;
+  await availabilityPromise;
 }
 
 /** Whether the server can assess recitations right now. */
@@ -97,6 +147,10 @@ export async function assessRecitationAudio(params: {
   const wav = await encodeRecordingAsWav(blob).catch(() => null);
   const body = wav ?? blob;
   const contentType = wav ? 'audio/wav' : mimeType || blob.type || 'audio/webm';
+
+  // The time limit below starts once the server is awake.
+  await wakeRecitationServer();
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
   const controller = new AbortController();
   const onAbort = () => controller.abort();
@@ -128,7 +182,9 @@ export async function assessRecitationAudio(params: {
       if (res.status === 504) throw new RecitationApiError('timeout', message);
       throw new RecitationApiError('rejected', message);
     }
-    return (await res.json()) as RecitationAssessment;
+    const assessment = (await res.json()) as RecitationAssessment;
+    lastAnswerAt = Date.now();
+    return assessment;
   } catch (err) {
     if (err instanceof RecitationApiError) throw err;
     if (timedOut) {

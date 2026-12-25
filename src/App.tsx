@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { fetchRecitationStatus } from './utils/recitationApi';
 import { HADITH_STAGES, HadithStage } from './data/hadithJibril';
 import {
   advanceDevDayOffset,
@@ -196,6 +197,9 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
   progressRef.current = progress;
 
   // Saved on every change (debounced) and immediately when the app goes to the background.
+  // Wakes a sleeping recitation server early, so it is ready by the first recitation.
+  useEffect(() => void fetchRecitationStatus(), []);
+
   useEffect(() => {
     if (saver) {
       saver.schedule(progress);

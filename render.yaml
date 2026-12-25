@@ -1,0 +1,31 @@
+# The recitation API on Render's free plan (README › Deploying the API).
+# In Render: New › Blueprint › this repository. Render asks for GEMINI_API_KEY there; never write it here.
+services:
+  - type: web
+    name: siraj-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    healthCheckPath: /api/health
+    # Deploys again when the server or the hadith content changes on main, once the checks pass.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - render.yaml
+        - Dockerfile
+        - .dockerignore
+        - package.json
+        - package-lock.json
+        - server.ts
+        - server/**
+        - src/content/**
+        - src/data/**
+        - src/logic/**
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: API_ONLY
+        value: '1'
+      - key: TRUST_PROXY
+        value: '1'
