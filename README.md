@@ -82,7 +82,7 @@ The mobile app talks to one server only: this API, for voice recitation grading.
 2. **Run it locally** to check:
    ```bash
    docker run --rm -p 8080:8080 -e API_ONLY=1 -e GEMINI_API_KEY=your-key hadithduo
-   curl http://localhost:8080/api/health   # {"ok":true,"recitationAvailable":true}
+   curl http://localhost:8080/api/health   # {"ok":true,"recitationAvailable":true,"contentVersion":"…"}
    ```
    With `--env-file`, write the values **without quotes**: Docker keeps quotes as part of the value (unlike `dotenv`).
 3. **Deploy to a container host**, for example Google Cloud Run:
@@ -100,7 +100,8 @@ The mobile app talks to one server only: this API, for voice recitation grading.
    | `ALLOWED_ORIGINS` | optional: a hosted web app's origin, if any |
    | `API_ONLY` | `1` for an API-only service |
    | `TRUST_PROXY` | `1` on Cloud Run and most load balancers |
-5. Put the service URL in `.env.mobile` (`VITE_API_BASE_URL=https://…`) before `npm run build:mobile`, and use `https://…/privacy` as the privacy policy URL in the stores.
+5. **Deploy again after every content change**, before publishing the app (docs/RELEASE.md, section 3).
+6. Put the service URL in `.env.mobile` (`VITE_API_BASE_URL=https://…`) before `npm run build:mobile`, and use `https://…/privacy` as the privacy policy URL in the stores.
 
 ## Checks
 

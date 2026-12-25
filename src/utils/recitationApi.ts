@@ -1,17 +1,41 @@
 import type { RecitationAssessment, RecitationMode } from '../logic/recitationScoring';
+import { getContentVersion } from '../content/contentVersion';
 import { encodeRecordingAsWav } from './wavEncoder';
 import { apiUrl } from './apiBase';
 import { getDeviceId } from './deviceId';
 
 export type RecitationTargetType = 'card' | 'chainLink';
 
-export type RecitationApiErrorKind = 'unavailable' | 'rate_limited' | 'timeout' | 'network' | 'rejected';
+export type RecitationApiErrorKind = 'unavailable' | 'rate_limited' | 'timeout' | 'network' | 'too_long' | 'rejected';
 
 export class RecitationApiError extends Error {
   readonly kind: RecitationApiErrorKind;
   constructor(kind: RecitationApiErrorKind, message: string) {
     super(message);
     this.kind = kind;
+  }
+}
+
+/** Any server or network problem: never the learner's doing, and never the server's own words. */
+export const RECITATION_PROBLEM_TITLE = 'تعذّر التقييم الآن';
+export const RECITATION_PROBLEM_TEXT = 'ليس الخطأ منك. حاول بعد قليل، أو أظهر النص وقيّم نفسك.';
+
+/** What the learner reads after a failure: our calm words, unless the server says what to do (limits, too long). */
+export function recitationProblemMessage(err: unknown): string {
+  if (err instanceof RecitationApiError && (err.kind === 'rate_limited' || err.kind === 'too_long')) {
+    return `${err.message} يمكنك إظهار النص والتقييم الذاتي كالمعتاد.`;
+  }
+  return `${RECITATION_PROBLEM_TITLE}. ${RECITATION_PROBLEM_TEXT}`;
+}
+
+let versionChecked = false;
+/** Logs once when the server was built from other content than this app (docs/RELEASE.md). */
+function checkContentVersion(serverVersion: unknown): void {
+  if (versionChecked) return;
+  versionChecked = true;
+  const appVersion = getContentVersion();
+  if (serverVersion !== appVersion) {
+    console.warn(`Recitation server content ${String(serverVersion ?? 'unknown')} differs from the app's ${appVersion}: deploy the server again.`);
   }
 }
 
@@ -33,7 +57,10 @@ export function fetchRecitationStatus(): Promise<RecitationAvailability> {
   if (!availabilityPromise) {
     const pending: Promise<RecitationAvailability> = fetch(apiUrl('/api/health'))
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((body: { recitationAvailable?: unknown }) => (body?.recitationAvailable === true ? 'available' : 'unavailable') as RecitationAvailability)
+      .then((body: { recitationAvailable?: unknown; contentVersion?: unknown }): RecitationAvailability => {
+        checkContentVersion(body?.contentVersion);
+        return body?.recitationAvailable === true ? 'available' : 'unavailable';
+      })
       .catch(() => 'offline' as const);
     availabilityPromise = pending;
     void pending.then((status) => {
@@ -91,6 +118,7 @@ export async function assessRecitationAudio(params: {
       const message = payload?.error ?? 'تعذر تحليل التسميع حالياً.';
       if (res.status === 503) throw new RecitationApiError('unavailable', message);
       if (res.status === 429) throw new RecitationApiError('rate_limited', message);
+      if (res.status === 413) throw new RecitationApiError('too_long', message);
       if (res.status === 504) throw new RecitationApiError('timeout', message);
       throw new RecitationApiError('rejected', message);
     }

@@ -416,6 +416,30 @@ export function buildDailyFlashcardQueue(params: {
   };
 }
 
+/**
+ * Repeating a hadith on request: every card again through the full trail, in order. A hadith
+ * still being learned repeats only the cards already met, so it never introduces a new one.
+ */
+export function buildRepeatQueue(params: {
+  hadithId: string;
+  cards: HadithFlashcard[];
+  flashcardStates: Record<string, FlashcardProgress>;
+  learned: boolean;
+}): DailySessionItem[] {
+  const { hadithId, cards, flashcardStates, learned } = params;
+  return cards
+    .filter((card) => learned || Boolean(flashcardStates[card.id]))
+    .sort((a, b) => a.order - b.order)
+    .map((card) => ({
+      card,
+      hadithId,
+      tier: 1,
+      isNew: true, // the trail starts at «listen»
+      isDueReview: false,
+      progressSnapshot: flashcardStates[card.id] ?? null,
+    }));
+}
+
 export function getCardAnchorWords(
   card: HadithFlashcard,
   formatText: (text: string) => string

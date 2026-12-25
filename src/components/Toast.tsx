@@ -20,7 +20,7 @@ export const Toast: React.FC<ToastProps> = ({ message, onClose, durationMs = 600
     <div
       role="status"
       data-testid={testId}
-      className="fixed z-[80] inset-x-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] mx-auto max-w-sm rounded-2xl border border-[#9fd3f2]/40 bg-[#181b30]/96 backdrop-blur-md px-4 py-3 shadow-[0_18px_40px_rgba(5,7,16,0.7)] flex items-center gap-3 text-sm font-semibold text-[#cfeaf8]"
+      className="fixed z-[80] inset-x-4 bottom-[calc(1.25rem+var(--safe-bottom))] mx-auto max-w-sm rounded-2xl border border-[#9fd3f2]/40 bg-[#181b30]/96 backdrop-blur-md px-4 py-3 shadow-[0_18px_40px_rgba(5,7,16,0.7)] flex items-center gap-3 text-sm font-semibold text-[#cfeaf8]"
     >
       <Snowflake className="w-4 h-4 shrink-0 text-[#9fd3f2]" aria-hidden="true" />
       <span className="flex-1">{message}</span>

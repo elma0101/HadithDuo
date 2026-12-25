@@ -45,7 +45,7 @@
 | Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, `motion`, `lucide-react` |
 | Backend | Express 4 (`server.ts`), run with `tsx` in dev (`npm run dev`) and production (`npm start` = `tsx server.ts --production`) |
 | Audio | One pre-rendered MP3 per reviewed hadith (Edge neural voice via `msedge-tts`, `npm run audio:render`) with per-word timings, played by span; dev builds also have the live `/api/tts` (Edge or Gemini) |
-| Fonts | Self-hosted Amiri and IBM Plex Sans Arabic (`@fontsource`, Arabic subsets; OFL licenses in `public/licenses/`) |
+| Fonts | Self-hosted Amiri and IBM Plex Sans Arabic (`@fontsource`, Arabic subsets; OFL licenses in `public/licenses/`); the splash title is drawn from Amiri Quran outlines (OFL, `Amiri-Quran-OFL.txt`) |
 | Recitation | Blind transcription via Gemini (`gemini-transcribe-1`, `server/recitation.ts`) + deterministic scoring in TypeScript |
 | Content | One JSON file per hadith in `src/content/hadiths/`, an explicit-import registry, a validator and an exercise generator (§3) |
 | Persistence | Browser `localStorage` only (key `hadithduo_v5_state`, migrated from `hadithduo_v4_state`). No database, no auth, no sync. |
@@ -66,7 +66,11 @@ scripts/check-bundle-drafts.ts CI: no draft, review screen or dev API in the pro
 scripts/eval-recitation.ts     Opt-in live evaluation of recitation grading
 content-sources/               The owner's verified source texts (nawawi-<n>.md; never bundled)
 src/Root.tsx                   Picks the learner app or, in dev builds only, the review screen (#/review)
-src/App.tsx                    Root state machine (views, players, progress load/save, unlock rules)
+src/App.tsx                    Root state machine (tabs, pages, sheets, players, progress load/save, unlock rules)
+src/components/shell/          Tab bar, push page, الأحاديث / تقدّمي tabs, hadith sheet
+src/components/path/           The path screen, star icon, finished-hadith sheet
+src/components/puzzles/        New-card session: sky, characters on the rug, the four puzzles and their board
+src/components/ui/             Gold button, list rows, lantern switch, bottom sheet, haptics
 src/review/                    Dev-only review screen (list, hadith editor, learner preview, API client)
 src/content/
   hadiths/nawawi-<n>.json      One file per hadith (nawawi-1 draft, nawawi-2 reviewed, nawawi-16 draft)
@@ -96,7 +100,9 @@ src/logic/                     Pure, testable engines (no React)
   manuscriptMap.ts             Per-hadith mastery metrics, Chain Boss eligibility, path model, session summary
   recitationScoring.ts         Word alignment, scores, grades, weak points
   arabicText.ts                Shared Arabic normalization (client + server)
-  mnemonicEngine.ts, dates.ts, wordTimestamps.ts, viewRouting.ts, ...
+  pathView.ts                  Star states, road layout, session button text, finished-hadith detection, 7-day squares
+  hadithList.ts, settingsView.ts  Search and row labels; settings sample line and row values
+  mnemonicEngine.ts, dates.ts, wordTimestamps.ts, viewRouting.ts, backNavigation.ts, ...
 src/components/                Screens and players (§4)
 src/hooks/useRecitationRecorder.ts   Microphone recording (web backend, swappable)
 ```
@@ -166,24 +172,66 @@ In the dev server, a change to a hadith JSON file sends a custom Vite event inst
 
 ## 4. Screens & user flows
 
-Routing is a state machine in `App.tsx`. Hash views: `#/` (hero), `#/stages`, `#/settings`, `#/reader`, `#/reader/<id>` (`#/reader` alone opens Jibril). Players overlay the views. `?autostart=1` opens today's session directly.
+Routing is a state machine in `App.tsx` (routes in `viewRouting.ts`). The phone layout (mobile UI prompt, `docs/prompts/mobile-ui-prompt.md`, design in `docs/design/mobile-ui/`) has **three tabs** and two pages:
 
-1. **Intro splash** and **hero** screen (pixel-art scene, start CTA).
-2. **Path** (`MemorizationPath`, `#/stages`):
-   - **Winding path of all 42 hadiths** in Nawawi order (#1 → #42), grouped under the 4 volume headings. Node states: locked, learning (current), learned, learned + mastered badge (gold crown), "coming soon" (no content in this build).
-   - **Focus card** for the selected hadith (tap a learning/learned node; default the current one): its accuracy / retention / mastery, what it still needs to unlock the next hadith, its **Chain Boss** button when it has one, «اقرأ الحديث كاملًا», and — only when Jibril is selected — the typing challenge.
-   - One **daily session CTA** «ابدأ جلسة اليوم» (the session spans all hadiths).
-   - **Library drawer**: 42 entries by volume with their state.
-3. **Daily flashcard session** (`FlashcardSessionPlayer`) — the main loop:
+| Route | Screen |
+| --- | --- |
+| `#/stages` (also `#/`, unknown hashes, old `#/hero` / `#/review` links) | **المسار** tab, the home screen |
+| `#/hadiths` | **الأحاديث** tab |
+| `#/progress` | **تقدّمي** tab |
+| `#/settings` | **الإعدادات** page (from the icon at the top of تقدّمي) |
+| `#/reader/<id>` (`#/reader` alone opens Jibril) | the **reader** page (from a hadith sheet) |
+
+`?autostart=1` (and a notification tap) opens today's session directly. Players overlay everything and hide the tab bar.
+
+- **Shell** (`src/components/shell/`): `TabBar` (bottom bar; a rail on the right at ≥ 900 px), one mounted panel per tab so each keeps its scroll (re-tapping the open tab scrolls it home), `PushPage` for settings and the reader (slides in from the left, back button at the top right, focus returns to the opener).
+- **Android back button** (`backNavigation.ts`): skip opening → close sheet → close player → settings back to تقدّمي → reader back to where it was opened → other tabs back to المسار → exit.
+- **Building blocks** (`src/components/ui/`): `GoldButton` (one per screen at most), `ListGroup` / `ListRow`, `LanternSwitch` (`role="switch"`), `BottomSheet` (portal, focus trap, Escape, drag to close, Android back via `sheetStack.ts`; a centred dialog at ≥ 900 px), `haptics.ts` (`@capacitor/haptics`, native only, silent while recording). Tokens are the `--ui-*` variables in `src/index.css`.
+
+1. **Opening** (`IntroHadithSplash`, the living splash; design and prototype in `docs/design/splash/`): the teacher and the student on their rug, the title drawn in calligraphy (`src/components/splash/title.svg`, an `<h1>` for screen readers) and one pixel button «هيّا نبدأ» (`SPLASH_BUTTON_LABEL`; also Enter, Space, Escape).
+   - **Scene** (`src/components/splash/LivingSplashScene.tsx`, one canvas in art pixels at 24 frames a second; pure rules in `src/logic/splashAnimation.ts`): the student sways (rows slide by whole pixels, the hips stay), five sways then a rest, a page turning in the rest; the teacher nods; the rug floats; clouds drift in front (portrait). A touch on the student, teacher, lantern or sky answers with a small movement. No star, firefly or shooting star near the title.
+   - **Press:** the lantern's light spreads, the view climbs into the night sky, then the welcome hadith when due (once a day in the app) over the empty sky, then the path, already open underneath. Wide screens fade instead. A tap goes straight to the path. No character is ever in view beside the hadith: `settle()` checks it, and the scene is hidden if frames were late.
+   - **Reduced motion:** the still picture, a plain fade. Nothing is drawn in the background or once the path is open.
+   - **First frame = launch image:** `public/splash/splash-still.png` and `splash-still-wide.png` are the scene's own first frame; `index.html` shows them before the scripts load and the Android and iOS launch images are made from them. After changing a layer or a star: `npx tsx scripts/splash-frame.ts && python3 scripts/splash-images.py` (a test fails if the stills are out of date). `scripts/clear-wide-stars.py` paints out the stars behind the wide title.
+2. **المسار** (`src/components/path/PathScreen.tsx`, pure layout and rules in `src/logic/pathView.ts`):
+   - **Sky header** (`cloud-scene.png`, shrinks to a slim bar while scrolling): streak chip (28 px lantern, or a flame with characters off; a snowflake when a protection day is available; opens تقدّمي), «محفوظ / ٤٢» count, the volume on screen.
+   - **Path world** (path-world prompt): behind the road, one pixel-art journey, one place per volume: night sky above the clouds, mountains, dunes at first light, gardens and a village at dawn (`public/path/volume-*.png`, 240 art px wide, shown at 2 CSS px per art pixel, repeating sideways). The layer runs from 140 px above the road to 116 px below its end, takes no taps and is hidden from screen readers; it stays with characters off. The sky header fades into its top colour (`#2f3763`) with a dithered edge.
+   - **Night:** `#0f122a` at 62 % with a dithered top edge (`night-edge.png`), over the scenery and under stones, stars and titles. It starts 100 px below the lowest star reached (learning, learned or mastered; `nightTop`), is gone once hadith 42 is learned, and slides down in 1.1 s when a hadith is finished.
+   - **42 stars** (`StarIcon`, pixel images `public/path/star-<state>-base.png` and `-face.png`, 88 × 92 px; the face and the number move 6 px when pressed) on a road of stones, volume titles between groups. States: learned (gold), current (pale gold, pulsing halo ring `star-halo.png` centred on the face, the student beside it), mastered (crown), locked (dark blue), coming soon (dotted outline); an older second hadith in progress uses the current look without the halo. Only the `isCurrent` hadith gets the halo and the student.
+   - **Layout** (`layoutPath`): stars 144 px apart, 96 px more before a volume's first star, a volume title 148 px below the last star before it. Star x is a % of a centred 390 px band (`starLeftPx`), the width the art was drawn for. Stones (`roadStones`, 20 × 14 px) about every 25 px along the curves, on even pixels, none within 50 px of a star; gold up to the current star, dark after it.
+   - **Titles:** one rounded dark label per title (`#14172b` at 90 %, at most 148 px, balanced lines); volume titles a larger label with a thin gold outline.
+   - **Redrawing the art:** `docs/design/path-world/source/` holds the Python scripts (`draw.py` for the scenery, `parts.py` for stars, stones, halo and night edge) and `layout.json`, the star positions they draw around. `src/logic/pathWorld.test.ts` checks that `layoutPath([10, 10, 10, 12])` still equals that file; if the layout changes, update `layout.json` and run the scripts again (`python3 draw.py`, `python3 parts.py` in that folder, Pillow), then copy the PNGs to `public/path/`. The scenery has no people, animals or writing and never illustrates a hadith. The approved screens and the prototype are in `docs/design/path-world/`.
+   - **One floating gold button**: «ابدأ جلسة اليوم» with today's counts («٣ جديدة، ٥ مراجعات»), or «مراجعة إضافية سريعة».
+   - One-line banners: «سلسلتك محمية اليوم…» and the dismissible daily-goal notice.
+   - **Hadith sheet** (`shell/HadithSheet.tsx`, from a star or a الأحاديث row): number and state, cards in memory, the three numbers on one line, what the hadith still needs, «تابع الحفظ» (current hadith only), «اقرأ الحديث كاملًا» and «التسميع المتصل» (disabled with a lock and its readiness count until ready; absent without a Chain Boss), the typing challenge for Jibril when enabled. Locked: «يُفتح بعد حفظ ما قبله»; coming soon: «قريبًا».
+   - **Repeating** («كرّر الحديث» on a learned hadith, «كرّر ما حفظته» on the current one once a card was met): every card again through the full trail, listening to recitation (`buildRepeatQueue`). It counts for points and the streak (`recordRepeatRating`) and never changes a card's review date, tier or mastery; a hadith being learned repeats only the cards already met.
+   - **Finishing a hadith**: hadith states are compared before and after a session, Chain Boss or lesson (`detectHadithMilestone`, in memory only, nothing stored). A sheet celebrates («أتممت الحديث!» or «نِلت رُتبة الإتقان»); while it is open the road, the night and the student wait at the finished star. Then the new stones light up one after another (110 ms apart, a small hop), the night slides down, both stars pop and the student walks there. Plays once.
+3. **الأحاديث** (`shell/HadithsTab.tsx`): search (title or number; tashkeel, letter variants and both digit styles ignored) and the 42 rows by volume with their state; a row opens the hadith sheet.
+4. **تقدّمي** (`shell/ProgressTab.tsx`): streak card (112 px lantern, days, the last 7 days as practised / protection day / empty from `streakWeek`, one line on the protection day), the current hadith's three bars (or «ابدأ أول جلسة لترى تقدّمك هنا»), المجموع (learned, mastered, points). The settings icon is at the top left.
+5. **Daily flashcard session** (`FlashcardSessionPlayer`) — the main loop:
    - Due reviews from every learning/learned hadith first (most overdue first), then new cards of the current hadith.
    - New card trail: Listen → Meaning → Fill blank → Word order → Spot bridge → Recitation (steps a card lacks are skipped). Tier 2: anchor words; tier 3: topic only.
+   - **Puzzles** (`src/components/puzzles/`, kit in `docs/design/puzzles/`, art in `public/session/`): the steps before the recitation happen above the clouds. `NewCardStage` draws the screen: `SessionSky` (moves up with each finished step, night to sunrise; clouds pause in the background), `StepPips` (one star per step), the title, the puzzle, `PuzzleCast` (student and lantern on the rug: they move up with the board and fade out when a card needs their place) and `PuzzleFooter` (the explanation and «متابعة»).
+     - Meaning: four scrolls, one tap. Gap: a word card dragged or tapped into the page. Order: phrases become a staircase with a ledge on both sides (owner's choice; the prototype's was one-sided) and the student walks down it (a tap skips the walk). Joining: a string of lights pulled or tapped to the next phrase. Every drag has a tap equivalent (`useTileDrag`); keys 1–4, Tab and Enter work; results are announced with `aria-live`.
+     - Light is right, evening violet is wrong: no green or red in the puzzles. A wrong word goes back at once and the learner tries again.
+     - **Scoring** (`logic/puzzleAttempts.ts`, pure, tested against the rules before the puzzles): only the first check counts (one mistake at most, 4 points when it was right, time up to that check). Ordering: a first check with some phrases in place is a hint; the next wrong one is the mistake and the phrases then go to their places. Texts are compared, never ids.
+     - Phones: 2 CSS px per art pixel; every card's puzzles fit 360 × 640 without scrolling. Reduced motion: final places at once, colours still change.
    - Review cards show their hadith title. Self-rating Again/Hard/Good/Easy (keys 1–4), capped by a voice-recitation grade when one was recorded.
    - The summary says what the current hadith still needs (Chain Boss, or the number of tier-2 reviews left).
-4. **Chain Boss** (`ChainBossPlayer`) for the selected hadith: recite each link from its opening, reveal, rate Forgot / Hard / Fluent; optional voice recitation per link.
-5. **Lesson player** (Jibril only): stage quizzes, typing tiers with fading cues, reinforcement drill.
-6. **Reader** (`FullHadithView`, `#/reader/<id>`): full text with TTS and word highlighting; Jibril by stages, other hadiths by cards.
-7. **Settings**: sound, auto-read, Fajr ambience, **«الشخصيات المتحركة»** (animated characters, default on), tashkeel, typing challenge, voice and voice source, **«عدد المقاطع الجديدة يوميًا»** (3 / 5 / 8), reset progress, and — **dev builds only** — "simulate next day".
-8. **Top bar**: navigation and the overall count «N/٤٢ محفوظ · M برُتبة الإتقان».
+6. **Chain Boss** (`ChainBossPlayer`) for the selected hadith: recite each link from its opening, reveal, rate Forgot / Hard / Fluent; optional voice recitation per link.
+7. **Lesson player** (Jibril only): stage quizzes, typing tiers with fading cues, reinforcement drill.
+8. **Reader** (`FullHadithView`, `#/reader/<id>`): full text with TTS and word highlighting; Jibril by stages, other hadiths by cards.
+9. **الإعدادات** (`SettingsView.tsx`): grouped rows, no paragraph under any row; details live in sheets.
+   - **الحفظ:** هدفك اليومي (sheet: 3 / 5 / 8 new cards, the student plays `happy` on a new pick), التذكير اليومي (switch, then the time; native app only; the blocked-by-the-phone message and button stay).
+   - **الصوت:** صوت القارئ (sheet: a tap selects and plays a reviewed card; hidden when only one voice is bundled), القراءة التلقائية, المؤثرات الصوتية (`soundEnabled`), أجواء الفجر (disabled and dimmed while effects are off).
+   - **العرض:** a sample line from a reviewed card (`settingsSample`) that cross-fades with the tashkeel switch, إظهار التشكيل, الشخصيات المتحركة.
+   - **خيارات متقدمة** (sheet): typing challenge, privacy policy, reset progress; dev builds only: simulate the next day and the voice source. Reset opens a confirmation sheet; only «احذف تقدّمي» deletes, while «إلغاء», Escape, dragging or tapping outside cancel.
+
+### Motion (mobile UI §7)
+- Durations: press 80 ms; tab change 280 ms (content 200 ms); sheet 320 ms; push page 280 ms; switch 240 ms; bars 320 ms from the right; hadith finished about 550 ms per step.
+- Only the halo and the characters move continuously; the halo pauses off screen and on hidden tabs. The path's scenery never moves on its own (no drifting clouds, parallax or twinkling); in a new-card session the clouds drift slowly. Only `transform` and `opacity` animate (a lit stone swaps its image at the start of its hop).
+- Reduced motion: no sliding, popping or halo; stones and night change at once.
+- Haptics: light for tabs, switches and the goal choice; success for a finished hadith and a right answer in a session; never while recording. No new sounds.
 
 ### 4.1 Animated pixel characters (characters prompt)
 Three pixel characters from the home scene: **student** (الطالب), **teacher** (المعلّم), **lantern** (السراج). They have no names, never voice, quote or explain a hadith, never answer for the learner, never show disappointment, and never cover text or a control. No sounds.
@@ -207,7 +255,8 @@ Three pixel characters from the home scene: **student** (الطالب), **teache
     | no speech, wrong passage, offline, recorder error | `idle` | none (the app shows its own message) |
   - **Chain Boss:** the same recitation rows on the active link (student when any card of the link describes a person or is unmarked). Final screen: the lantern replaces the crown, `celebrate` on a pass, `encourage` otherwise (with today's scoring floor of 75 % a Chain Boss always passes).
   - **Session summary:** the lantern replaces the check icon: `celebrate` once when a session was completed, `idle` when there was nothing to do.
-  - **Path:** a 56 px lantern next to the streak badge: lit (`idle`) when the streak is active or protected, `sleep` when it has ended for a learner who has practised before, never asleep for a new learner.
+  - **Path:** the student beside the current star (84 px), walking to the next star when a hadith is finished; a 28 px lantern in the streak chip: lit (`idle`) when the streak is active or protected, `sleep` when it has ended for a learner who has practised before, never asleep for a new learner. تقدّمي shows the same lantern at 112 px; the finished-hadith sheet shows it celebrating.
+  - **Settings:** the student in the daily goal sheet (`happy` on a new pick).
   - **Daily-goal onboarding:** the student at the top with «أهلًا بك! لنبدأ بخطوة صغيرة كل يوم».
 - **Small screens:** when a step opens, a character row is hidden for that step if it would push the step's main button (visible without scrolling today) out of view. The decision is made once per step, so nothing jumps; on a 360 × 640 phone this hides it on many steps and on the onboarding.
 - **Setting `charactersEnabled`** (progress v5, default `true`): off removes every character, bubble and reserved space and shows the previous icons (check, crown).
@@ -257,6 +306,9 @@ XP, daily **streak** (consecutive local calendar days, `computeNextStreak`), hea
 
 ### Voice recitation grading (`server/recitation.ts`, `src/logic/recitationScoring.ts`)
 - Shown as «سمّع بصوتك» whenever the passage is hidden: new-card recitation step, tier 2, tier 3, each Chain Boss link. Hidden when `/api/health` reports `recitationAvailable: false` (no API key); every failure falls back to reveal + self-rating.
+- **Going on into the next part costs nothing** (`src/logic/recitationContinuation.ts`, called by `gradeTranscript` on the server): words that follow the neighbouring cards or links of the same hadith are set aside before scoring and counted in the optional `wordsBefore` / `wordsAfter`. Two words in order are needed. If what is left cannot be graded, the whole transcript decides.
+- **Content version** (`src/content/contentVersion.ts`): a hash of the published card ids and texts, in `/api/health`. The app logs once when the server's differs: the server must be deployed again. An unknown card answers 404 with `code: 'unknown_target'`.
+- **Problems:** every server or network failure shows «تعذّر التقييم الآن. ليس الخطأ منك…» (`recitationProblemMessage`); only the limits and "too long" keep the server's sentence.
 - `POST /api/recitation/assess?targetType=card|chainLink&targetId=<cardId>|<hadithId>:<linkOrder>&mode=full|after_anchor` with a raw audio body (client converts to 16 kHz WAV; ≤ 120 s, ≤ 8 MB, 20 requests/min/IP). The server resolves the reference text from the registry (drafts in dev only).
 - **Blind transcription:** the model never receives the reference text; default model `gemini-transcribe-1` (override `GEMINI_TRANSCRIBE_MODEL`), chosen by live evaluation because it keeps the learner's word order.
 - **Deterministic scoring:** word alignment with affine gaps (correct / minor / self-corrected / substituted / missing / order / optional honorific), score 0–100, grades ممتاز / جيد جدًا / جيد / متوسط / ضعيف, up to 3 weak points; `no_speech` and `wrong_passage` special results. Words only (no tashkeel/tajwid). The grade caps the self-rating.
@@ -288,10 +340,10 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 ---
 
 ## 7b. Mobile app (Capacitor, Phase 3)
-- `android/` and `ios/` (Capacitor 9), `webDir: dist`, app id `com.hadithduo.app` (`capacitor.config.ts`). `npm run build:mobile` = `vite build --mode mobile` (reads `.env.mobile`, requires `VITE_API_BASE_URL`) + `cap sync`. Plugins: preferences, app, splash-screen, status-bar.
+- `android/` and `ios/` (Capacitor 9), `webDir: dist`, app id `com.hadithduo.app` (`capacitor.config.ts`). `npm run build:mobile` = `vite build --mode mobile` (reads `.env.mobile`, requires `VITE_API_BASE_URL`) + `cap sync`. Plugins: preferences, app, splash-screen, status-bar, local-notifications, haptics.
 - **Storage** (`src/logic/storageAdapter.ts`, `progressPersistence.ts`, `src/appStorage.ts`): async adapter (localStorage on the web, Preferences in the app). Progress and the device id load before the first render (short navy screen); saves are debounced (400 ms) and flushed when the page hides or the app goes to the background. First native launch copies `hadithduo_v5_state` / v4 / device id from the WebView's localStorage once (marker `hadithduo_web_copy_done`).
-- **Phone shell** (`src/hooks/useNativeShell.ts`, `src/logic/backNavigation.ts`): back button skips the intro, closes the open player (like its ✕), returns to the path, else exits. Background: stops voice, ambience (stays off until the next tap) and any recording (discarded, «التسجيل توقف»), saves progress.
-- **Touch devices** (`(hover: none)` or native): no hover sounds, no fullscreen, no button callouts; safe-area insets on the top bar, player headers, hero, drawer and page bottom; `viewport-fit=cover`; status bar dark style over the navy theme. Intro splash at most once a day in the app.
+- **Phone shell** (`src/hooks/useNativeShell.ts`, `src/logic/backNavigation.ts`): back button follows the order in §4 (opening, sheet, player, settings, reader, tabs, exit). Background: stops voice, ambience (stays off until the next tap) and any recording (discarded, «التسجيل توقف»), saves progress.
+- **Touch devices** (`(hover: none)` or native): no hover sounds, no fullscreen, no button callouts; safe-area insets on the sky header, page headers, player headers, sheets and the tab bar; they come only from `--safe-top/right/bottom/left` (`src/index.css`), which Capacitor's `SystemBars` fills on Android (`insetsHandling: 'css'`; `env()` is wrong in WebViews before 140); session headers are sticky and `SkyVeil` repeats the sky behind them, so content fades out below the stars; `viewport-fit=cover`; status bar dark style over the navy theme. Intro splash at most once a day in the app.
 - **Microphone:** WebView `getUserMedia` with `RECORD_AUDIO` / `MODIFY_AUDIO_SETTINGS` (Android) and `NSMicrophoneUsageDescription` (iOS, Arabic then English). Offline or API unreachable → «التسميع الصوتي يحتاج اتصالًا بالإنترنت», self-rating continues.
 - CI builds the mobile bundle and an Android debug APK; `docs/RELEASE.md` is the store checklist.
 
@@ -300,11 +352,11 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 ### ✅ Implemented and working
 - Multi-hadith engine: JSON content, registry, validator, generated warm-ups, per-hadith progress, unlock rules, one daily session across hadiths, real-date scheduling.
 - Hadith Jibril fully learnable (plus stage lessons, typing tiers, Chain Boss); #1 and #16 as dev-only drafts.
-- 42-node path by volume, focus card per hadith, library, reader per hadith, overall top-bar count.
+- Mobile interface: tab bar (المسار, الأحاديث, تقدّمي), the 42-star path as home screen with hadith sheets and the finished-hadith celebration, searchable hadith list, progress tab, grouped settings with sheets, reader per hadith.
 - Natural Arabic TTS, word highlighting, voice recitation grading with weak points.
 - Content pipeline (Phase 2): source files, text checks, rule-based splitter, AI drafting with checks and fallback, `content:draft` / `content:status`, dev content API and review screen with learner preview.
 - Animated pixel characters (§4.1) in the session, Chain Boss, summary, path streak and onboarding, with a setting to turn them off.
-- 206 unit tests and CI on every push (CI also checks that no draft hadith, review screen or dev API is in the production bundle).
+- 340 unit tests and CI on every push (CI also checks that no draft hadith, review screen or dev API is in the production bundle).
 
 ### ⚠️ Partially implemented
 - **Content:** 1 reviewed hadith, 2 drafts awaiting review, 39 without content.
@@ -312,7 +364,7 @@ preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voi
 - Recitation grading checks words, not tashkeel or tajwid; free-tier rate limit; swapped words inside very well-known formulas may be "autocorrected" by the transcriber.
 
 ### ❌ Not implemented
-- Accounts, cloud sync, backend database; store submission of the apps (owner, `docs/RELEASE.md`); reminders and daily goals (Phase 4); translations; human reciter audio; E2E tests; ESLint/Prettier.
+- Accounts, cloud sync, backend database; store submission of the apps (owner, `docs/RELEASE.md`); progress backup (Phase 4C); translations; human reciter audio; E2E tests; ESLint/Prettier.
 
 ---
 

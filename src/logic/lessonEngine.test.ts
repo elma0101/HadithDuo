@@ -361,16 +361,15 @@ test('computeAmbienceTarget handles mute, normal Fajr ambience, and automatic vo
   );
 });
 
-test('viewRouting maps between hero, stages, settings, and reader hashes', () => {
-  assert.equal(parseAppViewFromHash(''), 'hero');
-  assert.equal(parseAppViewFromHash('#/'), 'hero');
-  assert.equal(parseAppViewFromHash('#/hero'), 'hero');
+test('viewRouting maps between stages, settings, and reader hashes (old hero links open the path)', () => {
+  assert.equal(parseAppViewFromHash(''), 'stages');
+  assert.equal(parseAppViewFromHash('#/'), 'stages');
+  assert.equal(parseAppViewFromHash('#/hero'), 'stages');
   assert.equal(parseAppViewFromHash('#/stages'), 'stages');
   assert.equal(parseAppViewFromHash('#stages'), 'stages');
   assert.equal(parseAppViewFromHash('#/settings'), 'settings');
   assert.equal(parseAppViewFromHash('#settings'), 'settings');
   assert.equal(parseAppViewFromHash('#/reader'), 'reader');
-  assert.equal(getHashForView('hero'), '#/');
   assert.equal(getHashForView('stages'), '#/stages');
   assert.equal(getHashForView('settings'), '#/settings');
   assert.equal(getHashForView('reader'), '#/reader');
@@ -415,7 +414,7 @@ test('voiceSource defaults to unlimited free neural Arabic speech and normalizes
 test('pixel-locked 344x192 overlay defines lantern flicker, 5 upper-sky stars, and 6 crisp 1px dust motes', () => {
   assert.equal(SCENE_WIDTH, 344);
   assert.equal(SCENE_HEIGHT, 192);
-  assert.deepEqual(LANTERN_ANCHOR, { x: 122, y: 108 });
+  assert.deepEqual(LANTERN_ANCHOR, { x: 119, y: 110 });
 
   assert.equal(TWINKLE_STARS.length, 5);
   for (const star of TWINKLE_STARS) {
@@ -621,7 +620,7 @@ test('parseInitialAppView resolves /stages pathname and hash routes cleanly', ()
   assert.equal(parseInitialAppView('#/stages', '/'), 'stages');
   assert.equal(parseInitialAppView('', '/settings'), 'settings');
   assert.equal(parseInitialAppView('', '/reader'), 'reader');
-  assert.equal(parseInitialAppView('', '/'), 'hero');
+  assert.equal(parseInitialAppView('', '/'), 'stages');
 });
 
 test('manuscriptMap computes 42-Hadith thematic volumes, honest <90% caps until Tier 4 Blind Recall, and Living Scroll colors', () => {

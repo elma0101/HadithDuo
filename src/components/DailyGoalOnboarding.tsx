@@ -33,10 +33,10 @@ export const DailyGoalOnboarding: React.FC<DailyGoalOnboardingProps> = ({
   return (
     <div
       data-testid="daily-goal-onboarding"
-      className="relative min-h-[100dvh] bg-[#14172b] text-[#faeccb] flex flex-col"
+      className="relative min-h-(--screen-h) bg-[#14172b] text-[#faeccb] flex flex-col"
     >
       <LearningCloudBackdrop />
-      <main className="relative z-10 flex-1 w-full max-w-md mx-auto px-5 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] flex flex-col gap-6">
+      <main className="relative z-10 flex-1 w-full max-w-md mx-auto px-5 pt-[calc(2.5rem+var(--safe-top))] pb-[calc(2rem+var(--safe-bottom))] flex flex-col gap-6">
         <CharacterRow
           cue={onboardingCue()}
           enabled={charactersEnabled}

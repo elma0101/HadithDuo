@@ -1,5 +1,6 @@
 import React from 'react';
-import { Bell, BellOff, Settings2 } from 'lucide-react';
+import { Bell, BellOff, Clock, Settings2 } from 'lucide-react';
+import { LanternSwitch } from './ui/LanternSwitch';
 import { DEFAULT_REMINDER_TIME, type ReminderSettings } from '../logic/reminders';
 import type { ReminderPermission } from '../utils/reminderNotifications';
 
@@ -21,7 +22,7 @@ const TimeInput: React.FC<{
     onChange={(event) => {
       if (event.target.value) onChange(event.target.value);
     }}
-    className="rounded-xl bg-[#202442] border border-[#f2b857]/35 px-3 py-2 text-lg font-bold text-[#faeccb] tabular-nums [color-scheme:dark] focus:outline-none focus:border-[#ffe496] disabled:opacity-45"
+    className="rounded-xl bg-[#202442] border border-[#f2b857]/35 px-3 py-1.5 text-lg font-bold text-[#faeccb] tabular-nums [color-scheme:dark] focus:outline-none focus:border-[#ffe496] disabled:opacity-45"
   />
 );
 
@@ -33,7 +34,7 @@ export const ReminderBlockedNotice: React.FC<{ canAsk: boolean; onFix: () => voi
   <div
     data-testid="reminder-blocked"
     role="status"
-    className="rounded-xl border border-[#e8826d]/40 bg-[#e8826d]/10 px-4 py-3 space-y-2"
+    className="w-full rounded-xl border border-[#e8826d]/40 bg-[#e8826d]/10 px-4 py-3 space-y-2"
   >
     <p className="text-sm text-[#faeccb] leading-relaxed flex items-start gap-2">
       <BellOff className="w-4 h-4 mt-0.5 text-[#e8826d] shrink-0" aria-hidden="true" />
@@ -126,48 +127,36 @@ export const ReminderTimeStep: React.FC<{
   );
 };
 
-/** Settings «التذكير اليومي» (native app only): on/off, time, and the blocked notice. */
-export const ReminderSettingsSection: React.FC<{
+/**
+ * Settings «التذكير اليومي» rows (native app only): the switch, the time as a second row
+ * when on, and the blocked notice when the phone refuses notifications.
+ */
+export const ReminderRows: React.FC<{
   value: ReminderSettings;
   permission: ReminderPermission;
   onChange: (value: ReminderSettings) => void;
   /** Ask again ('prompt') or open the system settings ('denied'). */
   onFixPermission: () => void;
 }> = ({ value, permission, onChange, onFixPermission }) => (
-  <div data-testid="reminder-section" className="border-t border-[#f2b857]/15 pt-6 space-y-3">
-    <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <div className="text-base font-bold text-[#faeccb] flex items-center gap-2">
-          <Bell className="w-4 h-4 text-[#f2b857] shrink-0" />
-          <span>التذكير اليومي</span>
-        </div>
-        <p className="text-xs text-[#989ec2] mt-1 leading-relaxed">
-          إشعار واحد في اليوم بعدد مراجعاتك، ولا يصلك إن كنت قد تدرّبت قبله. يُجدول على جهازك فقط.
-        </p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={value.enabled}
-        data-testid="reminder-toggle"
-        onClick={() => onChange({ ...value, enabled: !value.enabled, time: value.time || DEFAULT_REMINDER_TIME })}
-        className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-          value.enabled
-            ? 'bg-[#f2b857]/15 border-[#f2b857]/50 text-[#ffe496]'
-            : 'bg-[#22253f] border-[#989ec2]/20 text-[#989ec2]'
-        }`}
-      >
-        {value.enabled ? 'مفعّل' : 'مغلق'}
-      </button>
-    </div>
+  <>
+    <LanternSwitch
+      testId="reminder-toggle"
+      icon={<Bell aria-hidden="true" />}
+      label="التذكير اليومي"
+      checked={value.enabled}
+      onChange={(enabled) => onChange({ ...value, enabled, time: value.time || DEFAULT_REMINDER_TIME })}
+    />
     {value.enabled && (
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm text-[#cfd3ea]">وقت التذكير</span>
+      <label className="ui-row" data-testid="reminder-section">
+        <Clock aria-hidden="true" />
+        <span className="ui-row-label">وقت التذكير</span>
         <TimeInput testId="reminder-time" value={value.time} onChange={(time) => onChange({ enabled: true, time })} />
-      </div>
+      </label>
     )}
     {value.enabled && (permission === 'denied' || permission === 'prompt') && (
-      <ReminderBlockedNotice canAsk={permission === 'prompt'} onFix={onFixPermission} />
+      <div className="ui-row">
+        <ReminderBlockedNotice canAsk={permission === 'prompt'} onFix={onFixPermission} />
+      </div>
     )}
-  </div>
+  </>
 );

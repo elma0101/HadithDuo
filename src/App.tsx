@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { HADITH_STAGES, HadithStage } from './data/hadithJibril';
 import {
   advanceDevDayOffset,
@@ -8,6 +8,7 @@ import {
   type DailyNewCardsLimit,
   recordChainBossCompletion,
   recordFlashcardRating,
+  recordRepeatRating,
   recordPassageTierCompletion,
   recordStageCompletion,
   UserProgress,
@@ -32,10 +33,17 @@ import {
   parseAppViewFromHash,
   parseInitialAppView,
   parseReaderHadithId,
+  isTabView,
   type AppView,
+  type TabView,
 } from './logic/viewRouting';
-import { TopBar } from './components/TopBar';
-import { FullScreenHeroMenu } from './components/FullScreenHeroMenu';
+import { TabBar, tabPanelId } from './components/shell/TabBar';
+import { PushPage } from './components/shell/PushPage';
+import { HadithsTab } from './components/shell/HadithsTab';
+import { ProgressTab } from './components/shell/ProgressTab';
+import { HadithSheet } from './components/shell/HadithSheet';
+import { closeTopSheet, hasOpenSheet } from './components/ui/sheetStack';
+import { setHapticsSuppressed, tapLight } from './components/ui/haptics';
 import { DailyGoalOnboarding } from './components/DailyGoalOnboarding';
 import { ReminderTimeStep } from './components/ReminderControls';
 import { DEFAULT_REMINDER_TIME, type ReminderSettings } from './logic/reminders';
@@ -49,21 +57,22 @@ import {
 } from './utils/reminderNotifications';
 import { Toast } from './components/Toast';
 import { SettingsView } from './components/SettingsView';
-import { MemorizationPath } from './components/MemorizationPath';
+import { PathScreen } from './components/path/PathScreen';
+import { detectHadithMilestone, type HadithMilestone } from './logic/pathView';
 import { FullHadithView } from './components/FullHadithView';
 import { LessonPlayer } from './components/LessonPlayer';
 import { FlashcardSessionPlayer } from './components/FlashcardSessionPlayer';
 import { ChainBossPlayer } from './components/ChainBossPlayer';
 import { IntroHadithSplash } from './components/IntroHadithSplash';
-import { LearningCloudBackdrop } from './components/LearningCloudBackdrop';
 import {
   applyProgressionRules,
+  buildHadithPathNodes,
   buildReinforcementDrillStage,
   computeHadithMasteryMetrics,
   createProgressionContext,
   getCurrentHadithRequirement,
   getDailySessionSummaryForProgress,
-  toArabicDigits,
+  getRepeatItemsForProgress,
   type SessionContext,
 } from './logic/manuscriptMap';
 import { createFreshProgress, loadProgress, saveProgress } from './logic/progressStorage';
@@ -113,8 +122,17 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
   const [activeView, setActiveView] = useState<AppView>(() =>
     typeof window !== 'undefined'
       ? parseInitialAppView(window.location.hash, window.location.pathname)
-      : 'hero'
+      : 'stages'
   );
+  /** The tab the reader was opened from (its back button returns there). */
+  const [readerOrigin, setReaderOrigin] = useState<TabView>('stages');
+  /** Hadith shown in the hadith sheet (null = closed). */
+  const [sheetHadithId, setSheetHadithId] = useState<string | null>(null);
+  const panelRefs = useRef<Partial<Record<TabView, HTMLDivElement | null>>>({});
+  /** Progress when practice started (memory only): compared on return to find a finished hadith. */
+  const practiceStartRef = useRef<UserProgress | null>(null);
+  /** A hadith finished in the practice that just closed; the path plays it once. */
+  const [milestone, setMilestone] = useState<HadithMilestone | null>(null);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [isRecitationRecording, setIsRecitationRecording] = useState(false);
   const [hasUserInteracted, setHasUserInteracted] = useState(false);
@@ -122,6 +140,8 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     sessionKey: number;
     items: DailySessionItem[];
     isExtraPractice: boolean;
+    /** Repeating one hadith: ratings leave the review schedule alone. */
+    isRepeat?: boolean;
   } | null>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -154,9 +174,11 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       const params = new URLSearchParams(window.location.search);
       if (params.get('autostart') === '1') return false;
     }
-    // Native app: at most once a day.
-    return !startup?.introShownToday;
+    // The splash shows on every launch; the welcome hadith after it at most once a day.
+    return true;
   });
+  /** Native app: the welcome hadith follows the splash at most once a day. */
+  const [introHadithDue] = useState<boolean>(() => !startup?.introShownToday);
   /** After the app went to the background: ambience stays off until the next tap. */
   const [lifecyclePaused, setLifecyclePaused] = useState(false);
   /** Native app: notification permission for the daily reminder (Settings shows a notice). */
@@ -224,10 +246,12 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     return attachGlobalButtonHoverSounds(() => soundEnabledRef.current);
   }, []);
 
-  // Native app: the intro splash was shown today.
+  // Native app: the welcome hadith was shown today.
   useEffect(() => {
-    if (showIntro && isNativeApp() && startup) void startup.storage.set(INTRO_SHOWN_KEY, getLocalDateIso());
-  }, [showIntro, startup]);
+    if (showIntro && introHadithDue && isNativeApp() && startup) {
+      void startup.storage.set(INTRO_SHOWN_KEY, getLocalDateIso());
+    }
+  }, [showIntro, introHadithDue, startup]);
 
   // Safely attempt desktop fullscreen on the user's very first pointer click anywhere (never on touch devices)
   useEffect(() => {
@@ -289,10 +313,20 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     };
   }, []);
 
+  // No vibration while the microphone listens to a recitation.
+  useEffect(() => setHapticsSuppressed(isRecitationRecording), [isRecitationRecording]);
+
   const activeStage = getActiveStage(progress.completedStageIds);
 
   const navigateToView = (view: AppView, readerId: string | null = null) => {
     setHasUserInteracted(true);
+    // Back from practice: did a hadith become learned (or mastered)?
+    const before = practiceStartRef.current;
+    if (before) {
+      practiceStartRef.current = null;
+      const after = progressRef.current;
+      setMilestone(detectHadithMilestone(before, after, buildHadithPathNodes(after, sessionContext())));
+    }
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveLesson(null);
@@ -305,8 +339,40 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       if (window.location.hash !== targetHash) {
         window.location.hash = targetHash;
       }
-      window.scrollTo({ top: 0, behavior: 'auto' });
     }
+  };
+
+  /** The tab under the current page: settings sits over تقدّمي, the reader over its origin. */
+  const activeTab: TabView = isTabView(activeView)
+    ? activeView
+    : activeView === 'settings'
+    ? 'progress'
+    : readerOrigin;
+
+  const scrollTabHome = (tab: TabView) => {
+    const panel = panelRefs.current[tab];
+    if (!panel) return;
+    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const current = tab === 'stages' ? panel.querySelector<HTMLElement>('[data-current-hadith="true"]') : null;
+    if (current) {
+      const top = current.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop;
+      panel.scrollTo({ top: Math.max(0, top - panel.clientHeight / 3), behavior: smooth ? 'smooth' : 'auto' });
+    } else {
+      panel.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+    }
+  };
+
+  /** Tab bar: another tab opens it (keeping its scroll); the open tab again goes back to its top. */
+  const handleSelectTab = (tab: TabView) => {
+    tapLight();
+    if (tab === activeView) scrollTabHome(tab);
+    else navigateToView(tab);
+  };
+
+  const openReader = (hadithId: string | null) => {
+    setSheetHadithId(null);
+    if (isTabView(activeView)) setReaderOrigin(activeView);
+    navigateToView('reader', hadithId);
   };
 
   const splashVisible = showIntro && !activeLesson && !activeFlashcardSession && !activeChainBoss;
@@ -332,19 +398,26 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     onBack: () => {
       const action = resolveBackAction({
         introShown: Boolean(splashVisible),
+        sheetOpen: hasOpenSheet(),
         playerOpen: Boolean(activeFlashcardSession || activeLesson || activeChainBoss),
         view: activeView,
       });
       if (action === 'exit') return 'exit';
-      // A player closes like its ✕ button (rated cards are already saved).
       if (action === 'skip_intro') setShowIntro(false);
+      else if (action === 'close_sheet') closeTopSheet();
+      // A player closes like its ✕ button (rated cards are already saved).
+      else if (action === 'close_player') navigateToView(isTabView(activeView) ? activeView : 'stages');
+      else if (action === 'settings_to_progress') navigateToView('progress');
+      else if (action === 'reader_back') navigateToView(readerOrigin);
       else navigateToView('stages');
       return 'handled';
     },
   });
 
-  const handleStartDailySession = (allowExtraPractice = false) => {
+  const openFlashcardSession = (session: { items: DailySessionItem[]; isExtraPractice: boolean; isRepeat?: boolean }) => {
     setHasUserInteracted(true);
+    practiceStartRef.current ??= progress;
+    setSheetHadithId(null);
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveLesson(null);
@@ -353,11 +426,22 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     if (typeof window !== 'undefined' && window.location.hash !== '#/stages') {
       window.history.replaceState(null, '', '#/stages');
     }
+    setActiveFlashcardSession({ sessionKey: Date.now(), ...session });
+  };
+
+  const handleStartDailySession = (allowExtraPractice = false) => {
     const summary = getDailySessionSummaryForProgress(progress, allowExtraPractice, sessionContext());
-    setActiveFlashcardSession({
-      sessionKey: Date.now(),
+    openFlashcardSession({
       items: summary.items,
       isExtraPractice: allowExtraPractice && summary.dueCount === 0 && summary.newCount === 0,
+    });
+  };
+
+  const handleRepeatHadith = (hadithId: string) => {
+    openFlashcardSession({
+      items: getRepeatItemsForProgress(progress, hadithId, sessionContext()),
+      isExtraPractice: false,
+      isRepeat: true,
     });
   };
 
@@ -368,13 +452,18 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     recitation?: FlashcardRecitationSummary
   ) => {
     const todayIso = getLocalDateIso();
+    const isRepeat = Boolean(activeFlashcardSession?.isRepeat);
     updateProgress((prev) =>
-      recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation)
+      isRepeat
+        ? recordRepeatRating(prev, rating, todayIso, telemetry)
+        : recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation)
     );
   };
 
   const handleStartChainBoss = (hadithId: string = JIBRIL_HADITH_ID) => {
     setHasUserInteracted(true);
+    practiceStartRef.current ??= progress;
+    setSheetHadithId(null);
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveLesson(null);
@@ -399,6 +488,8 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     progressOverride?: UserProgress
   ) => {
     setHasUserInteracted(true);
+    practiceStartRef.current ??= progress;
+    setSheetHadithId(null);
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveFlashcardSession(null);
@@ -418,6 +509,8 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
   const handleStartReinforcement = () => {
     const drillStage = buildReinforcementDrillStage(progress, HADITH_STAGES);
     setHasUserInteracted(true);
+    practiceStartRef.current ??= progress;
+    setSheetHadithId(null);
     stopVoicePlayback();
     setIsVoiceActive(false);
     setActiveFlashcardSession(null);
@@ -599,6 +692,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     showIntro && !activeLesson && !activeFlashcardSession && !activeChainBoss ? (
       <IntroHadithSplash
         soundEnabled={progress.soundEnabled}
+        withHadith={introHadithDue}
         onUserInteraction={() => setHasUserInteracted(true)}
         onFinish={() => setShowIntro(false)}
       />
@@ -631,6 +725,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           progress={progress}
           initialItems={activeFlashcardSession.items}
           isExtraPractice={activeFlashcardSession.isExtraPractice}
+          isRepeat={activeFlashcardSession.isRepeat}
           onRateCard={handleRateFlashcard}
           currentHadithRequirement={getCurrentHadithRequirement(progress, sessionContext())}
           onVoiceActivityChange={setIsVoiceActive}
@@ -688,7 +783,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           onStartReinforcement={handleStartReinforcement}
           onOpenStages={() => navigateToView('stages')}
           onOpenSettings={() => navigateToView('settings')}
-          onOpenReader={() => navigateToView('reader')}
+          onOpenReader={() => openReader(null)}
           onComplete={handleLessonComplete}
           onCompleteTier={handleTierComplete}
           onExit={() => navigateToView('stages')}
@@ -713,53 +808,42 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     );
   }
 
-  if (activeView === 'hero') {
-    const hasStarted =
-      Object.keys(progress.flashcardStates ?? {}).length > 0 ||
-      progress.completedStageIds.length > 0;
-    return (
-      <>
-        <FullScreenHeroMenu
-          hasStarted={hasStarted}
-          soundEnabled={progress.soundEnabled}
-          onStartLearning={() => navigateToView('stages')}
-        />
-        {splashOverlay}
-        {toastOverlay}
-      </>
-    );
-  }
+  const ctx = sessionContext();
+  const pathNodes = buildHadithPathNodes(progress, ctx);
+  const sheetNode = sheetHadithId ? pathNodes.find((n) => n.hadith.id === sheetHadithId) ?? null : null;
+  const pageOpen = activeView === 'settings' || activeView === 'reader';
 
-  const isWindingStages = activeView === 'stages';
+  const tabPanel = (tab: TabView, content: React.ReactNode) => (
+    <div
+      ref={(el) => {
+        panelRefs.current[tab] = el;
+      }}
+      id={tabPanelId(tab)}
+      role="tabpanel"
+      aria-labelledby={`tab-${tab}`}
+      className="ui-panel"
+      data-active={tab === activeTab}
+      inert={tab !== activeTab || pageOpen}
+    >
+      {content}
+    </div>
+  );
 
   return (
-    <div
-      className={`relative bg-[#14172b] text-[#faeccb] flex flex-col ${
-        isWindingStages
-          ? 'min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden manuscript-scroll'
-          : 'min-h-screen'
-      }`}
-    >
-      <LearningCloudBackdrop />
-      <TopBar
-        activeView={activeView}
-        progress={progress}
-        onNavigate={navigateToView}
-      />
-
-      <div
-        className={`relative z-10 flex-1 ${
-          isWindingStages ? 'flex flex-col min-h-0' : ''
-        }`}
-      >
-        {activeView === 'stages' ? (
-          <MemorizationPath
+    <div className="ui-shell" dir="rtl">
+      <div className="ui-panels" data-testid="tab-panels">
+        {tabPanel(
+          'stages',
+          <PathScreen
             progress={progress}
-            sessionContext={sessionContext()}
-            activeStage={activeStage}
+            sessionContext={ctx}
+            nodes={pathNodes}
+            active={activeView === 'stages'}
             onStartDailySession={handleStartDailySession}
-            onStartChainBoss={handleStartChainBoss}
-            onOpenReader={(hadithId) => navigateToView('reader', hadithId)}
+            onOpenHadith={setSheetHadithId}
+            onOpenProgress={() => navigateToView('progress')}
+            milestone={milestone}
+            onMilestoneSeen={() => setMilestone(null)}
             goalNotice={
               progress.goalNoticePending
                 ? {
@@ -773,60 +857,83 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
                   }
                 : null
             }
-            onStartTypingChallenge={(stage, tier) =>
-              handleStartStage(stage, tier > 1, tier)
-            }
           />
-        ) : activeView === 'settings' ? (
-          <SettingsView
+        )}
+        {tabPanel('hadiths', <HadithsTab nodes={pathNodes} onOpenHadith={setSheetHadithId} />)}
+        {tabPanel(
+          'progress',
+          <ProgressTab
             progress={progress}
-            onBackToLearn={() => navigateToView('stages')}
-            onToggleSound={handleToggleSound}
-            onToggleAutoRead={handleToggleAutoRead}
-            onToggleFajrAmbience={handleToggleFajrAmbience}
-            onToggleTashkeel={handleToggleTashkeel}
-            onToggleCharacters={handleToggleCharacters}
-            onToggleTypingChallenge={handleToggleTypingChallenge}
-            onAdvanceDay={handleAdvanceDay}
-            onSelectDailyNewCards={handleSelectDailyNewCards}
-            onSelectVoice={handleSelectVoice}
-            onSelectVoiceSource={handleSelectVoiceSource}
-            onResetProgress={handleResetProgress}
-            reminder={
-              isNativeApp()
-                ? {
-                    permission: reminderPermission,
-                    onChange: handleReminderChange,
-                    onFixPermission: handleFixReminderPermission,
-                  }
-                : null
-            }
-          />
-        ) : (
-          <FullHadithView
-            progress={progress}
-            onToggleTashkeel={handleToggleTashkeel}
-            onVoiceActivityChange={setIsVoiceActive}
-            onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
-            onBackToPath={() => navigateToView('stages')}
-            hadithId={readerHadithId ?? JIBRIL_HADITH_ID}
-            onPracticeStage={() => handleStartDailySession(false)}
+            nodes={pathNodes}
+            sessionContext={ctx}
+            onOpenSettings={() => navigateToView('settings')}
           />
         )}
       </div>
 
-      {!isWindingStages && (
-        <footer className="relative z-10 border-t border-[#f2b857]/15 bg-[#181b30]/88 backdrop-blur-md mt-12">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-4 text-xs text-[#989ec2]">
-            <span>hadithduo · منصة لحفظ الحديث النبوي بإتقان</span>
-            <span>
-              الحديث المختار: حديث جبريل عليه السلام ({toArabicDigits(HADITH_STAGES.length)} مراحل تفاعلية)
-            </span>
-          </div>
-        </footer>
-      )}
+      <div inert={pageOpen}>
+        <TabBar active={activeTab} onSelect={handleSelectTab} />
+      </div>
+
+      <PushPage
+        open={activeView === 'settings'}
+        label="الإعدادات"
+        title="الإعدادات"
+        testId="settings-page"
+        onBack={() => navigateToView('progress')}
+        returnFocusTo='[data-testid="open-settings"]'
+      >
+        <SettingsView
+          progress={progress}
+          onToggleSound={handleToggleSound}
+          onToggleAutoRead={handleToggleAutoRead}
+          onToggleFajrAmbience={handleToggleFajrAmbience}
+          onToggleTashkeel={handleToggleTashkeel}
+          onToggleCharacters={handleToggleCharacters}
+          onToggleTypingChallenge={handleToggleTypingChallenge}
+          onAdvanceDay={handleAdvanceDay}
+          onSelectDailyNewCards={handleSelectDailyNewCards}
+          onSelectVoice={handleSelectVoice}
+          onSelectVoiceSource={handleSelectVoiceSource}
+          onResetProgress={handleResetProgress}
+          reminder={
+            isNativeApp()
+              ? {
+                  permission: reminderPermission,
+                  onChange: handleReminderChange,
+                  onFixPermission: handleFixReminderPermission,
+                }
+              : null
+          }
+        />
+      </PushPage>
+
+      <PushPage open={activeView === 'reader'} label="نص الحديث" testId="reader-page">
+        <FullHadithView
+          progress={progress}
+          onToggleTashkeel={handleToggleTashkeel}
+          onVoiceActivityChange={setIsVoiceActive}
+          onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
+          onBackToPath={() => navigateToView(readerOrigin)}
+          hadithId={readerHadithId ?? JIBRIL_HADITH_ID}
+          onPracticeStage={() => handleStartDailySession(false)}
+        />
+      </PushPage>
+
+      <HadithSheet
+        node={sheetNode}
+        progress={progress}
+        sessionContext={ctx}
+        onClose={() => setSheetHadithId(null)}
+        onContinue={() => handleStartDailySession(false)}
+        onRepeat={handleRepeatHadith}
+        onOpenReader={(id) => openReader(id)}
+        onStartChainBoss={handleStartChainBoss}
+        onStartTypingChallenge={(stage, tier) => handleStartStage(stage, tier > 1, tier)}
+      />
+
       {splashOverlay}
-        {toastOverlay}
+      {toastOverlay}
     </div>
   );
 }

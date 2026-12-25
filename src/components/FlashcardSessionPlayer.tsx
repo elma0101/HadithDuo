@@ -4,9 +4,7 @@ import {
   Eye,
   Flame,
   Keyboard,
-  Lightbulb,
   Loader2,
-  Lock,
   Mic,
   PauseCircle,
   RotateCcw,
@@ -32,13 +30,20 @@ import {
 } from '../logic/flashcardEngine';
 import {
   deterministicShuffle,
-  evaluateWordOrderPartialCredit,
   formatHadithText,
   getScheduleDay,
   UserProgress,
 } from '../logic/lessonEngine';
 import { computeHadithMasteryMetrics, toArabicDigits } from '../logic/manuscriptMap';
-import { normalizeArabicForTyping } from '../logic/mnemonicEngine';
+import {
+  checkChoice,
+  checkOrder,
+  NEW_PUZZLE_ATTEMPT,
+  puzzleXp,
+  sameHadithWords,
+  type PuzzleAttempt,
+  type PuzzleCheck,
+} from '../logic/puzzleAttempts';
 import {
   buildWeightedWordTimings,
   computeOralSliceCutoffWordCount,
@@ -70,11 +75,25 @@ import {
 import type { FlashcardRecitationSummary } from '../logic/flashcardEngine';
 import type { SessionSituation } from '../logic/characterCues';
 import { SessionCharacter, SummaryLantern } from './SessionCharacter';
+import { success as hapticSuccess, tapLight } from './ui/haptics';
+import { usePrefersReducedMotion } from './PixelCharacter';
+import { GapPuzzle } from './puzzles/GapPuzzle';
+import { ListenStep } from './puzzles/ListenStep';
+import { MeaningPuzzle } from './puzzles/MeaningPuzzle';
+import { NewCardStage } from './puzzles/NewCardStage';
+import { PixelGoldButton } from './puzzles/PixelGoldButton';
+import type { PuzzleBoard } from './puzzles/PuzzleFooter';
+import { SessionSky, SkyVeil } from './puzzles/SessionSky';
+import { StairsPuzzle, type PhraseTile } from './puzzles/StairsPuzzle';
+import { StepPips } from './puzzles/StepPips';
+import { ThreadPuzzle } from './puzzles/ThreadPuzzle';
 
 interface FlashcardSessionPlayerProps {
   progress: UserProgress;
   initialItems: DailySessionItem[];
   isExtraPractice?: boolean;
+  /** Repeating a hadith on request: ratings do not move the review dates, so none is shown. */
+  isRepeat?: boolean;
   onRateCard: (
     cardId: string,
     rating: FlashcardRating,
@@ -91,17 +110,6 @@ interface FlashcardSessionPlayerProps {
   onExit: () => void;
 }
 
-interface TokenChip {
-  uid: string;
-  text: string;
-}
-
-interface WarmupFeedback {
-  status: 'correct' | 'wrong';
-  explanation: string;
-  correctDisplay?: string;
-}
-
 const KEY_TO_RATING: Record<string, FlashcardRating> = {
   '1': 'again',
   '2': 'hard',
@@ -113,15 +121,37 @@ const KEY_TO_RATING: Record<string, FlashcardRating> = {
   '٤': 'easy',
 };
 
-const KEY_TO_CHOICE_INDEX: Record<string, number> = {
-  '1': 0,
-  '2': 1,
-  '3': 2,
-  '4': 3,
-  '١': 0,
-  '٢': 1,
-  '٣': 2,
-  '٤': 3,
+const EXERCISE_STEPS: ReadonlySet<FlashcardCardStep> = new Set([
+  'ex1_meaning',
+  'ex2_fill_blank',
+  'ex3_word_order',
+  'ex4_spot_bridge',
+]);
+
+const STEP_TITLES: Partial<Record<FlashcardCardStep, string>> = {
+  listen: 'استمع واقرأ بتركيز',
+  ex2_fill_blank: 'أعد الكلمات إلى الصفحة',
+  ex3_word_order: 'ابنِ الدرج بالترتيب',
+  ex4_spot_bridge: 'مُدّ خيط النور إلى التتمّة',
+};
+
+const PRAISE = ['أحسنت!', 'إجابة صحيحة', 'ممتاز!'];
+
+/** What the last check said: the student's reaction and the text for screen readers. */
+interface Reaction {
+  kind: 'none' | PuzzleCheck['result'];
+  /** Counts the checks, so the same answer twice is two events. */
+  count: number;
+}
+
+const NO_REACTION: Reaction = { kind: 'none', count: 0 };
+
+const REACTION_TEXT: Record<Reaction['kind'], string> = {
+  none: '',
+  right: 'إجابة صحيحة',
+  wrong: 'ليست هذه، جرّب غيرها',
+  hint: 'العبارات المضيئة في مكانها، رتّب الباقي',
+  settled: 'عادت العبارات إلى ترتيبها الصحيح',
 };
 
 const NEW_CARD_STEP_LABELS: { id: FlashcardCardStep; label: string }[] = [
@@ -137,6 +167,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   progress,
   initialItems,
   isExtraPractice = false,
+  isRepeat = false,
   onRateCard,
   onVoiceActivityChange,
   onRecitationRecordingChange,
@@ -164,14 +195,14 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   );
   const [revealed, setRevealed] = useState(false);
 
-  // Warm-up exercise state (Exercises 1–3)
-  const [selectedOption, setSelectedOption] = useState<string | null>(null);
-  const [orderedSlots, setOrderedSlots] = useState<(TokenChip | null)[]>([]);
-  const [lockedSlotMask, setLockedSlotMask] = useState<boolean[]>([]);
-  const [misplacedSlotMask, setMisplacedSlotMask] = useState<boolean[]>([]);
-  const [partialNudgeActive, setPartialNudgeActive] = useState(false);
-  const [partialNudgeUsed, setPartialNudgeUsed] = useState(false);
-  const [warmupFeedback, setWarmupFeedback] = useState<WarmupFeedback | null>(null);
+  // Exercises 1–4: the puzzles show, the player scores (logic/puzzleAttempts.ts).
+  const attemptRef = useRef<PuzzleAttempt>(NEW_PUZZLE_ATTEMPT);
+  const [reaction, setReaction] = useState<Reaction>(NO_REACTION);
+  const [board, setBoard] = useState<PuzzleBoard | null>(null);
+  // Right first answers in a row (the lantern's glow) and right answers so far (its flare). Not saved.
+  const [streak, setStreak] = useState(0);
+  const [flares, setFlares] = useState(0);
+  const reducedMotion = usePrefersReducedMotion();
 
   // Voice playback state (used on Listen, Oral Pause-and-Complete & Revealed Check)
   const [voiceState, setVoiceState] = useState<VoicePlaybackState>({
@@ -309,14 +340,10 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const playCardVoiceRef = useRef(playCardVoice);
   playCardVoiceRef.current = playCardVoice;
 
-  const clearWarmupInteractions = useCallback((wordOrderSlotCount = 0) => {
-    setSelectedOption(null);
-    setOrderedSlots(Array(wordOrderSlotCount).fill(null));
-    setLockedSlotMask(Array(wordOrderSlotCount).fill(false));
-    setMisplacedSlotMask(Array(wordOrderSlotCount).fill(false));
-    setPartialNudgeActive(false);
-    setPartialNudgeUsed(false);
-    setWarmupFeedback(null);
+  const resetExercise = useCallback(() => {
+    attemptRef.current = NEW_PUZZLE_ATTEMPT;
+    setReaction(NO_REACTION);
+    setBoard(null);
   }, []);
 
   const resetSilentStepTimer = useCallback(() => {
@@ -346,7 +373,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     setRecitationStatus('idle');
 
     if (!currentItem || phase !== 'active') {
-      clearWarmupInteractions(0);
+      resetExercise();
       setOralBridgeEnabled(false);
       return;
     }
@@ -354,7 +381,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     const initialStep = getInitialFlashcardCardStep(currentItem);
     setCardStep(initialStep);
     setOralBridgeEnabled(initialStep === 'tier2_anchor' && progress.soundEnabled);
-    clearWarmupInteractions(currentItem.card.wordOrder?.correctTokens.length ?? 0);
+    resetExercise();
 
     if (initialStep === 'listen') {
       const autoKey = `${currentIndex}-${currentItem.card.id}`;
@@ -378,7 +405,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     progress.autoReadVoice,
     progress.soundEnabled,
     stopCardAudio,
-    clearWarmupInteractions,
+    resetExercise,
     resetSilentStepTimer,
   ]);
 
@@ -414,7 +441,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     );
   }, [currentItem, currentIndex]);
 
-  const wordBankTokens = useMemo<TokenChip[]>(() => {
+  const wordBankTokens = useMemo<PhraseTile[]>(() => {
     if (!currentItem) return [];
     const tokens = (currentItem.card.wordOrder?.correctTokens ?? []).map((text, idx) => ({
       uid: `${currentItem.card.id}-tok-${idx}`,
@@ -423,185 +450,62 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     return deterministicShuffle(tokens, `${currentItem.card.id}-ex3-${currentIndex}`);
   }, [currentItem, currentIndex]);
 
-  const placedIdsSet = useMemo(
-    () => new Set(orderedSlots.filter((t): t is TokenChip => t !== null).map((t) => t.uid)),
-    [orderedSlots]
-  );
-
   // Navigation between Easy -> Hard steps inside a new card
   const handleStartPracticeFromListen = useCallback(() => {
     stopCardAudio();
     playSoundEffect('tap', progress.soundEnabled);
-    clearWarmupInteractions(currentItem?.card.wordOrder?.correctTokens.length ?? 0);
+    resetExercise();
     setCardStep('ex1_meaning');
     resetSilentStepTimer();
-  }, [
-    stopCardAudio,
-    progress.soundEnabled,
-    clearWarmupInteractions,
-    currentItem,
-    resetSilentStepTimer,
-  ]);
+  }, [stopCardAudio, progress.soundEnabled, resetExercise, resetSilentStepTimer]);
 
-  const handlePlaceBankToken = (tok: TokenChip) => {
-    if (warmupFeedback || placedIdsSet.has(tok.uid)) return;
-    const targetIdx = orderedSlots.findIndex((s) => s === null);
-    if (targetIdx === -1) return;
-    playSoundEffect('tap', progress.soundEnabled);
-    setOrderedSlots((prev) => prev.map((item, idx) => (idx === targetIdx ? tok : item)));
-    setMisplacedSlotMask((prev) => prev.map((flag, idx) => (idx === targetIdx ? false : flag)));
+  /** Counts a check. Only the first one of an exercise reaches the scheduler and the points. */
+  const applyCheck = (check: PuzzleCheck): PuzzleCheck => {
+    if (check.timed) {
+      const elapsed = Math.max(0, Math.round(performance.now() - stepStartMsRef.current));
+      if (elapsed > 14000) recallElapsedMsRef.current = Math.max(recallElapsedMsRef.current, elapsed);
+    }
+    mistakesCountRef.current += check.mistakes;
+    hintsUsedRef.current += check.hints;
+    attemptRef.current = check.attempt;
+
+    const right = check.result === 'right';
+    const firstTry = right && !check.attempt.mistaken && !check.attempt.hinted;
+    setStreak((n) => (firstTry ? n + 1 : right ? n : 0));
+    if (right) {
+      setFlares((n) => n + 1);
+      hapticSuccess();
+    }
+    playSoundEffect(right ? 'correct' : check.result === 'hint' ? 'tap' : 'wrong', progress.soundEnabled);
+    setReaction((r) => ({ kind: check.result, count: r.count + 1 }));
+    return check;
   };
 
-  const handleRemoveSlotToken = (slotIdx: number) => {
-    if (warmupFeedback || lockedSlotMask[slotIdx] || !orderedSlots[slotIdx]) return;
-    playSoundEffect('tap', progress.soundEnabled);
-    setOrderedSlots((prev) => prev.map((item, idx) => (idx === slotIdx ? null : item)));
-    setMisplacedSlotMask((prev) => prev.map((flag, idx) => (idx === slotIdx ? false : flag)));
+  const openBoard = (explanation: string) => {
+    const { mistaken, hinted } = attemptRef.current;
+    const title =
+      reaction.kind === 'settled'
+        ? 'هذا هو الترتيب'
+        : mistaken || hinted
+        ? 'إجابة صحيحة'
+        : streak >= 3
+        ? `${toArabicDigits(streak)} ${streak <= 10 ? 'إجابات' : 'إجابة'} متتالية!`
+        : PRAISE[streak % PRAISE.length];
+    setBoard({ title, explanation: formatCardText(explanation) });
   };
-
-  const handleClearMisplacedSlots = () => {
-    if (warmupFeedback) return;
-    playSoundEffect('tap', progress.soundEnabled);
-    setOrderedSlots((prev) =>
-      prev.map((item, idx) => (lockedSlotMask[idx] ? item : null))
-    );
-    setMisplacedSlotMask((prev) => prev.map(() => false));
-  };
-
-  const canCheckWarmup = useMemo(() => {
-    if (!currentItem || warmupFeedback) return false;
-    if (
-      cardStep === 'ex1_meaning' ||
-      cardStep === 'ex2_fill_blank' ||
-      cardStep === 'ex4_spot_bridge'
-    ) {
-      return selectedOption !== null;
-    }
-    if (cardStep === 'ex3_word_order') {
-      return orderedSlots.length > 0 && orderedSlots.every((slot) => slot !== null);
-    }
-    return false;
-  }, [currentItem, warmupFeedback, cardStep, selectedOption, orderedSlots]);
-
-  const handleCheckWarmup = useCallback(() => {
-    if (!currentItem || !canCheckWarmup) return;
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const stepElapsedMs = Math.max(0, Math.round(now - stepStartMsRef.current));
-    if (stepElapsedMs > 14000) {
-      recallElapsedMsRef.current = Math.max(recallElapsedMsRef.current, stepElapsedMs);
-    }
-
-    if (cardStep === 'ex1_meaning') {
-      const comp = currentItem.card.comprehension;
-      const isCorrect = selectedOption === comp.correctAnswer;
-      if (!isCorrect) mistakesCountRef.current += 1;
-      playSoundEffect(isCorrect ? 'correct' : 'wrong', progress.soundEnabled);
-      setWarmupFeedback({
-        status: isCorrect ? 'correct' : 'wrong',
-        explanation: comp.explanation,
-        correctDisplay: isCorrect ? undefined : comp.correctAnswer,
-      });
-      return;
-    }
-
-    if (cardStep === 'ex2_fill_blank') {
-      const fb = currentItem.card.fillBlank;
-      if (!fb) return;
-      const isCorrect =
-        normalizeArabicForTyping(selectedOption ?? '') ===
-        normalizeArabicForTyping(fb.correctAnswer);
-      if (!isCorrect) mistakesCountRef.current += 1;
-      playSoundEffect(isCorrect ? 'correct' : 'wrong', progress.soundEnabled);
-      setWarmupFeedback({
-        status: isCorrect ? 'correct' : 'wrong',
-        explanation: fb.explanation,
-        correctDisplay: isCorrect ? undefined : formatCardText(fb.correctAnswer),
-      });
-      return;
-    }
-
-    if (cardStep === 'ex3_word_order') {
-      const wo = currentItem.card.wordOrder;
-      if (!wo) return;
-      const slotTexts = orderedSlots.map((t) => (t ? t.text : null));
-      const partial = evaluateWordOrderPartialCredit(wo.correctTokens, slotTexts);
-      if (partial.isExact) {
-        playSoundEffect('correct', progress.soundEnabled);
-        setWarmupFeedback({
-          status: 'correct',
-          explanation: wo.explanation,
-        });
-        return;
-      }
-
-      if (!partialNudgeUsed && partial.lockedIndices.length > 0) {
-        hintsUsedRef.current += 1;
-        setLockedSlotMask(
-          wo.correctTokens.map((_, i) => partial.lockedIndices.includes(i))
-        );
-        setMisplacedSlotMask(
-          wo.correctTokens.map((_, i) => partial.misplacedIndices.includes(i))
-        );
-        setPartialNudgeActive(true);
-        setPartialNudgeUsed(true);
-        playSoundEffect('tap', progress.soundEnabled);
-        return;
-      }
-
-      mistakesCountRef.current += 1;
-      playSoundEffect('wrong', progress.soundEnabled);
-      setWarmupFeedback({
-        status: 'wrong',
-        explanation: wo.explanation,
-        correctDisplay: formatCardText(wo.correctTokens.join(' ')),
-      });
-      return;
-    }
-
-    if (cardStep === 'ex4_spot_bridge') {
-      const sb = currentItem.card.spotBridge;
-      if (!sb) return;
-      const isCorrect =
-        normalizeArabicForTyping(selectedOption ?? '') ===
-        normalizeArabicForTyping(sb.correctAnswer);
-      if (!isCorrect) mistakesCountRef.current += 1;
-      playSoundEffect(isCorrect ? 'correct' : 'wrong', progress.soundEnabled);
-      setWarmupFeedback({
-        status: isCorrect ? 'correct' : 'wrong',
-        explanation: sb.explanation,
-        correctDisplay: isCorrect ? undefined : formatCardText(sb.correctAnswer),
-      });
-    }
-  }, [
-    currentItem,
-    canCheckWarmup,
-    cardStep,
-    selectedOption,
-    orderedSlots,
-    partialNudgeUsed,
-    progress.soundEnabled,
-    formatCardText,
-  ]);
+  const openBoardRef = useRef(openBoard);
+  openBoardRef.current = openBoard;
 
   const handleAdvanceWarmupStep = useCallback(() => {
-    if (!currentItem || !warmupFeedback) return;
+    if (!currentItem || !board) return;
     playSoundEffect('tap', progress.soundEnabled);
-    clearWarmupInteractions(currentItem.card.wordOrder?.correctTokens.length ?? 0);
-    if (warmupFeedback.status === 'correct') {
-      setEarnedXp((prev) => prev + 4);
-    }
-
+    const xp = puzzleXp(attemptRef.current);
+    if (xp > 0) setEarnedXp((prev) => prev + xp);
+    resetExercise();
     // Steps a card does not have (generated content) are skipped.
     setCardStep(getNextTrailStep(currentItem.card, cardStep));
     resetSilentStepTimer();
-  }, [
-    currentItem,
-    warmupFeedback,
-    progress.soundEnabled,
-    clearWarmupInteractions,
-    cardStep,
-    resetSilentStepTimer,
-  ]);
+  }, [currentItem, board, progress.soundEnabled, resetExercise, cardStep, resetSilentStepTimer]);
 
   const handleRevealCard = useCallback(() => {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -748,7 +652,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     ]
   );
 
-  // Keyboard shortcuts: 1-4 selects choice or rates card; Enter checks/advances; Space reveals flashcard
+  // Keyboard shortcuts: 1-4 selects an answer (in the puzzle) or rates the card; Enter advances; Space reveals flashcard
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (phase !== 'active' || !currentItem) return;
@@ -758,45 +662,19 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
 
-      const isWarmupMcq =
-        cardStep === 'ex1_meaning' ||
-        cardStep === 'ex2_fill_blank' ||
-        cardStep === 'ex4_spot_bridge';
       const isFlashcardStep =
         cardStep === 'ex5_mnemonic' ||
         cardStep === 'tier2_anchor' ||
         cardStep === 'tier3_blind';
-
-      if (isWarmupMcq && !warmupFeedback) {
-        const choiceIdx = KEY_TO_CHOICE_INDEX[e.key];
-        if (choiceIdx !== undefined) {
-          const list =
-            cardStep === 'ex1_meaning'
-              ? ex1Options
-              : cardStep === 'ex2_fill_blank'
-              ? ex2Options
-              : ex4SpotBridgeOptions;
-          const chosen = list[choiceIdx];
-          if (chosen) {
-            e.preventDefault();
-            playSoundEffect('tap', progress.soundEnabled);
-            setSelectedOption(chosen);
-          }
-          return;
-        }
-      }
 
       if (e.key === 'Enter') {
         if (target?.closest('button[type="button"]')) return;
         if (cardStep === 'listen') {
           e.preventDefault();
           handleStartPracticeFromListen();
-        } else if (warmupFeedback) {
+        } else if (board) {
           e.preventDefault();
           handleAdvanceWarmupStep();
-        } else if (canCheckWarmup) {
-          e.preventDefault();
-          handleCheckWarmup();
         } else if (isFlashcardStep && !revealed) {
           e.preventDefault();
           handleRevealCard();
@@ -833,27 +711,22 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     currentItem,
     recitationStatus,
     cardStep,
-    warmupFeedback,
-    ex1Options,
-    ex2Options,
-    ex4SpotBridgeOptions,
-    canCheckWarmup,
+    board,
     revealed,
-    progress.soundEnabled,
     handleStartPracticeFromListen,
-    handleCheckWarmup,
     handleAdvanceWarmupStep,
     handleRevealCard,
     handleRate,
   ]);
 
+  const summaryHadithId = (isRepeat && initialItems[0]?.hadithId) || currentHadithRequirement?.hadithId || JIBRIL_HADITH_ID;
   const masteryAfter = useMemo(
     () =>
       computeHadithMasteryMetrics(progress, HADITH_STAGES, {
-        hadithId: currentHadithRequirement?.hadithId ?? JIBRIL_HADITH_ID,
+        hadithId: summaryHadithId,
         contentOptions: CLIENT_CONTENT_OPTIONS,
       }),
-    [progress, currentHadithRequirement?.hadithId]
+    [progress, summaryHadithId]
   );
   const currentHadithTitle = currentHadithRequirement
     ? getHadith(currentHadithRequirement.hadithId, CLIENT_CONTENT_OPTIONS)?.title ?? ''
@@ -893,7 +766,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
   if (phase === 'summary') {
     return (
-      <div className="relative min-h-[100dvh] bg-[#14172b] text-[#faeccb] flex flex-col">
+      <div className="relative min-h-(--screen-h) bg-[#14172b] text-[#faeccb] flex flex-col">
         <LearningCloudBackdrop />
         <main
           data-testid="flashcard-session-summary"
@@ -910,11 +783,13 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[#f2b857]">
-                جلسة الحفظ اليومية
+                {isRepeat ? 'تمرين حرّ' : 'جلسة الحفظ اليومية'}
               </p>
               <h1 className="font-hadith text-2xl sm:text-3xl font-bold text-[#faeccb]">
                 {initialItems.length === 0
                   ? 'لا توجد بطاقات مستحقة الآن'
+                  : isRepeat
+                  ? 'أتممت إعادة الحديث!'
                   : isExtraPractice
                   ? 'اكتملت المراجعة الإضافية'
                   : 'اكتملت جلسة الحفظ اليومية!'}
@@ -953,7 +828,14 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
               </div>
             </div>
 
-            {currentHadithRequirement &&
+            {isRepeat && (
+              <p className="text-xs sm:text-sm text-[#b4bad6]" data-testid="repeat-schedule-note">
+                مواعيد مراجعاتك بقيت كما هي.
+              </p>
+            )}
+
+            {!isRepeat &&
+              currentHadithRequirement &&
               (currentHadithRequirement.missing === 'chain_boss' ||
                 currentHadithRequirement.missing === 'reviews') && (
                 <div
@@ -996,19 +878,10 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const isVoiceLoading = voiceState.status === 'loading';
   const isVoicePlaying = voiceState.status === 'playing';
   const isVoicePaused = voiceState.status === 'paused' || oralPauseTriggered;
-  const showNewCardStepper =
-    cardStep === 'listen' ||
-    cardStep === 'ex1_meaning' ||
-    cardStep === 'ex2_fill_blank' ||
-    cardStep === 'ex3_word_order' ||
-    cardStep === 'ex4_spot_bridge' ||
-    cardStep === 'ex5_mnemonic';
+  const inNewCardTrail = NEW_CARD_STEP_LABELS.some((s) => s.id === cardStep);
   const trailSteps = getNewCardTrailSteps(currentItem.card);
   const stepLabels = NEW_CARD_STEP_LABELS.filter((s) => trailSteps.includes(s.id));
   const activeStepIdx = stepLabels.findIndex((s) => s.id === cardStep);
-  const fillBlankWarmup = currentItem.card.fillBlank;
-  const wordOrderWarmup = currentItem.card.wordOrder;
-  const spotBridgeWarmup = currentItem.card.spotBridge;
   // What the character reacts to (all decisions are in logic/characterCues.ts).
   const characterSituation: SessionSituation = {
     cardId: currentItem.card.id,
@@ -1017,23 +890,162 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     describesPerson: currentItem.card.describesPerson,
     audioPlaying: isVoicePlaying,
     revealed,
-    feedback: warmupFeedback?.status ?? null,
-    partialNudge: partialNudgeActive,
+    feedback: reaction.kind === 'right' ? 'correct' : reaction.kind === 'settled' ? 'wrong' : null,
+    partialNudge: reaction.kind === 'hint' || reaction.kind === 'wrong',
     recorder: recitationStatus,
     recorderNotice,
     grade: revealed && recitation?.status === 'graded' ? recitation.grade : null,
     attempt: recitationAttempt,
   };
 
+  if (!revealed && (cardStep === 'listen' || EXERCISE_STEPS.has(cardStep))) {
+    const { card } = currentItem;
+    const puzzle = { format: formatCardText, reduced: reducedMotion, onTouch: tapLight };
+    const choice = (isRight: boolean) => applyCheck(checkChoice(attemptRef.current, isRight));
+    const finish = (explanation: string) => () => openBoardRef.current(explanation);
+    return (
+      <NewCardStage
+        stepKey={`${currentIndex}|${card.id}|${cardStep}`}
+        title={
+          cardStep === 'ex1_meaning'
+            ? card.comprehension.instruction
+            : cardStep === 'listen' && oralBridgeEnabled
+            ? 'أكمل المقطع بصوتك'
+            : STEP_TITLES[cardStep] ?? ''
+        }
+        labels={stepLabels.map((s) => s.label)}
+        current={activeStepIdx}
+        finished={attemptRef.current.solved && reaction.kind !== 'none'}
+        card={{
+          id: card.id,
+          tier: currentItem.tier,
+          step: cardStep,
+          name: `مقطع ${toArabicDigits(card.order)} · ${card.topicCue}`,
+        }}
+        position={Math.min(completedUniqueIds.length + 1, totalUniqueCards)}
+        total={totalUniqueCards}
+        situation={characterSituation}
+        charactersEnabled={progress.charactersEnabled}
+        event={reaction.count}
+        streak={streak}
+        flares={flares}
+        studentAway={cardStep === 'ex3_word_order'}
+        board={board}
+        onContinue={handleAdvanceWarmupStep}
+        announcement={REACTION_TEXT[reaction.kind]}
+        onExit={() => {
+          stopCardAudio();
+          onExit();
+        }}
+        action={
+          cardStep === 'listen' ? (
+            <PixelGoldButton data-testid="tier1-start-practice-btn" data-hover-sound="start" onClick={handleStartPracticeFromListen}>
+              ابدأ التدرّب
+            </PixelGoldButton>
+          ) : undefined
+        }
+      >
+        {cardStep === 'listen' && (
+          <ListenStep
+            words={cardWords}
+            audio={{
+              loading: isVoiceLoading,
+              playing: isVoicePlaying,
+              paused: isVoicePaused,
+              finished: audioHasFinished,
+              activeWord: activeWordIdx,
+              reachedWord: maxReachedWordIndex,
+            }}
+            soundEnabled={progress.soundEnabled}
+            errorMessage={voiceState.errorMessage}
+            onUseFreeVoice={progress.voiceSource === 'gemini' ? onSwitchToFreeVoice : undefined}
+            oral={{ enabled: oralBridgeEnabled, revealed: oralTextRevealed, shownWords: oralCutoffWordCount }}
+            onToggleAudio={() => {
+              if (isVoicePlaying) {
+                stopCardAudio();
+              } else {
+                setOralTextRevealed(false);
+                void playCardVoice(oralBridgeEnabled);
+              }
+            }}
+            onToggleOral={() => {
+              stopCardAudio();
+              const next = !oralBridgeEnabled;
+              setOralBridgeEnabled(next);
+              setOralTextRevealed(false);
+              setAudioHasFinished(false);
+              setMaxReachedWordIndex(-1);
+              if (next) void playCardVoice(true);
+            }}
+            onRevealOral={() => void handleOralRevealAndResume()}
+          />
+        )}
+        {cardStep === 'ex1_meaning' && (
+          <div data-testid="flashcard-step-ex1">
+            <MeaningPuzzle
+              {...puzzle}
+              options={ex1Options}
+              onCheck={(option) => choice(option === card.comprehension.correctAnswer)}
+              onDone={finish(card.comprehension.explanation)}
+            />
+          </div>
+        )}
+        {cardStep === 'ex2_fill_blank' && card.fillBlank && (
+          <div data-testid="flashcard-step-ex2">
+            <GapPuzzle
+              {...puzzle}
+              warmup={card.fillBlank}
+              options={ex2Options}
+              onCheck={(option) => choice(sameHadithWords(option, card.fillBlank!.correctAnswer))}
+              onDone={finish(card.fillBlank.explanation)}
+            />
+          </div>
+        )}
+        {cardStep === 'ex3_word_order' && card.wordOrder && (
+          <div data-testid="flashcard-step-ex3">
+            <StairsPuzzle
+              {...puzzle}
+              warmup={card.wordOrder}
+              tiles={wordBankTokens}
+              walker={progress.charactersEnabled}
+              onCheck={(placed) => applyCheck(checkOrder(attemptRef.current, card.wordOrder!.correctTokens, placed))}
+              onDone={finish(card.wordOrder.explanation)}
+            />
+          </div>
+        )}
+        {cardStep === 'ex4_spot_bridge' && card.spotBridge && (
+          <div data-testid="flashcard-step-ex4-spot-bridge">
+            <ThreadPuzzle
+              {...puzzle}
+              warmup={card.spotBridge}
+              options={ex4SpotBridgeOptions}
+              onCheck={(option) => choice(sameHadithWords(option, card.spotBridge!.correctAnswer))}
+              onDone={finish(card.spotBridge.explanation)}
+            />
+          </div>
+        )}
+      </NewCardStage>
+    );
+  }
+
   return (
     <div
       data-testid="flashcard-session-view"
-      className="relative min-h-[100dvh] bg-[#14172b] text-[#faeccb] flex flex-col"
+      className="relative min-h-(--screen-h) bg-[#14172b] text-[#faeccb] flex flex-col"
     >
-      <LearningCloudBackdrop />
+      {inNewCardTrail && currentItem.isNew ? (
+        <SessionSky dawn={activeStepIdx / stepLabels.length} />
+      ) : (
+        <LearningCloudBackdrop />
+      )}
 
       {/* Minimal Calm Session Header */}
-      <header className="relative z-20 max-w-3xl w-full mx-auto px-4 sm:px-6 pt-[calc(1rem+env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-20 max-w-3xl w-full mx-auto px-4 sm:px-6 pt-[calc(0.5rem+var(--safe-top))] pb-2 flex items-center justify-between gap-4">
+        {inNewCardTrail && currentItem.isNew ? (
+          <SkyVeil dawn={activeStepIdx / stepLabels.length} />
+        ) : (
+          <div className="pz-veil is-plain" aria-hidden="true" />
+        )}
         <button
           type="button"
           data-testid="flashcard-exit-btn"
@@ -1047,21 +1059,28 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
           <X className="w-4 h-4" />
         </button>
 
-        {/* Quiet Progress Bar */}
-        <div className="flex-1 max-w-md">
-          <div
-            role="progressbar"
-            aria-valuenow={progressRatio}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="h-2 rounded-full bg-[#121528] border border-[#f2b857]/20 overflow-hidden"
-          >
+        {inNewCardTrail && activeStepIdx >= 0 ? (
+          <StepPips
+            labels={stepLabels.map((step) => step.label)}
+            done={activeStepIdx + (revealed ? 1 : 0)}
+            current={activeStepIdx}
+          />
+        ) : (
+          <div className="flex-1 max-w-md">
             <div
-              className="h-full bg-gradient-to-l from-[#ffe496] to-[#d88928] transition-all duration-300"
-              style={{ width: `${progressRatio}%` }}
-            />
+              role="progressbar"
+              aria-valuenow={progressRatio}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-2 rounded-full bg-[#121528] border border-[#f2b857]/20 overflow-hidden"
+            >
+              <div
+                className="h-full bg-gradient-to-l from-[#ffe496] to-[#d88928] transition-all duration-300"
+                style={{ width: `${progressRatio}%` }}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="text-xs font-semibold text-[#b4bad6] tabular-nums whitespace-nowrap shrink-0 flex items-center gap-2">
           <Flame className="w-3.5 h-3.5 text-[#f2b857]" />
@@ -1105,581 +1124,6 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
               </span>
             </div>
 
-            {/* Subtle 5-Step Warm-up Trail for Tier 1 New Cards */}
-            {showNewCardStepper && activeStepIdx >= 0 && (
-              <div
-                data-testid="new-card-step-trail"
-                className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs"
-              >
-                {stepLabels.map((stepMeta, idx) => {
-                  const isDone = idx < activeStepIdx || (idx === activeStepIdx && revealed);
-                  const isCurrent = idx === activeStepIdx && !revealed;
-                  return (
-                    <div
-                      key={stepMeta.id}
-                      className={`flex-1 flex flex-col items-center gap-1 ${
-                        isCurrent
-                          ? 'text-[#ffe496] font-bold'
-                          : isDone
-                          ? 'text-[#f2b857]'
-                          : 'text-[#8990b5]'
-                      }`}
-                    >
-                      <div
-                        className={`w-full h-1 rounded-full transition-colors ${
-                          isDone
-                            ? 'bg-[#f2b857]'
-                            : isCurrent
-                            ? 'bg-[#ffe496] shadow-[0_0_8px_rgba(255,228,150,0.65)]'
-                            : 'bg-[#252a48]'
-                        }`}
-                      />
-                      <span>{stepMeta.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* ==================== SCREEN 1: LISTEN & GOLDEN READ FIRST (PLUS OPTIONAL ORAL BRIDGE) ==================== */}
-            {cardStep === 'listen' && !revealed && (
-              <div data-testid="flashcard-step-listen" className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base sm:text-lg font-bold text-[#faeccb]">
-                      {oralBridgeEnabled ? 'تحدي التسميع الصوتي: أكمل بصوتك' : 'استمع واقرأ المقطع بتركيز'}
-                    </h2>
-                    <p className="text-xs text-[#b4bad6]">
-                      {oralBridgeEnabled
-                        ? 'يُتلى أول المقطع ويُضاء، ثم يتوقف الصوت لتكمل الباقي غيباً من الذاكرة.'
-                        : 'تُضاء كل كلمة بالذهب الخالص مع تلاوتها قبل بدء التمارين.'}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {progress.soundEnabled && (
-                      <button
-                        type="button"
-                        data-testid="toggle-oral-bridge-btn"
-                        onClick={() => {
-                          stopCardAudio();
-                          const next = !oralBridgeEnabled;
-                          setOralBridgeEnabled(next);
-                          setOralTextRevealed(false);
-                          setAudioHasFinished(false);
-                          setMaxReachedWordIndex(-1);
-                          if (next) {
-                            void playCardVoice(true);
-                          }
-                        }}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                          oralBridgeEnabled
-                            ? 'bg-[#f2b857]/18 border-[#ffe496]/65 text-[#ffe496]'
-                            : 'bg-[#171b33] border-[#f2b857]/25 text-[#b4bad6] hover:text-[#faeccb]'
-                        }`}
-                      >
-                        <Mic className="w-3.5 h-3.5" />
-                        <span>أكمل بصوتك</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      data-testid="flashcard-audio-btn"
-                      disabled={isVoiceLoading || !progress.soundEnabled}
-                      onClick={() => {
-                        if (isVoicePlaying) {
-                          stopCardAudio();
-                        } else {
-                          setOralTextRevealed(false);
-                          void playCardVoice(oralBridgeEnabled);
-                        }
-                      }}
-                      className={`px-3.5 py-2 rounded-full text-xs font-semibold border inline-flex items-center gap-2 cursor-pointer transition-colors shrink-0 ${
-                        isVoicePlaying
-                          ? 'bg-[#212543] border-[#f2b857]/55 text-[#ffe496]'
-                          : 'bg-[#1a1e38] border-[#f2b857]/30 text-[#faeccb] hover:border-[#f2b857]/70'
-                      }`}
-                    >
-                      {isVoiceLoading ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f2b857]" />
-                      ) : isVoicePlaying ? (
-                        <Square className="w-3 h-3 fill-current text-[#ffe496]" />
-                      ) : audioHasFinished ? (
-                        <RotateCcw className="w-3.5 h-3.5 text-[#f2b857]" />
-                      ) : (
-                        <Volume2 className="w-3.5 h-3.5 text-[#f2b857]" />
-                      )}
-                      <span>
-                        {isVoiceLoading
-                          ? 'جاري التحميل...'
-                          : isVoicePlaying
-                          ? 'إيقاف الصوت'
-                          : audioHasFinished
-                          ? 'أعد الاستماع'
-                          : oralBridgeEnabled
-                          ? 'استمع لبداية المقطع'
-                          : 'استمع للمقطع'}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                {voiceState.errorMessage && (
-                  <div className="text-xs text-[#f2c8b8] bg-[#2d1a22] border border-[#c96a63]/50 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                    <span>{voiceState.errorMessage}</span>
-                    {progress.voiceSource === 'gemini' && (
-                      <button
-                        type="button"
-                        onClick={onSwitchToFreeVoice}
-                        className="underline font-bold text-[#ffe496] cursor-pointer"
-                      >
-                        استخدم الصوت المجاني
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                <div className="rounded-xl border border-[#f2b857]/24 bg-[#121528]/90 p-5 sm:p-7 space-y-4">
-                  <p
-                    data-testid="tier1-hadith-prose"
-                    data-reading-completed={audioHasFinished ? 'true' : 'false'}
-                    className="font-hadith text-2xl sm:text-[1.7rem] leading-[2.3] text-right"
-                  >
-                    {cardWords.map((word, idx) => {
-                      const isConcealedInOral =
-                        oralBridgeEnabled && !oralTextRevealed && idx >= oralCutoffWordCount;
-                      const state = resolveWordIlluminationState({
-                        wordIndex: idx,
-                        isPlaying: isVoicePlaying,
-                        activeWordIndex: activeWordIdx,
-                        maxReachedWordIndex,
-                        isCompleted: audioHasFinished,
-                      });
-                      const cls =
-                        state === 'active'
-                          ? 'hadith-word-active'
-                          : state === 'read'
-                          ? 'hadith-word-read'
-                          : 'hadith-word-unread';
-                      return (
-                        <React.Fragment key={`${idx}-${word}`}>
-                          {idx > 0 ? ' ' : ''}
-                          <span
-                            data-word-idx={idx}
-                            data-illumination={isConcealedInOral ? 'masked' : state}
-                            className={`hadith-word ${
-                              isConcealedInOral
-                                ? 'text-[#989ec2]/25 blur-[4px] select-none transition-all duration-300'
-                                : cls
-                            }`}
-                          >
-                            {word}
-                          </span>
-                        </React.Fragment>
-                      );
-                    })}
-                  </p>
-
-                  {oralBridgeEnabled && !oralTextRevealed && (
-                    <div
-                      data-testid="oral-pause-prompt"
-                      className="rounded-xl border border-[#f2b857]/40 bg-[#1a1d36]/95 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#ffe496] font-semibold">
-                        <PauseCircle className="w-5 h-5 text-[#f2b857] shrink-0" />
-                        <span>
-                          {isVoicePaused
-                            ? 'دورك الآن: أكمل المقطع بصوتك من الذاكرة'
-                            : 'استمع لمطلع المقطع ثم أكمل الباقي بصوتك'}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        data-testid="oral-reveal-resume-btn"
-                        onClick={() => void handleOralRevealAndResume()}
-                        className="tactile-gold px-4 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer shrink-0"
-                      >
-                        أظهر وأكمل التلاوة
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  data-testid="tier1-start-practice-btn"
-                  data-hover-sound="start"
-                  onClick={handleStartPracticeFromListen}
-                  className="tactile-gold w-full px-6 py-3.5 rounded-xl font-bold text-sm sm:text-base cursor-pointer inline-flex items-center justify-center gap-2"
-                >
-                  <span>ابدأ التدرّب ←</span>
-                </button>
-              </div>
-            )}
-
-            {/* ==================== EXERCISE 1: VERY EASY MEANING WARM-UP ==================== */}
-            {cardStep === 'ex1_meaning' && (
-              <div data-testid="flashcard-step-ex1" className="space-y-5">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold text-[#f2b857]">
-                    التمرين ١ · فهم المعنى العام
-                  </span>
-                  <h2 className="text-lg sm:text-xl font-bold text-[#faeccb]">
-                    {currentItem.card.comprehension.instruction}
-                  </h2>
-                </div>
-
-                <div className="space-y-2.5" data-testid="ex1-comprehension-options">
-                  {ex1Options.map((option, idx) => {
-                    const isSelected = selectedOption === option;
-                    const isCorrectOption =
-                      warmupFeedback && option === currentItem.card.comprehension.correctAnswer;
-                    const isWrongSelected =
-                      warmupFeedback && isSelected && warmupFeedback.status === 'wrong';
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        disabled={Boolean(warmupFeedback)}
-                        onClick={() => {
-                          playSoundEffect('tap', progress.soundEnabled);
-                          setSelectedOption(option);
-                        }}
-                        className={`tactile-twilight w-full text-right p-4 rounded-xl border-2 transition-colors cursor-pointer flex items-center justify-between gap-3 ${
-                          isCorrectOption
-                            ? 'bg-emerald-950/45 border-emerald-400/70 text-emerald-100'
-                            : isWrongSelected
-                            ? 'bg-[#2d1a22] border-[#c96a63] text-[#f5d5ce]'
-                            : isSelected
-                            ? 'bg-[#f2b857]/15 border-[#f2b857] text-[#faeccb]'
-                            : 'bg-[#121528]/85 border-[#f2b857]/20 text-[#faeccb] hover:border-[#f2b857]/55'
-                        }`}
-                      >
-                        <span className="text-base sm:text-lg font-medium">{option}</span>
-                        <span className="w-7 h-7 rounded-lg bg-[#181b30] border border-[#f2b857]/25 text-[#f2b857] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
-                          {toArabicDigits(idx + 1)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* ==================== EXERCISE 2: INTERACTIVE INLINE FILL-IN-THE-BLANK ==================== */}
-            {cardStep === 'ex2_fill_blank' && fillBlankWarmup && (
-              <div data-testid="flashcard-step-ex2" className="space-y-5">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold text-[#f2b857]">
-                    التمرين ٢ · إكمال اللفظ النبوي
-                  </span>
-                  <h2 className="text-lg sm:text-xl font-bold text-[#faeccb]">
-                    {fillBlankWarmup.instruction}
-                  </h2>
-                </div>
-
-                <div className="rounded-xl border border-[#f2b857]/28 bg-[#121528]/90 p-5 sm:p-6">
-                  <p className="font-hadith text-xl sm:text-2xl leading-[2.25] text-[#faeccb]">
-                    {formatCardText(fillBlankWarmup.beforeBlank)}{' '}
-                    <span
-                      data-testid="inline-hadith-blank"
-                      className={`inline align-baseline px-2.5 pb-0.5 mx-1 border-b-2 transition-colors duration-150 ${
-                        warmupFeedback
-                          ? warmupFeedback.status === 'correct'
-                            ? 'border-emerald-400 text-emerald-300 bg-emerald-400/10 rounded-t-md font-bold'
-                            : 'border-[#c96a63] text-[#f5d5ce] bg-[#2d1a22]/85 rounded-t-md font-bold'
-                          : selectedOption
-                          ? 'border-[#ffe496] text-[#ffe496] bg-[#f2b857]/15 rounded-t-md font-bold shadow-[0_2px_12px_rgba(242,184,87,0.2)]'
-                          : 'border-[#f2b857]/80 text-[#f2b857]/75'
-                      }`}
-                    >
-                      {selectedOption
-                        ? formatCardText(selectedOption)
-                        : '\u00A0\u00A0........\u00A0\u00A0'}
-                    </span>{' '}
-                    {formatCardText(fillBlankWarmup.afterBlank)}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="ex2-fill-options">
-                  {ex2Options.map((option, idx) => {
-                    const isSelected = selectedOption === option;
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        disabled={Boolean(warmupFeedback)}
-                        onClick={() => {
-                          playSoundEffect('tap', progress.soundEnabled);
-                          setSelectedOption(option);
-                        }}
-                        className={`tactile-twilight text-right p-4 rounded-xl border-2 transition-colors cursor-pointer flex items-center justify-between gap-3 ${
-                          isSelected
-                            ? 'bg-[#f2b857]/15 border-[#f2b857] text-[#faeccb]'
-                            : 'bg-[#121528]/85 border-[#f2b857]/20 text-[#faeccb] hover:border-[#f2b857]/55'
-                        }`}
-                      >
-                        <span className="font-hadith text-lg sm:text-xl leading-relaxed">
-                          {formatCardText(option)}
-                        </span>
-                        <span className="w-7 h-7 rounded-lg bg-[#181b30] border border-[#f2b857]/25 text-[#f2b857] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
-                          {toArabicDigits(idx + 1)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* ==================== EXERCISE 3: GUIDED 3-4 CHUNK SENTENCE ORDERING ==================== */}
-            {cardStep === 'ex3_word_order' && wordOrderWarmup && (
-              <div data-testid="flashcard-step-ex3" className="space-y-4">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold text-[#f2b857]">
-                    التمرين ٣ · ترتيب العبارات ({toArabicDigits(wordBankTokens.length)} أجزاء)
-                  </span>
-                  <h2 className="text-lg sm:text-xl font-bold text-[#faeccb]">
-                    {wordOrderWarmup.instruction}
-                  </h2>
-                </div>
-
-                {wordOrderWarmup.contextPrompt && (
-                  <div className="rounded-xl border border-[#f2b857]/20 bg-[#121528]/80 px-4 py-3">
-                    <p className="font-hadith text-lg sm:text-xl text-[#faeccb]/90">
-                      {formatCardText(wordOrderWarmup.contextPrompt)}
-                    </p>
-                  </div>
-                )}
-
-                {/* Slot Assembly Tray */}
-                <div
-                  data-testid="word-order-tray"
-                  className="rounded-xl border-2 border-[#f2b857]/30 bg-[#121528]/90 p-4 space-y-3"
-                >
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {orderedSlots.map((tok, slotIdx) => {
-                      const isLocked = Boolean(lockedSlotMask[slotIdx]);
-                      const isMisplaced = Boolean(misplacedSlotMask[slotIdx]);
-
-                      if (!tok) {
-                        return (
-                          <div
-                            key={`empty-${slotIdx}`}
-                            data-testid={`word-slot-${slotIdx}`}
-                            className="min-w-[7rem] h-11 px-3 rounded-xl border border-dashed border-[#989ec2]/30 bg-[#161a30]/75 inline-flex items-center justify-center text-xs text-[#989ec2]/75"
-                          >
-                            الموضع {toArabicDigits(slotIdx + 1)}
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <button
-                          key={tok.uid}
-                          type="button"
-                          data-testid={`word-slot-${slotIdx}`}
-                          data-slot-state={
-                            isLocked ? 'locked' : isMisplaced ? 'misplaced' : 'placed'
-                          }
-                          disabled={Boolean(warmupFeedback) || isLocked}
-                          onClick={() => handleRemoveSlotToken(slotIdx)}
-                          className={`font-hadith text-lg sm:text-xl px-3.5 py-2 rounded-xl border inline-flex items-center gap-2 transition-colors ${
-                            isLocked
-                              ? 'bg-[#f2b857]/20 border-[#f2b857] text-[#ffe28a] cursor-default shadow-[0_0_12px_rgba(242,184,87,0.2)]'
-                              : isMisplaced
-                              ? 'tactile-twilight bg-[#2d1a22] border-[#c96a63] text-[#f5d5ce] cursor-pointer hover:bg-[#3a222c]'
-                              : 'tactile-twilight bg-[#f2b857]/15 border-[#f2b857]/60 text-[#faeccb] cursor-pointer hover:bg-[#f2b857]/25'
-                          }`}
-                        >
-                          {isLocked && <Lock className="w-3.5 h-3.5 text-[#f2b857] shrink-0" />}
-                          <span>{formatCardText(tok.text)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {partialNudgeActive && !warmupFeedback && (
-                    <div
-                      data-testid="partial-credit-hint"
-                      className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f2b857]/15 text-xs sm:text-sm"
-                    >
-                      <span className="text-[#f2b857] inline-flex items-center gap-1.5">
-                        <Lightbulb className="w-4 h-4 shrink-0" />
-                        <span>ثبّتنا لك المواضع الصحيحة بالذهب — بدّل الموضعين المتبقّيين فقط.</span>
-                      </span>
-                      {misplacedSlotMask.some(Boolean) && (
-                        <button
-                          type="button"
-                          onClick={handleClearMisplacedSlots}
-                          className="text-xs font-semibold text-[#f5d5ce] bg-[#2d1a22] border border-[#c96a63]/55 px-3 py-1 rounded-lg hover:bg-[#3a222c] cursor-pointer"
-                        >
-                          أفرغ غير المتطابق
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Bank of 3-4 Natural Arabic Phrase Chunks (zero distractors) */}
-                <div
-                  data-testid="ex3-word-bank"
-                  className="flex flex-wrap items-center justify-center gap-2.5 pt-1"
-                >
-                  {wordBankTokens.map((tok) => {
-                    const isUsed = placedIdsSet.has(tok.uid);
-                    return (
-                      <button
-                        key={tok.uid}
-                        type="button"
-                        disabled={isUsed || Boolean(warmupFeedback)}
-                        onClick={() => handlePlaceBankToken(tok)}
-                        className={`font-hadith text-lg sm:text-xl px-3.5 py-2 rounded-xl border ${
-                          isUsed
-                            ? 'bg-[#181b30]/60 border-dashed border-[#989ec2]/20 cursor-default'
-                            : 'tactile-twilight bg-[#202442]/95 border-[#f2b857]/25 text-[#faeccb] hover:border-[#f2b857] cursor-pointer'
-                        }`}
-                      >
-                        <span className={isUsed ? 'invisible' : ''}>{formatCardText(tok.text)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* ==================== EXERCISE 4: TARTEEL SPOT-BRIDGE ("WHAT COMES NEXT?") ==================== */}
-            {cardStep === 'ex4_spot_bridge' && spotBridgeWarmup && (
-              <div data-testid="flashcard-step-ex4-spot-bridge" className="space-y-5">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold text-[#f2b857]">
-                    التمرين ٤ · جسر الاستذكار (الربط المتصل)
-                  </span>
-                  <h2 className="text-lg sm:text-xl font-bold text-[#faeccb]">
-                    {spotBridgeWarmup.instruction}
-                  </h2>
-                </div>
-
-                <div className="rounded-xl border border-[#ffe496]/35 bg-[#121528]/92 p-5 sm:p-6 text-center space-y-2">
-                  <p className="text-xs text-[#989ec2]">موضع الانطلاق من المقطع:</p>
-                  <p
-                    data-testid="spot-bridge-anchor-clause"
-                    className="font-hadith text-xl sm:text-2xl text-[#ffe496] leading-relaxed"
-                  >
-                    «{formatCardText(spotBridgeWarmup.anchorClause)}»
-                  </p>
-                </div>
-
-                <div
-                  className="grid grid-cols-1 gap-2.5"
-                  data-testid="ex4-spot-bridge-options"
-                >
-                  {ex4SpotBridgeOptions.map((option, idx) => {
-                    const isSelected = selectedOption === option;
-                    const isCorrectOption =
-                      warmupFeedback &&
-                      normalizeArabicForTyping(option) ===
-                        normalizeArabicForTyping(spotBridgeWarmup.correctAnswer);
-                    const isWrongSelected =
-                      warmupFeedback && isSelected && warmupFeedback.status === 'wrong';
-
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        disabled={Boolean(warmupFeedback)}
-                        onClick={() => {
-                          playSoundEffect('tap', progress.soundEnabled);
-                          setSelectedOption(option);
-                        }}
-                        className={`tactile-twilight w-full text-right p-4 rounded-xl border-2 transition-colors cursor-pointer flex items-center justify-between gap-3 ${
-                          isCorrectOption
-                            ? 'bg-emerald-950/45 border-emerald-400/70 text-emerald-100'
-                            : isWrongSelected
-                            ? 'bg-[#2d1a22] border-[#c96a63] text-[#f5d5ce]'
-                            : isSelected
-                            ? 'bg-[#f2b857]/15 border-[#f2b857] text-[#faeccb]'
-                            : 'bg-[#121528]/85 border-[#f2b857]/20 text-[#faeccb] hover:border-[#f2b857]/55'
-                        }`}
-                      >
-                        <span className="font-hadith text-lg sm:text-xl leading-relaxed">
-                          {formatCardText(option)}
-                        </span>
-                        <span className="w-7 h-7 rounded-lg bg-[#181b30] border border-[#f2b857]/25 text-[#f2b857] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
-                          {toArabicDigits(idx + 1)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Warm-up Check / Coaching Banner / Continue Footer (Exercises 1-4) */}
-            {(cardStep === 'ex1_meaning' ||
-              cardStep === 'ex2_fill_blank' ||
-              cardStep === 'ex3_word_order' ||
-              cardStep === 'ex4_spot_bridge') && (
-              <div className="pt-2 space-y-3">
-                {warmupFeedback ? (
-                  <div
-                    data-testid="warmup-feedback-banner"
-                    className={`rounded-xl border p-4 space-y-3 ${
-                      warmupFeedback.status === 'correct'
-                        ? 'bg-[#152824]/90 border-emerald-400/45 text-emerald-100'
-                        : 'bg-[#2d1a22]/95 border-[#c96a63] text-[#f5d5ce]'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      {warmupFeedback.status === 'correct' ? (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-                      ) : (
-                        <Lightbulb className="w-5 h-5 text-[#e59d95] shrink-0 mt-0.5" />
-                      )}
-                      <div className="space-y-1 text-xs sm:text-sm">
-                        <div className="font-bold">
-                          {warmupFeedback.status === 'correct'
-                            ? 'أحسنت! إجابة دقيقة'
-                            : 'توجيه لطيف للتثبيت:'}
-                        </div>
-                        {warmupFeedback.correctDisplay && (
-                          <div className="font-hadith text-base sm:text-lg text-[#ffe496]">
-                            الصواب: {warmupFeedback.correctDisplay}
-                          </div>
-                        )}
-                        <p className="leading-relaxed opacity-90">
-                          {formatCardText(warmupFeedback.explanation)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      data-testid="warmup-continue-btn"
-                      onClick={handleAdvanceWarmupStep}
-                      className="tactile-gold w-full px-6 py-3 rounded-xl font-bold text-sm sm:text-base cursor-pointer"
-                    >
-                      التالي ←
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="warmup-check-btn"
-                    disabled={!canCheckWarmup}
-                    onClick={handleCheckWarmup}
-                    className={`w-full px-6 py-3.5 rounded-xl font-bold text-sm sm:text-base transition-all ${
-                      canCheckWarmup
-                        ? 'tactile-gold cursor-pointer'
-                        : 'bg-[#202442] border border-[#989ec2]/20 text-[#8990b5] cursor-not-allowed'
-                    }`}
-                  >
-                    تحقق
-                  </button>
-                )}
-              </div>
-            )}
 
             {/* ==================== EXERCISE 5 & TIER 2/3 FLASHCARD FRONT ==================== */}
             {!revealed &&
@@ -2034,7 +1478,8 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                                 : 'text-[#b4bad6]'
                             }`}
                           >
-                            {toArabicDigits(idx + 1)} · {intervalLabel}
+                            {toArabicDigits(idx + 1)}
+                            {(!isRepeat || rating === 'again') && ` · ${intervalLabel}`}
                           </span>
                         </button>
                       );

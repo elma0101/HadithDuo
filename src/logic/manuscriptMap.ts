@@ -20,6 +20,8 @@ import { getLocalDateIso } from './dates';
 import { NAWAWI_FORTY_HADITHS, NAWAWI_THEMATIC_VOLUMES, NawawiHadithEntry } from '../data/nawawiForty';
 import { formatHadithText, getScheduleDay, isStageUnlocked, UserProgress } from './lessonEngine';
 import {
+  buildRepeatQueue,
+  type DailySessionItem,
   buildDailyFlashcardQueue,
   DailyQueueSummary,
   getFlashcardMasteryContribution,
@@ -631,6 +633,23 @@ export function createProgressionContext(ctx: SessionContext = {}): ProgressionC
 /** Applies the unlock and badge rules for this build's content. */
 export function applyProgressionRules(progress: UserProgress, ctx: SessionContext = {}): UserProgress {
   return applyHadithProgression(progress, createProgressionContext(ctx));
+}
+
+/** The cards to repeat for one hadith (empty when none was met yet or it is locked). */
+export function getRepeatItemsForProgress(
+  progress: UserProgress,
+  hadithId: string,
+  ctx: SessionContext = {}
+): DailySessionItem[] {
+  const contentOptions = ctx.contentOptions ?? {};
+  const status = progress.hadithStates?.[hadithId]?.status;
+  if (status !== 'learned' && status !== 'learning') return [];
+  return buildRepeatQueue({
+    hadithId,
+    cards: getHadithCards(hadithId, contentOptions),
+    flashcardStates: progress.flashcardStates ?? {},
+    learned: status === 'learned',
+  });
 }
 
 /** Today's session: due reviews of every learning/learned hadith + new cards of the current one. */

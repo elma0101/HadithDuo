@@ -17,7 +17,7 @@ import {
   assessRecitationAudio,
   fetchRecitationStatus,
   type RecitationAvailability,
-  RecitationApiError,
+  recitationProblemMessage,
   type RecitationTargetType,
 } from '../utils/recitationApi';
 import { playSoundEffect } from '../utils/sound';
@@ -140,11 +140,7 @@ export const RecitationRecorder: React.FC<RecitationRecorderProps> = ({
         }
       } catch (err) {
         if (controller.signal.aborted) return;
-        setMessage(
-          err instanceof RecitationApiError
-            ? `${err.message} يمكنك إظهار النص والتقييم الذاتي كالمعتاد.`
-            : 'تعذر تحليل التسميع حالياً. يمكنك إظهار النص والتقييم الذاتي كالمعتاد.'
-        );
+        setMessage(recitationProblemMessage(err));
       } finally {
         if (abortRef.current === controller) abortRef.current = null;
         setAnalysing(false);

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { getContentVersion } from '../src/content/contentVersion.ts';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import type { Express } from 'express';
@@ -66,7 +67,7 @@ test('production mode: health, recitation and /privacy only; no TTS or dev route
   };
   await withApp({ dev: { afterJson: devTts } }, async (base) => {
     const health = await (await fetch(`${base}/api/health`)).json();
-    assert.deepEqual(health, { ok: true, recitationAvailable: true });
+    assert.deepEqual(health, { ok: true, recitationAvailable: true, contentVersion: getContentVersion() });
     for (const route of ['/api/tts', '/api/tts/timestamps', '/api/dev/content']) {
       assert.equal((await fetch(`${base}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 404, route);
     }

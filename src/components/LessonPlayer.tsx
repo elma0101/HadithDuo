@@ -797,7 +797,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         data-testid="tier-complete-summary"
         data-tier={tierEvaluation.tier}
         data-tier4-clean={isCleanBlindPass ? 'true' : 'false'}
-        className="relative min-h-[100dvh] bg-[#14172b] text-[#faeccb] flex items-center justify-center p-4 sm:p-6 overflow-x-hidden"
+        className="relative min-h-(--screen-h) bg-[#14172b] text-[#faeccb] flex items-center justify-center p-4 sm:p-6 overflow-x-hidden"
       >
         <LearningCloudBackdrop />
         <div className="relative z-10 max-w-lg w-full bg-[#181b30]/94 backdrop-blur-md border border-[#f2b857]/40 rounded-3xl p-6 sm:p-9 text-center space-y-5 shadow-[inset_0_0_32px_rgba(242,184,87,0.09),0_18px_48px_rgba(7,9,20,0.65)]">
@@ -965,7 +965,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             ? 'ninety-gate-summary'
             : 'stage-complete-celebration'
         }
-        className="relative min-h-[100dvh] bg-[#14172b] text-[#faeccb] flex items-center justify-center p-4 sm:p-6 overflow-x-hidden"
+        className="relative min-h-(--screen-h) bg-[#14172b] text-[#faeccb] flex items-center justify-center p-4 sm:p-6 overflow-x-hidden"
       >
         <LearningCloudBackdrop />
         <div className="relative z-10 max-w-lg w-full bg-[#181b30]/94 backdrop-blur-md border border-[#f2b857]/40 rounded-3xl p-7 sm:p-10 text-center space-y-6 shadow-[inset_0_0_32px_rgba(242,184,87,0.09),0_18px_48px_rgba(7,9,20,0.65)]">
@@ -1142,11 +1142,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   ];
 
   return (
-    <div className="relative min-h-[100dvh] w-full bg-[#14172b] text-[#faeccb] flex flex-col overflow-x-hidden">
+    <div className="relative min-h-(--screen-h) w-full bg-[#14172b] text-[#faeccb] flex flex-col overflow-x-clip">
       <LearningCloudBackdrop />
 
       {/* Top Lesson Progress Header */}
-      <header className="relative z-20 border-b border-[#f2b857]/20 bg-[#181b30]/88 backdrop-blur-md sticky top-0 pt-[env(safe-area-inset-top)]">
+      <header className="relative z-20 border-b border-[#f2b857]/20 bg-[#181b30]/88 backdrop-blur-md sticky top-0 pt-[var(--safe-top)]">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2.5 sm:gap-4">
           <button
             type="button"

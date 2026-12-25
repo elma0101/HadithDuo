@@ -8,6 +8,7 @@
 import express, { type Express, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getContentVersion } from '../src/content/contentVersion.ts';
 import { createCorsMiddleware } from './cors.ts';
 import { PRIVACY_POLICY_HTML } from './privacy.ts';
 import {
@@ -64,6 +65,7 @@ export async function createApp(options: AppOptions): Promise<Express> {
     res.json({
       ok: true,
       recitationAvailable: Boolean(options.transcriptionProvider),
+      contentVersion: getContentVersion(),
       ...(options.production ? {} : options.health),
     });
   });

@@ -57,7 +57,7 @@ jobs:
           curl -sf http://localhost:3000/api/health
           echo
           echo "GET /"
-          curl -sf http://localhost:3000/ | grep -q '<div id="root"></div>'
+          curl -sf http://localhost:3000/ | grep -q '<div id="root">'
           echo "HTML page served"
           kill "$SERVER_PID" || true
           pkill -f "server.ts --production" || true

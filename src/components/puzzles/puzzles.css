@@ -1,0 +1,239 @@
+/* ------------------------------------------------------------------------
+ * New-card session: puzzles above the clouds (docs/design/puzzles).
+ * Art in public/session, 2 CSS px per art pixel. The picture of an object is a
+ * border-image on ::before, behind the text, with a plain colour under it.
+ * Light = right, evening shade = wrong; no green and no red.
+ * ---------------------------------------------------------------------- */
+.pz-stage, .pz-sky, .pz-foot {
+  --pz-spring: cubic-bezier(.2, .9, .3, 1.3);
+  --pz-ink: #38230f;
+  --pz-right-ink: #a5560c;
+}
+.pz-stage {
+  position: relative;
+  min-height: var(--screen-h);
+  overflow-x: clip;
+  color: var(--ui-cream);
+  background: #14142e;
+}
+.pz-stage *, .pz-sky * { image-rendering: pixelated; }
+
+/* setting */
+.pz-sky { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: #14142e; z-index: 0; }
+.pz-sky-art {
+  position: absolute; top: 0; left: 50%;
+  background: url('/session/sky.png') 0 0 / 100% 100%;
+  transition: transform 1.6s cubic-bezier(.4, 0, .2, 1);
+}
+.pz-cloud { position: absolute; left: 0; width: calc(100% + 864px); background-repeat: repeat-x; transition: filter 1.6s; }
+.pz-cloud.is-far { height: 220px; bottom: -14px; background-image: url('/splash/splash-cloud-far.png'); background-size: 864px 220px; animation: pz-drift 90s linear infinite; }
+.pz-cloud.is-near { height: 180px; bottom: -92px; background-image: url('/splash/splash-cloud-near.png'); background-size: 864px 180px; animation: pz-drift 55s linear infinite reverse; }
+@keyframes pz-drift { from { transform: translateX(-864px); } to { transform: none; } }
+.pz-sky[data-paused] .pz-cloud { animation-play-state: paused; }
+
+/* top */
+.pz-veil {
+  position: fixed; z-index: -1; inset: 0 0 auto; height: calc(var(--safe-top) + 62px); overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+}
+.pz-veil.is-plain { background: #14172b; }
+.pz-top {
+  position: sticky; top: 0; z-index: 4; /* stays under the status bar */
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  max-width: 480px; margin: 0 auto; padding: calc(8px + var(--safe-top)) 12px 0;
+}
+.pz-exit { display: grid; place-items: center; width: 44px; height: 44px; flex: none; color: var(--ui-soft); cursor: pointer; border-radius: 12px; }
+.pz-exit:focus-visible { outline: 3px solid var(--ui-gold); }
+.pz-count { min-width: 44px; flex: none; text-align: center; font: 600 14px/1 var(--font-ui); color: var(--ui-soft); font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 #14142e, 2px 0 0 #14142e, -2px 0 0 #14142e, 0 -2px 0 #14142e; }
+.pz-pips { display: flex; justify-content: center; gap: 12px; }
+.pz-pips i { position: relative; width: 26px; height: 26px; background: url('/session/pip-off.png') 0 0 / 26px; image-rendering: pixelated; }
+.pz-pips i[data-on] { background-image: url('/session/pip-on.png'); animation: pz-pop .5s var(--pz-spring, ease-out); }
+.pz-pips i + i::before { content: ''; position: absolute; left: 27px; top: 12px; width: 10px; height: 2px; background: repeating-linear-gradient(90deg, #6d76b8 0 2px, transparent 2px 4px); }
+.pz-title {
+  display: grid; align-content: center; min-height: 58px; margin: 4px 6px 0; outline: none;
+  text-align: center; font: 700 20px/1.4 var(--font-ui);
+  text-shadow: 0 2px 0 #14142e, 2px 0 0 #14142e, -2px 0 0 #14142e, 0 -2px 0 #14142e;
+}
+.pz-main { position: relative; z-index: 3; max-width: 440px; margin: 0 auto; padding: 0 14px; }
+
+/* characters */
+.pz-cast {
+  position: fixed; z-index: 2; left: 50%; bottom: calc(34px + var(--safe-bottom));
+  width: 224px; height: 134px; margin-left: -112px; pointer-events: none;
+  transition: transform .45s cubic-bezier(.2, .9, .3, 1.1), opacity .3s;
+}
+.pz-cast[data-hidden] { opacity: 0; }
+.pz-student, .pz-lantern { position: absolute; bottom: 14px; z-index: 2; }
+.pz-student { right: 6px; }
+.pz-lantern { left: 10px; }
+.pz-rug { position: absolute; inset: auto 0 0; height: 48px; z-index: 1; background: url('/session/rug.png') 0 0 / 224px 48px; }
+.pz-glow { position: absolute; left: 66px; bottom: 62px; width: 0; height: 0; }
+.pz-glow i { --s: 136px; position: absolute; width: var(--s); height: var(--s); left: calc(var(--s) / -2); top: calc(var(--s) / -2); mix-blend-mode: screen; background: url('/session/glow-1.png') 0 0 / 100% 100%; }
+.pz-glow[data-size='2'] i { --s: 192px; background-image: url('/session/glow-2.png'); }
+.pz-glow[data-size='3'] i { --s: 264px; background-image: url('/session/glow-3.png'); }
+.pz-glow i[data-flare] { animation: pz-flare .9s steps(9); }
+@keyframes pz-flare { 30% { scale: 1.9; } }
+
+/* objects */
+.pz-obj { position: relative; isolation: isolate; }
+.pz-obj::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 0 solid transparent; }
+.pz-page { margin: 18px 2px 0; padding: 32px 26px 28px; color: var(--pz-ink); animation: pz-rise .5s cubic-bezier(.2, .9, .3, 1.05) both; }
+@keyframes pz-rise { from { opacity: 0; transform: translateY(24px); } }
+.pz-page::before {
+  border-image: url('/session/page.png') 14 fill / 28px round;
+  background: linear-gradient(#f6e7c3, #f6e7c3) 50% / calc(100% - 40px) calc(100% - 40px) no-repeat;
+}
+.pz-page::after { content: ''; position: absolute; left: calc(50% - 26px); top: -18px; width: 52px; height: 52px; background: url('/session/medal.png') 0 0 / 52px; }
+.pz-page.is-lit { box-shadow: 0 0 0 4px #ffe9a8aa, 0 0 0 10px #ffdf8f55; }
+.pz-page.is-lit::before { border-image-source: url('/session/page-lit.png'); }
+.pz-had { font: 700 26px/2 var(--font-hadith); text-align: center; }
+.pz-page.is-long .pz-had { font-size: 22px; line-height: 1.95; }
+.pz-page.is-longest .pz-had { font-size: 20px; line-height: 1.85; }
+.pz-w { display: inline-block; transition: color .25s, transform .25s var(--pz-spring); }
+.pz-w[data-wait] { color: #a58a5e; }
+.pz-w[data-on] { color: var(--pz-right-ink); transform: translateY(-5px); }
+.pz-w[data-illumination='masked'] { color: #b59b7055; filter: blur(4px); user-select: none; }
+.pz-ink { color: var(--pz-right-ink); }
+.pz-nowrap { white-space: nowrap; }
+
+.pz-word {
+  min-height: 54px; padding: 7px 20px 13px; color: var(--pz-ink);
+  font: 700 20px/1.65 var(--font-hadith); text-align: center; cursor: grab;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: opacity .25s;
+}
+.pz-word::before {
+  border-image: url('/session/word.png') 9 10 11 10 fill / 18px 20px 22px 20px stretch;
+  background: linear-gradient(var(--p, #f6e7c3), var(--p, #f6e7c3)) 50% / calc(100% - 24px) calc(100% - 24px) no-repeat;
+}
+.pz-word.is-lit { --p: #fff3cb; }
+.pz-word.is-lit::before { border-image-source: url('/session/word-lit.png'); }
+.pz-word.is-dim { --p: #a7a0cc; color: #2d2856; animation: pz-shake .42s; }
+.pz-word.is-dim::before { border-image-source: url('/session/word-dim.png'); }
+.pz-word.is-gone { opacity: 0; pointer-events: none; }
+.pz-word.is-lifted { z-index: 20; cursor: grabbing; filter: drop-shadow(0 12px 0 #0d0f2a66); }
+.pz-word:focus-visible, .pz-scroll:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 2px; border-radius: 12px; }
+@keyframes pz-shake { 20% { translate: -6px; } 40% { translate: 5px; } 60% { translate: -3px; } 80% { translate: 2px; } }
+@keyframes pz-pop { 40% { scale: 1.2; } }
+.pz-tray { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 8px; margin-top: 18px; }
+
+/* listen */
+.pz-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+.pz-chip {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 16px; cursor: pointer;
+  border-radius: 14px; background: #1b1e44; color: var(--ui-cream); font: 600 14px/1.4 var(--font-ui);
+  box-shadow: inset 0 0 0 2px #57508a;
+}
+.pz-chip[aria-pressed='true'] { color: #ffd987; box-shadow: inset 0 0 0 2px #dba143; }
+.pz-chip:disabled { opacity: .55; cursor: default; }
+.pz-chip:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 2px; }
+.pz-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; margin-top: 16px; padding: 10px 14px; border-radius: 14px; background: #1b1e44; text-align: center; font: 600 14px/1.6 var(--font-ui); }
+
+/* scrolls */
+.pz-scrolls { display: grid; gap: 12px; padding-top: 14px; }
+.pz-scroll {
+  position: relative; display: flex; justify-content: center; width: 100%; min-height: 64px; cursor: pointer;
+  color: var(--pz-ink); font: 600 17px/1.5 var(--font-ui); transition: opacity .3s; -webkit-tap-highlight-color: transparent;
+}
+.pz-roller { position: relative; z-index: 2; flex: none; width: 20px; border: 0 solid transparent; border-image: url('/session/roller.png') 6 0 fill / 12px 0 stretch; }
+.pz-paper { flex: none; display: grid; align-items: center; justify-content: center; width: calc(100% - 32px); margin: 8px -4px; overflow: hidden; transition: width .42s steps(14); }
+.pz-paper::before {
+  border-image: url('/session/sheet.png') 3 6 3 6 fill / 6px 12px stretch;
+  background: linear-gradient(var(--p, #f6e7c3), var(--p, #f6e7c3)) 50% / calc(100% - 24px) calc(100% - 12px) no-repeat;
+}
+/* The text keeps its open width while the paper rolls, so no line ever moves. */
+.pz-paper > span { width: calc(min(100vw, 440px) - 60px); padding: 8px 14px; text-align: center; transition: opacity .3s; }
+.pz-paper[data-closed] { width: 24px; }
+.pz-paper[data-closed] > span { opacity: 0; }
+.pz-scroll.is-shut { cursor: default; }
+.pz-scroll.is-gone { opacity: 0; pointer-events: none; }
+.pz-scroll.is-lit { --p: #fff3cb; }
+.pz-scroll.is-lit .pz-roller { border-image-source: url('/session/roller-lit.png'); }
+.pz-scroll.is-lit .pz-paper::before { border-image-source: url('/session/sheet-lit.png'); }
+.pz-scroll.is-dim, .pz-scroll.is-shut { --p: #a7a0cc; color: #2d2856; }
+.pz-scroll.is-dim { animation: pz-shake .42s; }
+.pz-scroll.is-dim .pz-roller, .pz-scroll.is-shut .pz-roller { border-image-source: url('/session/roller-dim.png'); }
+.pz-scroll.is-dim .pz-paper::before, .pz-scroll.is-shut .pz-paper::before { border-image-source: url('/session/sheet-dim.png'); }
+.pz-seal { position: absolute; z-index: 4; left: -8px; top: calc(50% - 18px); width: 36px; height: 36px; background: url('/session/seal.png') 0 0 / 36px; animation: pz-stamp .4s var(--pz-spring) both; }
+@keyframes pz-stamp { from { scale: 2.4; opacity: 0; } }
+
+/* gap */
+.pz-slot { display: inline-block; vertical-align: middle; min-width: 72px; max-width: 100%; height: 46px; margin: 0 3px; background: #ead6a6; outline: 2px dashed #b98d50; outline-offset: -2px; transition: background .15s; }
+.pz-slot[data-over] { background: #ffe7a6; }
+
+/* staircase: centred, so every step shows a ledge on both sides. --top: the first step's
+   narrowest width; the rest of the screen's width goes into the ledges, up to 28 px each. */
+.pz-stairs { --h: 64px; position: relative; margin-top: 30px; padding: 0; list-style: none; }
+.pz-many .pz-stairs { --h: 54px; margin-top: 22px; }
+.pz-step { position: relative; height: var(--h); width: calc(100% - (var(--n) - 1 - var(--i)) * min(56px, (100% - var(--top)) / (var(--n) - 1))); margin: -2px auto 0; }
+.pz-ghost { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px 10px 4px 18px; color: #a9b0ee; font: 700 20px/1.35 var(--font-hadith); }
+.pz-ghost::before { border-image: url('/session/step-ghost.png') 8 5 5 5 fill / 16px 10px 10px 10px stretch; }
+.pz-step[data-over] .pz-ghost::before { filter: brightness(1.7); }
+.pz-step .pz-word { --p: #dcb983; position: absolute; inset: 0; display: grid; place-items: center; width: 100%; min-height: 0; padding: 16px 14px 6px 20px; font-size: 20px; line-height: 1.2; }
+.pz-step .pz-word::before { border-image: url('/session/step.png') 8 7 7 7 fill / 16px 14px 14px 14px stretch; }
+.pz-step .pz-word.is-lit { --p: #ffdc8c; }
+.pz-step .pz-word.is-lit::before { border-image-source: url('/session/step-lit.png'); }
+.pz-step .pz-word.is-dim { --p: #8882b6; }
+.pz-step .pz-word.is-dim::before { border-image-source: url('/session/step-dim.png'); }
+.pz-many .pz-word { font-size: 18px; }
+/* The longest phrases take two lines on their step. */
+.pz-step .pz-word[data-tight] { padding-block: 15px 5px; font-size: 18px; line-height: 1.2; }
+.pz-many .pz-step .pz-word[data-tight] { padding-block: 14px 3px; font-size: 16px; line-height: 1.12; }
+.pz-stairs + .pz-tray .pz-word { padding-inline: 16px; line-height: 1.5; }
+.pz-many .pz-stairs + .pz-tray { margin-top: 12px; gap: 6px; }
+.pz-many .pz-stairs + .pz-tray .pz-word { min-height: 50px; }
+.pz-walker { position: absolute; z-index: 6; width: 56px; height: 56px; pointer-events: none; transition: left .3s linear, top .3s cubic-bezier(.35, -.7, .6, 1.1); }
+
+/* string of lights */
+.pz-thread { position: relative; }
+.pz-string { position: absolute; left: 0; top: 0; z-index: 8; width: 100%; height: 100%; pointer-events: none; }
+.pz-pull { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pz-pull .pz-had { line-height: 1.7; }
+.pz-thread[data-joined] .pz-pull { cursor: default; touch-action: auto; }
+.pz-joined { display: inline-block; }
+.pz-knot { position: absolute; z-index: 9; left: calc(50% - 11px); bottom: -13px; width: 22px; height: 22px; background: url('/session/ring.png') 0 0 / 22px; animation: pz-beat 1.4s infinite; }
+@keyframes pz-beat { 50% { scale: 1.25; } }
+.pz-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 8px; margin-top: 84px; }
+.pz-end { display: grid; place-items: center; padding: 9px 14px 14px; font-size: 18px; line-height: 1.5; cursor: pointer; touch-action: manipulation; }
+.pz-end::after { content: ''; position: absolute; left: calc(50% - 11px); top: -17px; width: 22px; height: 22px; background: url('/session/ring-off.png') 0 0 / 22px; }
+.pz-end.is-lit::after { background-image: url('/session/ring.png'); }
+.pz-end.is-over { filter: brightness(1.08); }
+
+/* bottom */
+.pz-stage .pz-gold { display: block; width: 100%; min-width: 0; height: 60px; font-size: 18px; animation: none; }
+.pz-action { position: fixed; z-index: 4; left: 50%; bottom: calc(20px + var(--safe-bottom)); width: min(calc(100% - 36px), 412px); transform: translateX(-50%); }
+.pz-foot {
+  position: fixed; z-index: 12; left: 50%; bottom: calc(14px + var(--safe-bottom));
+  width: min(calc(100% - 24px), 440px); padding: 18px 20px; background: #1b1e44;
+  transform: translate(-50%, calc(100% + 60px)); visibility: hidden;
+  transition: transform .4s cubic-bezier(.2, .9, .25, 1.05), visibility 0s .4s;
+  box-shadow: inset 0 0 0 2px #1a141b, inset 0 0 0 4px #dba143, inset 0 0 0 8px #1b1e44, inset 0 0 0 10px #57508a;
+  clip-path: polygon(0 6px, 6px 6px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px));
+}
+.pz-foot[data-open] { transform: translate(-50%, 0); visibility: visible; transition-delay: 0s; }
+.pz-foot-text { max-height: 40dvh; overflow-y: auto; margin-bottom: 12px; }
+.pz-foot b { font: 700 18px/1.5 var(--font-ui); }
+.pz-foot-text b { display: block; color: #ffd987; }
+.pz-foot p { color: #f3e8d2; font: 400 15px/1.65 var(--font-ui); }
+.pz-spark { position: fixed; z-index: 30; width: 6px; height: 6px; background: #fff0bd; pointer-events: none; animation: pz-fly .7s ease-out both; }
+@keyframes pz-fly { to { transform: translate(var(--x), var(--y)); opacity: 0; } }
+
+/* small phones */
+@media (max-height: 700px) {
+  .pz-title { min-height: 46px; font-size: 18px; margin-top: 0; }
+  .pz-page { padding-block: 28px 22px; }
+  .pz-had { font-size: 24px; line-height: 1.85; }
+  .pz-ends { margin-top: 60px; }
+  .pz-tray { margin-top: 14px; }
+  .pz-title { align-content: start; }
+  .pz-many .pz-stairs { margin-top: 24px; }
+  .pz-many .pz-stairs + .pz-tray { margin-top: 8px; gap: 4px 6px; }
+  .pz-many .pz-stairs + .pz-tray .pz-word { min-height: 44px; padding: 5px 14px 11px; line-height: 1.4; }
+}
+@media (max-width: 370px) { .pz-pips { gap: 9px; } .pz-pips i + i::before { left: 26px; width: 8px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pz-stage *, .pz-stage *::before, .pz-stage *::after, .pz-sky *, .pz-foot { animation: none !important; transition: none !important; }
+  .pz-w[data-on] { transform: none; }
+}
