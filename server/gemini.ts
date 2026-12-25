@@ -17,12 +17,12 @@ const apiKey = getGeminiApiKey();
 
 /** Default client (text, transcription, timestamps). Null without GEMINI_API_KEY. */
 export const geminiClient: GoogleGenAI | null = apiKey
-  ? new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'hadithduo' } } })
+  ? new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'sirajalhadith' } } })
   : null;
 
 /** TTS client: speechMetadata and speechConfig require v1beta on SDK >= 2.29.1. */
 export const geminiTtsClient: GoogleGenAI | null = apiKey
-  ? new GoogleGenAI({ apiKey, apiVersion: 'v1beta', httpOptions: { headers: { 'User-Agent': 'hadithduo' } } })
+  ? new GoogleGenAI({ apiKey, apiVersion: 'v1beta', httpOptions: { headers: { 'User-Agent': 'sirajalhadith' } } })
   : null;
 
 let queueChain: Promise<void> = Promise.resolve();

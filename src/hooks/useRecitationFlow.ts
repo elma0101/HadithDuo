@@ -54,7 +54,7 @@ export interface RecitationFlow {
   cancel: () => void;
 }
 
-const MIC_INTRO_STORAGE_KEY = 'hadithduo_mic_intro_seen_v1';
+export const MIC_INTRO_STORAGE_KEY = 'hadithduo_mic_intro_seen_v1';
 
 function readIntroSeen(): boolean {
   try {

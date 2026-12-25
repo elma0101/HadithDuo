@@ -205,7 +205,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const [oralPauseTriggered, setOralPauseTriggered] = useState(false);
   const [oralTextRevealed, setOralTextRevealed] = useState(false);
 
-  // Duolingo-style silent confidence & hesitation tracking (zero visible timer)
+  // Silent confidence: hesitation is measured, and no timer is ever shown
   const stepStartMsRef = useRef<number>(
     typeof performance !== 'undefined' ? performance.now() : Date.now()
   );

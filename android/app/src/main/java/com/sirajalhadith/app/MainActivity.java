@@ -1,4 +1,4 @@
-package com.hadithduo.app;
+package com.sirajalhadith.app;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

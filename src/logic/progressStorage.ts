@@ -21,6 +21,7 @@ import { applyHadithProgression, type ProgressionContext } from './hadithProgres
 import { JIBRIL_HADITH_ID } from '../content/registry';
 import { sanitizeReminderSettings } from './reminders';
 
+// The app's old name stays in every storage key: with a new key, learners would lose their progress.
 export const PROGRESS_KEY_V5 = 'hadithduo_v5_state';
 export const PROGRESS_KEY_V4 = 'hadithduo_v4_state';
 

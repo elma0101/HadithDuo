@@ -1,4 +1,4 @@
-# Releasing HadithDuo (Google Play internal testing and TestFlight)
+# Releasing سراج الحديث (Siraj al-Hadith) (Google Play internal testing and TestFlight)
 
 A checklist for the owner. Nothing here is automated, and **no signing key, keystore,
 password or real API address is ever committed**: keep them in your password manager, on
@@ -17,19 +17,19 @@ your machine, or in CI secrets.
   ```
   **Do not run `capacitor-assets generate`:** it overwrites the launch pictures and puts back the 16.7% inset around the Android icon.
 - [ ] Choose the honorific convention and finish reviewing content (`npm run content:status`), then `npm run audio:render` (a test fails while a reviewed hadith has no audio).
-- [ ] **App id / name:** `com.hadithduo.app` / `HadithDuo` are set in `capacitor.config.ts` (`APP_ID`, `APP_NAME`). They were copied into the native projects when they were created. To change them **before the first upload** (store ids can't change afterwards):
+- [ ] **App id / name:** `com.sirajalhadith.app` / `سراج الحديث` are set in `capacitor.config.ts` (`APP_ID`, `APP_NAME`). They were copied into the native projects when they were created. To change them **before the first upload** (store ids can't change afterwards):
   - Android: `applicationId` in `android/app/build.gradle`, `package` / `namespace`, the Java package folder of `MainActivity`, and `app_name` / `package_name` in `android/app/src/main/res/values/strings.xml`;
   - iOS: the bundle identifier and display name in Xcode (target App › General).
 - [ ] Bump the version for every upload: Android `versionCode` (integer, +1) and `versionName` in `android/app/build.gradle`; iOS "Version" and "Build" in Xcode.
 
 ## 1. Accounts
-- [ ] **Google Play Console**: create a developer account (one-time fee), then create the app «HadithDuo», default language Arabic, category Education, free.
-- [ ] **Apple Developer Program** (yearly fee): enroll, then in App Store Connect create the app with bundle id `com.hadithduo.app` (register it first under Certificates, Identifiers & Profiles).
+- [ ] **Google Play Console**: create a developer account (one-time fee), then create the app «سراج الحديث», default language Arabic, category Education, free.
+- [ ] **Apple Developer Program** (yearly fee): enroll, then in App Store Connect create the app with bundle id `com.sirajalhadith.app` (register it first under Certificates, Identifiers & Profiles).
 
 ## 2. Signing keys (never committed)
 - **Android:** create an upload key once and keep it and its passwords safe (losing it means asking Google to reset it):
   ```bash
-  keytool -genkeypair -v -keystore ~/keys/hadithduo-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+  keytool -genkeypair -v -keystore ~/keys/sirajalhadith-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
   ```
   Use **Play App Signing** (default): Google holds the app signing key, you sign uploads with the upload key. To sign from Gradle without committing anything, put the values in `~/.gradle/gradle.properties` (outside the repo) or in CI secrets, and reference them from a `signingConfigs.release` block.
 - **iOS:** let Xcode manage signing (target App › Signing & Capabilities › your team). Certificates stay in your Keychain / Apple account.
@@ -44,20 +44,24 @@ npm run build:mobile         # production web build with .env.mobile, then cap s
 ```
 - **Android release bundle (AAB):** `cd android && ./gradlew bundleRelease` (signed with your upload key), or in Android Studio: Build › Generate Signed App Bundle. Output: `android/app/build/outputs/bundle/release/app-release.aab`.
 - **iOS archive (macOS + Xcode only):** `npx cap open ios`, select "Any iOS Device (arm64)", Product › Archive, then Distribute App › App Store Connect › Upload. Swift Package Manager resolves the Capacitor plugins on first open (no CocoaPods).
-- CI builds a debug APK on every push (artifact `hadithduo-debug-apk`) with a dummy API address; it is for testing only, never for the store.
+- CI builds a debug APK on every push (artifact `sirajalhadith-debug-apk`) with a dummy API address; it is for testing only, never for the store.
 
 ## 4. Upload
 - [ ] **Play Console › Testing › Internal testing**: create a release, upload the AAB, add testers (email list), roll out. Testers install from the opt-in link.
 - [ ] **App Store Connect › TestFlight**: the uploaded build appears after processing; add internal testers (your team), or external testers after Beta App Review.
 
 ## 5. Store listing (draft, Arabic)
-**Name:** HadithDuo: حفظ الحديث
+**Name, Arabic (≤ 30 characters):** سراج الحديث: الأربعون النووية
+
+**Name, English (≤ 30 characters):** Siraj al-Hadith: 40 Nawawi
+
+**App Store subtitle (≤ 30 characters):** احفظ الحديث خطوة بخطوة
 
 **Short description (≤ 80 characters):**
 > احفظ الأربعين النووية خطوة بخطوة بتمارين قصيرة وتكرار متباعد وتسميع صوتي.
 
 **Full description:**
-> HadithDuo رفيقك اليومي لحفظ أحاديث الأربعين النووية حفظًا متقنًا يبقى معك.
+> سراج الحديث رفيقك اليومي لحفظ أحاديث الأربعين النووية حفظًا متقنًا يبقى معك.
 >
 > • **حفظ مقطعًا مقطعًا:** يُقسَّم كل حديث إلى مقاطع قصيرة، تستمع إليها بصوت عربي واضح مع إضاءة الكلمات، ثم تتدرّج في تمارين خفيفة: المعنى، وإكمال الكلمة الناقصة، وترتيب الكلمات، وربط المقطع بما بعده.
 > • **تكرار متباعد:** يذكّرك التطبيق بمراجعة كل مقطع في الوقت المناسب حتى يثبت في الذاكرة، في جلسة يومية واحدة تجمع مراجعاتك كلها.

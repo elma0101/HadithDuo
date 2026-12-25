@@ -1,8 +1,8 @@
-# HadithDuo
+# سراج الحديث · Siraj al-Hadith
 
-> منصة تفاعلية ممتعة لحفظ الأحاديث النبوية بلفظها خطوة بخطوة على طريقة دولينجو.
+> احفظ أحاديث الأربعين النووية بلفظها خطوة بخطوة، بتمارين قصيرة ومراجعة منتظمة.
 
-HadithDuo is a Duolingo-style web app for memorizing prophetic hadiths **word for word in Arabic**. It combines short lessons, spaced-repetition flashcards, fading first-letter cues and natural Arabic text-to-speech, with an honest mastery score that only reaches 90%+ after clean blind recall. The interface is entirely in Arabic (right-to-left).
+Siraj al-Hadith is an app for memorizing prophetic hadiths **word for word in Arabic**. It combines short lessons, puzzles, spaced repetition, fading first-letter cues and natural Arabic text-to-speech, with an honest mastery score that only reaches 90%+ after clean blind recall. The interface is entirely in Arabic (right-to-left).
 
 **Current scope:** the app runs any number of hadiths from JSON content files; the target is Imam al-Nawawi's complete collection (42 hadiths). **Hadith Jibril** (#2) is reviewed and learnable in every build. **#1** «إنما الأعمال بالنيات» and **#16** «لا تغضب» are drafts awaiting the owner's review, so they appear in development builds only. The other hadiths show as "coming soon".
 
@@ -54,7 +54,7 @@ Copy `.env.example` to `.env` to set them. All are optional.
 
 ## Mobile app (Capacitor)
 
-The same React app runs in native Android and iOS shells (`android/`, `ios/`, Capacitor 9, app id `com.hadithduo.app` in `capacitor.config.ts`). Everything works offline except voice recitation grading, which calls the hosted API.
+The same React app runs in native Android and iOS shells (`android/`, `ios/`, Capacitor 9, app id `com.sirajalhadith.app` in `capacitor.config.ts`). Everything works offline except voice recitation grading, which calls the hosted API.
 
 ```bash
 cp .env.mobile.example .env.mobile   # set VITE_API_BASE_URL to your hosted API
@@ -77,16 +77,16 @@ The mobile app talks to one server only: this API, for voice recitation grading.
 
 1. **Build the image** (from a clone with the Git LFS files pulled):
    ```bash
-   docker build -t hadithduo .
+   docker build -t sirajalhadith .
    ```
 2. **Run it locally** to check:
    ```bash
-   docker run --rm -p 8080:8080 -e API_ONLY=1 -e GEMINI_API_KEY=your-key hadithduo
+   docker run --rm -p 8080:8080 -e API_ONLY=1 -e GEMINI_API_KEY=your-key sirajalhadith
    curl http://localhost:8080/api/health   # {"ok":true,"recitationAvailable":true,"contentVersion":"…"}
    ```
    With `--env-file`, write the values **without quotes**: Docker keeps quotes as part of the value (unlike `dotenv`).
 3. **Deploy to a container host**, for example Google Cloud Run:
-   - push the image to a registry (`gcloud builds submit --tag REGION-docker.pkg.dev/PROJECT/REPO/hadithduo`), or let Cloud Run build from source;
+   - push the image to a registry (`gcloud builds submit --tag REGION-docker.pkg.dev/PROJECT/REPO/sirajalhadith`), or let Cloud Run build from source;
    - create the service from the image with the environment variables below; Cloud Run sets `PORT` itself;
    - keep `GEMINI_API_KEY` in a secret manager (e.g. `--set-secrets GEMINI_API_KEY=gemini-key:latest`), never in the image;
    - one small instance is enough to start; note that the daily device limit is per instance and resets when an instance restarts.

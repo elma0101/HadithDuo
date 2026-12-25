@@ -4,14 +4,14 @@ import Capacitor
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
-        HadithDuoBridgeViewController()
+        AppBridgeViewController()
     }
 
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
 /// Registers the app-local plugins (they have no npm package).
-class HadithDuoBridgeViewController: CAPBridgeViewController {
+class AppBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(AppSettingsPlugin())
     }

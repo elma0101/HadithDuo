@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">HadithDuo</string>
-    <string name="title_activity_main">HadithDuo</string>
-    <string name="package_name">com.hadithduo.app</string>
-    <string name="custom_url_scheme">com.hadithduo.app</string>
+    <string name="app_name">سراج الحديث</string>
+    <string name="title_activity_main">سراج الحديث</string>
+    <string name="package_name">com.sirajalhadith.app</string>
+    <string name="custom_url_scheme">com.sirajalhadith.app</string>
 </resources>
