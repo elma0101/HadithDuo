@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./components/puzzles/puzzles.css";
 @import "./components/recite/recite.css";
+@import "./components/shell/tabs.css";
 
 @layer base {
   :root {
@@ -101,12 +102,6 @@
   color: #ffe496;
   text-shadow: 0 0 14px rgba(255, 228, 150, 0.62);
 }
-
-/* Reader: at rest the text is at full strength; unread words are softer only while it plays. */
-.reader-word { color: #faeccb; transition: color 350ms ease; }
-.reader-word[data-illumination='unread'] { color: #a9a39a; }
-.reader-word[data-illumination='read'] { color: #f2b857; }
-.reader-word[data-illumination='active'] { color: #ffe496; text-shadow: 0 0 14px rgba(255, 228, 150, 0.62); }
 
 /* Molten-gold progress gauge shimmer & celebratory pixel sparks */
 .molten-gold-fill {
@@ -213,7 +208,6 @@
   .tactile-gold,
   .tactile-twilight,
   .hadith-word,
-  .reader-word,
   .molten-gold-fill,
   .progress-triumph-pulse,
   .pixel-spark-dot,
@@ -288,7 +282,9 @@
   --ui-switch-knob-on: #ffe08e;
   --ui-switch-knob-off: #a9aed0;
   --ui-switch-glow: 0 0 0 4px #ffd87233, 0 0 14px 3px #ffc95a88;
-  --ui-tabbar-h: 72px;
+  --ui-tabbar-h: 84px;
+  /* Corners cut by 2 art pixels. */
+  --ui-cut: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
   --ui-row-h: 56px;
   --ui-touch: 44px;
   --ui-gutter: 14px;
@@ -359,9 +355,9 @@
   inset: auto 0 0 0;
   z-index: 30;
   height: calc(var(--ui-tabbar-h) + var(--safe-bottom));
-  padding-bottom: var(--safe-bottom);
-  background: var(--ui-deep);
-  border-top: 1px solid var(--ui-edge);
+  padding: 12px 10px calc(12px + var(--safe-bottom));
+  background: #1f2350;
+  box-shadow: inset 0 2px 0 var(--ui-ink), inset 0 4px 0 #dba143, inset 0 6px 0 #1f2350, inset 0 8px 0 #57508a;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
 }
@@ -373,30 +369,30 @@
   align-content: center;
   gap: 1px;
   min-height: var(--ui-touch);
-  font: 600 13px/1.4 var(--font-ui);
-  color: var(--ui-soft);
+  font: 600 14px/1.3 var(--font-ui);
+  color: #b9bde2;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: color var(--ui-press);
 }
-.ui-tab > span { display: grid; place-items: center; width: 60px; height: 32px; }
-.ui-tab svg { width: 25px; height: 25px; transition: transform var(--ui-move) var(--ui-spring); }
-.ui-tab[aria-selected='true'] { color: var(--ui-gold); }
-.ui-tab[aria-selected='true'] svg { transform: scale(1.12) translateY(-1px); }
-.ui-tab:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: -6px; border-radius: 14px; }
+.ui-tab > span { position: relative; display: block; width: 32px; height: 28px; transition: transform var(--ui-move) var(--ui-spring); }
+.ui-tab > span > i { position: absolute; inset: 0; background-size: 32px 28px; image-rendering: pixelated; }
+.ui-tab > span > [data-lit], .ui-tab[aria-selected='true'] > span > :not([data-lit]) { visibility: hidden; }
+.ui-tab[aria-selected='true'] > span > [data-lit] { visibility: visible; }
+.ui-tab[aria-selected='true'] { color: #ffd987; font-weight: 700; }
+.ui-tab[aria-selected='true'] > span { transform: translateY(-2px); }
+.ui-tab:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: -3px; }
 .ui-tab-pill {
   position: absolute;
-  top: 9px;
-  right: 0;
-  width: 33.3333%;
-  height: 32px;
-  display: grid;
-  place-items: center;
+  top: 12px;
+  right: 10px;
+  width: calc((100% - 20px) / 3);
+  height: 60px;
   pointer-events: none;
   transform: translateX(calc(var(--tab-index, 0) * -100%));
   transition: transform var(--ui-move) var(--ui-spring);
 }
-.ui-tab-pill > i { width: 60px; height: 32px; border-radius: 16px; background: #f6c15c26; }
+.ui-tab-pill > i { position: absolute; inset: -1px 14px; background: #343a7c; clip-path: var(--ui-cut); }
 
 @media (min-width: 900px) {
   :root { --ui-rail-w: 104px; }
@@ -406,18 +402,20 @@
     width: var(--ui-rail-w);
     height: auto;
     padding: calc(24px + var(--safe-top)) 0 0;
-    border-top: 0;
-    border-inline-start: 1px solid var(--ui-edge);
+    /* The rail is on the right: its gold line faces the page. */
+    box-shadow: inset 2px 0 0 var(--ui-ink), inset 4px 0 0 #dba143, inset 6px 0 0 #1f2350, inset 8px 0 0 #57508a;
     grid-template-columns: 1fr;
     grid-auto-rows: 84px;
     align-content: start;
   }
   .ui-tab-pill {
-    top: calc(24px + var(--safe-top) + 9px);
+    top: calc(24px + var(--safe-top) + 10px);
+    right: 0;
     width: 100%;
-    height: 32px;
+    height: 64px;
     transform: translateY(calc(var(--tab-index, 0) * 84px));
   }
+  .ui-tab-pill > i { inset: 0 8px 0 14px; }
 }
 
 /* --- Pages that slide in from the left (settings, reader) ----------------- */
@@ -425,10 +423,11 @@
   position: absolute;
   inset: 0;
   z-index: 40;
+  display: flex;
+  flex-direction: column;
   background: var(--ui-night);
-  overflow-y: auto;
-  overflow-x: clip;
-  overscroll-behavior: contain;
+  overflow: clip;
+  outline: none;
   transform: translateX(-102%);
   visibility: hidden;
   transition: transform var(--ui-move) var(--ui-out), visibility 0s var(--ui-move);
@@ -438,30 +437,35 @@
   visibility: visible;
   transition: transform var(--ui-move) var(--ui-out);
 }
+.ui-push-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; outline: none; }
+/* Under a header, what scrolls up fades out below it. */
+.ui-push-head + .ui-push-scroll {
+  -webkit-mask-image: linear-gradient(transparent, #000 14px);
+  mask-image: linear-gradient(transparent, #000 14px);
+}
 .ui-push-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--ui-night);
+  position: relative;
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: var(--ui-top) 8px 8px;
+  gap: 12px;
+  padding: var(--ui-top) 16px 8px;
 }
-.ui-push-head h1 { font: var(--ui-t-title); }
+.ui-push-head h1 { font: 700 28px/1.4 var(--font-hadith); }
 
 /* --- Building blocks ------------------------------------------------------ */
 .ui-icon-btn {
+  position: relative;
+  isolation: isolate;
+  flex: none;
   width: var(--ui-touch);
   height: var(--ui-touch);
   display: grid;
   place-items: center;
-  border-radius: 14px;
   color: var(--ui-soft);
   cursor: pointer;
-  transition: background var(--ui-press);
 }
-.ui-icon-btn:active { background: var(--ui-raise); }
+.ui-icon-btn:active { filter: brightness(1.25); }
 .ui-icon-btn svg { width: 24px; height: 24px; }
 .ui-focus:focus-visible,
 .ui-icon-btn:focus-visible,
@@ -469,32 +473,35 @@
 .ui-row:focus-visible,
 .ui-option:focus-visible,
 .ui-secondary:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 2px; }
+/* Cut corners would clip an outline drawn outside. */
+.ui-secondary:focus-visible, .ui-option:focus-visible, .ui-row:focus-visible { outline-offset: -4px; }
 
+/* The splash's pixel button (9-slice, 2 CSS px per art pixel), as wide as its place. */
 .ui-gold {
   display: flex;
   width: 100%;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 58px;
-  padding: 6px 20px;
-  border-radius: var(--ui-r-button);
-  background: var(--ui-gold);
+  min-height: 60px;
+  padding: 6px 20px 12px;
+  border: 0 solid transparent;
+  border-image: url('/splash/button-gold.png') 8 8 10 8 fill / 16px 16px 20px 16px stretch;
+  image-rendering: pixelated;
   color: var(--ui-ink);
   font: var(--ui-t-button);
-  box-shadow: 0 5px 0 var(--ui-gold-edge);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: transform var(--ui-press), box-shadow var(--ui-press);
 }
-.ui-gold:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 0 0 var(--ui-gold-edge); }
+.ui-gold:active:not(:disabled) { padding-block: 12px 6px; border-image-source: url('/splash/button-gold-down.png'); }
+.ui-gold:disabled { opacity: .6; cursor: default; }
 .ui-gold small { font: 600 14px/1.4 var(--font-ui); }
 
 .ui-secondary {
   min-height: 50px;
   padding: 6px 12px;
-  border-radius: 15px;
-  background: var(--ui-raise);
+  clip-path: var(--ui-cut);
+  background: #343a7c;
   color: var(--ui-cream);
   font: var(--ui-t-row);
   display: inline-flex;
@@ -508,20 +515,15 @@
 .ui-secondary:active:not(:disabled) { transform: scale(.97); }
 .ui-secondary:disabled { color: var(--ui-mute); cursor: default; }
 
-.ui-label { font: var(--ui-t-label); color: var(--ui-soft); padding: 16px 20px 7px; }
-.ui-group {
-  margin: 0 var(--ui-gutter);
-  background: var(--ui-deep);
-  border-radius: var(--ui-r-group);
-  overflow: hidden;
-}
+.ui-label { font: 700 16px/1.5 var(--font-ui); color: #ffd987; padding: 16px 22px 6px; }
+.ui-group { margin: 0 16px; padding: 6px 10px; }
 .ui-row {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
   min-height: var(--ui-row-h);
-  padding: 8px 16px;
+  padding: 8px 6px;
   text-align: start;
   font: var(--ui-t-row);
   color: var(--ui-cream);
@@ -529,38 +531,13 @@
   transition: background var(--ui-press);
 }
 button.ui-row { cursor: pointer; }
-button.ui-row:active:not(:disabled) { background: var(--ui-raise); }
-.ui-row + .ui-row { border-top: 1px solid var(--ui-line); }
+button.ui-row:active:not(:disabled) { background: #ffffff12; }
+.ui-row + .ui-row { border-top: 2px dotted #474d92; }
 .ui-row > .ui-row-label { flex: 1; min-width: 0; }
 .ui-row-value { font: 500 15px/1.5 var(--font-ui); color: var(--ui-soft); }
 .ui-row > svg:first-child { width: 22px; height: 22px; color: var(--ui-gold); flex: none; }
 .ui-row .ui-chevron { width: 16px; height: 16px; color: #7379a8; flex: none; }
 
-.ui-switch {
-  width: 54px;
-  height: 32px;
-  border-radius: 16px;
-  background: var(--ui-edge);
-  position: relative;
-  flex: none;
-  transition: background var(--ui-switch);
-}
-.ui-switch > i {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 24px;
-  height: 24px;
-  border-radius: 12px;
-  background: var(--ui-switch-knob-off);
-  transition: transform var(--ui-switch) var(--ui-spring), background var(--ui-switch), box-shadow 300ms;
-}
-[aria-checked='true'] > .ui-switch { background: var(--ui-switch-on); }
-[aria-checked='true'] > .ui-switch > i {
-  transform: translateX(-22px);
-  background: var(--ui-switch-knob-on);
-  box-shadow: var(--ui-switch-glow);
-}
 .ui-row:disabled { opacity: .45; cursor: default; }
 
 .ui-option {
@@ -569,20 +546,20 @@ button.ui-row:active:not(:disabled) { background: var(--ui-raise); }
   gap: 12px;
   width: 100%;
   min-height: 60px;
-  border-radius: var(--ui-r-option);
-  background: var(--ui-raise);
-  border: 2px solid transparent;
+  background: #2b3068;
+  box-shadow: inset 0 0 0 2px #474d92;
+  clip-path: var(--ui-cut);
   padding: 6px 16px;
   margin-bottom: 9px;
   text-align: start;
   font: var(--ui-t-row);
   color: var(--ui-cream);
   cursor: pointer;
-  transition: border-color 150ms, background 150ms, transform var(--ui-press);
+  transition: box-shadow 150ms, background 150ms, transform var(--ui-press);
 }
 .ui-option:active { transform: scale(.98); }
 
-.ui-option[data-selected='true'] { border-color: var(--ui-gold); background: #f2b85714; }
+.ui-option[data-selected='true'] { background: #343a7c; box-shadow: inset 0 0 0 2px #dba143, inset 0 0 0 4px #1f2350; }
 .ui-option-mark {
   width: 26px;
   height: 26px;
@@ -627,22 +604,6 @@ label.ui-row { cursor: default; }
 .ui-danger-btn:focus-visible { outline: 3px solid var(--ui-danger); outline-offset: 2px; }
 
 .ui-title { font: var(--ui-t-title); }
-.ui-search {
-  display: block;
-  width: calc(100% - 2 * var(--ui-gutter));
-  margin: 0 var(--ui-gutter) 12px;
-  height: 48px;
-  border-radius: 15px;
-  border: 2px solid transparent;
-  background: var(--ui-deep);
-  padding: 0 16px 0 48px;
-  font: 400 16px/1.5 var(--font-ui);
-  color: var(--ui-cream);
-}
-.ui-search::placeholder { color: var(--ui-mute); }
-.ui-search:focus-visible { outline: none; border-color: var(--ui-gold); }
-.ui-search::-webkit-search-cancel-button { display: none; }
-
 /* --- Bottom sheet ----------------------------------------------------------- */
 .ui-dim {
   position: fixed;
@@ -660,10 +621,12 @@ label.ui-row { cursor: default; }
   max-height: 85dvh;
   display: flex;
   flex-direction: column;
-  background: var(--ui-sheet);
+  background: #1b1e44;
   color: var(--ui-cream);
-  border-radius: var(--ui-r-sheet) var(--ui-r-sheet) 0 0;
-  padding-bottom: var(--safe-bottom);
+  /* The puzzle board's frame; only the top corners show, so only they are cut. */
+  box-shadow: inset 0 2px 0 var(--ui-ink), inset 0 0 0 4px #dba143, inset 0 0 0 8px #1b1e44, inset 0 0 0 10px #57508a;
+  clip-path: polygon(0 6px, 6px 6px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% 100%, 0 100%);
+  padding-bottom: calc(10px + var(--safe-bottom));
   transform: translateY(105%);
   transition: transform var(--ui-sheet-ms) cubic-bezier(.2, .9, .25, 1.02);
   touch-action: none;
@@ -671,12 +634,13 @@ label.ui-row { cursor: default; }
 }
 .ui-sheet[data-open='true'] { transform: none; }
 .ui-sheet[data-dragging='true'] { transition: none; }
-.ui-sheet-grip { flex: none; height: 26px; display: grid; place-items: center; }
-.ui-sheet-grip::before { content: ''; width: 44px; height: 5px; border-radius: 3px; background: #5a608f; }
+.ui-sheet-grip { flex: none; height: 32px; display: grid; place-items: center; }
+.ui-sheet-grip::before { content: ''; width: 44px; height: 4px; background: #57508a; }
 .ui-sheet-body {
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 16px 20px;
+  margin-inline: 10px;
+  padding: 0 10px 12px;
   touch-action: pan-y;
 }
 .ui-sheet h2 { font: var(--ui-t-sheet); }
@@ -685,8 +649,8 @@ label.ui-row { cursor: default; }
     inset: 50% auto auto 50%;
     width: min(480px, calc(100vw - 48px));
     max-height: min(85dvh, 720px);
-    border-radius: var(--ui-r-sheet);
-    padding-bottom: 0;
+    clip-path: polygon(0 6px, 6px 6px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px));
+    padding-bottom: 10px;
     opacity: 0;
     transform: translate(-50%, -46%);
     transition: transform var(--ui-sheet-ms) var(--ui-out), opacity var(--ui-fade);
@@ -903,27 +867,6 @@ button.ui-chip:focus-visible > span { outline: 3px solid var(--ui-gold); outline
 .ui-cta { position: sticky; bottom: 12px; z-index: 6; padding: 0 var(--ui-gutter); margin-top: 8px; }
 .ui-cta .ui-gold { justify-content: space-between; }
 
-/* --- تقدّمي ------------------------------------------------------------------ */
-.ui-hero-card {
-  margin: 4px var(--ui-gutter) 0;
-  background: var(--ui-deep);
-  border-radius: 22px;
-  padding: 14px 16px 18px;
-  display: grid;
-  grid-template-columns: 112px 1fr;
-  align-items: center;
-  gap: 8px;
-}
-.ui-week { grid-column: 1 / -1; display: flex; justify-content: space-between; font: 600 13px/1.4 var(--font-ui); color: var(--ui-soft); text-align: center; }
-.ui-week i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--ui-raise); margin: 0 auto 3px; }
-.ui-week [data-square='practised'] i { background: var(--ui-gold); }
-.ui-week [data-square='protected'] i { background: #9fd3f233; color: #cfeaf8; }
-.ui-bar { margin: 0 16px 14px; }
-.ui-bar p { display: flex; justify-content: space-between; font: 600 15px/1.6 var(--font-ui); }
-.ui-bar > div { height: 10px; border-radius: 5px; background: var(--ui-raise); overflow: hidden; }
-.ui-bar > div > i { display: block; height: 100%; border-radius: 5px; background: var(--ui-teal); transform-origin: right; transform: scaleX(0); transition: transform var(--ui-sheet-ms) var(--ui-out); }
-.ui-panel[data-active='true'] .ui-bar > div > i { transform: none; }
-
 /* --- Opening ---------------------------------------------------------------- */
 /* Living splash (docs/design/splash). */
 .ui-splash-title {
@@ -983,12 +926,12 @@ button.ui-chip:focus-visible > span { outline: 3px solid var(--ui-gold); outline
 @keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-panel, .ui-panel[data-active='true'], .ui-tab svg, .ui-tab-pill, .ui-push, .ui-push[data-open='true'],
-  .ui-gold, .ui-secondary, .ui-row, .ui-switch, .ui-switch > i, .ui-option, .ui-dim, .ui-sheet, .ui-sample > span, .ui-danger-btn,
+  .ui-panel, .ui-panel[data-active='true'], .ui-tab > span, .ui-tab-pill, .ui-push, .ui-push[data-open='true'],
+  .ui-gold, .ui-secondary, .ui-row, .ui-option, .ui-dim, .ui-sheet, .ui-sample > span, .ui-danger-btn,
   .ui-splash-title, .ui-splash-title .ink, .ui-splash-title .marks path, .ui-splash-enter, .ui-pixel-btn, .ui-pixel-btn > i::after, .ui-splash-hadith, .ui-sky-title, .ui-halo, .ui-node[data-pop='true'] .ui-star, .ui-night, .ui-stones > i,
-  .ui-student, .ui-bar > div > i, .ui-star b, .ui-star .ui-star-face {
+  .ui-student, .ui-star b, .ui-star .ui-star-face {
     transition: none !important;
     animation: none !important;
   }
-  .ui-tab[aria-selected='true'] svg { transform: none; }
+  .ui-tab[aria-selected='true'] > span { transform: none; }
 }

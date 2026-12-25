@@ -9,8 +9,8 @@ export const ListGroup: React.FC<{ title?: string; children: React.ReactNode; cl
   testId,
 }) => (
   <section className={className} data-testid={testId}>
-    {title !== undefined && <h2 className="ui-label">{title}</h2>}
-    <div className="ui-group">{children}</div>
+    {title !== undefined && <h2 className="ui-label tb-ink">{title}</h2>}
+    <div className="ui-group tb-board">{children}</div>
   </section>
 );
 

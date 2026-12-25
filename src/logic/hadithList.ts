@@ -48,3 +48,13 @@ export function hadithStateLine(order: string, status: HadithRowStatus): string 
       return `الحديث ${order}، قريبًا`;
   }
 }
+
+/** The state of a hadith in words, on the board of the forty stars. */
+export const HADITH_STAR_LABEL: Record<HadithRowStatus, string> = {
+  mastered: 'متقن',
+  learned: 'حُفظ',
+  current: 'حديثك الحالي',
+  learning: 'قيد الحفظ',
+  locked: 'لم يُفتح بعد',
+  coming_soon: 'قريبًا',
+};

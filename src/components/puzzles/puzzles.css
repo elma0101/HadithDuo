@@ -4,7 +4,7 @@
  * border-image on ::before, behind the text, with a plain colour under it.
  * Light = right, evening shade = wrong; no green and no red.
  * ---------------------------------------------------------------------- */
-.pz-stage, .pz-sky, .pz-foot {
+:root {
   --pz-spring: cubic-bezier(.2, .9, .3, 1.3);
   --pz-ink: #38230f;
   --pz-right-ink: #a5560c;

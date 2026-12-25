@@ -1,16 +1,15 @@
 import React from 'react';
-import { BookOpen, ChartNoAxesColumn, Route } from 'lucide-react';
 import { TAB_VIEWS, type TabView } from '../../logic/viewRouting';
 
-const TABS: Record<TabView, { label: string; Icon: typeof Route }> = {
-  stages: { label: 'المسار', Icon: Route },
-  hadiths: { label: 'الأحاديث', Icon: BookOpen },
-  progress: { label: 'تقدّمي', Icon: ChartNoAxesColumn },
+const TABS: Record<TabView, { label: string; art: string }> = {
+  stages: { label: 'المسار', art: 'path' },
+  hadiths: { label: 'الأحاديث', art: 'book' },
+  progress: { label: 'تقدّمي', art: 'lamp' },
 };
 
 export const tabPanelId = (tab: TabView) => `tab-panel-${tab}`;
 
-/** Three tabs, from the right: المسار, الأحاديث, تقدّمي. A gold pill slides to the open one. */
+/** Three tabs, from the right: المسار, الأحاديث, تقدّمي. A cut-corner plate slides to the open one. */
 export const TabBar: React.FC<{ active: TabView; onSelect: (tab: TabView) => void }> = ({ active, onSelect }) => (
   <nav
     className="ui-tabbar"
@@ -23,7 +22,7 @@ export const TabBar: React.FC<{ active: TabView; onSelect: (tab: TabView) => voi
       <i />
     </div>
     {TAB_VIEWS.map((tab) => {
-      const { label, Icon } = TABS[tab];
+      const { label, art } = TABS[tab];
       return (
         <button
           key={tab}
@@ -36,8 +35,10 @@ export const TabBar: React.FC<{ active: TabView; onSelect: (tab: TabView) => voi
           className="ui-tab"
           onClick={() => onSelect(tab)}
         >
-          <span>
-            <Icon aria-hidden="true" strokeWidth={2.1} />
+          {/* Both pictures stay loaded, so the open one never blinks. */}
+          <span aria-hidden="true">
+            <i style={{ backgroundImage: `url(/ui/tab-${art}.png)` }} />
+            <i data-lit="" style={{ backgroundImage: `url(/ui/tab-${art}-on.png)` }} />
           </span>
           {label}
         </button>

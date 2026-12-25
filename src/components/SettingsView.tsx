@@ -376,7 +376,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onPickFile={(file) => void pickBackupFile(file)}
           onUndo={() => void openUndo()}
         />
-        <div className="ui-group mx-0!">
+        <div className="ui-group tb-board mx-0!">
           <LanternSwitch
             testId="toggle-typing-challenge-btn"
             icon={<Keyboard aria-hidden="true" />}

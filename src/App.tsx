@@ -38,7 +38,7 @@ import {
   type TabView,
 } from './logic/viewRouting';
 import { TabBar, tabPanelId } from './components/shell/TabBar';
-import { PushPage } from './components/shell/PushPage';
+import { PushPage, TABS_DAWN } from './components/shell/PushPage';
 import { HadithsTab } from './components/shell/HadithsTab';
 import { ProgressTab } from './components/shell/ProgressTab';
 import { HadithSheet } from './components/shell/HadithSheet';
@@ -57,6 +57,7 @@ import {
 } from './utils/reminderNotifications';
 import { Toast } from './components/Toast';
 import { SettingsView } from './components/SettingsView';
+import { SessionSky } from './components/puzzles/SessionSky';
 import { PathScreen } from './components/path/PathScreen';
 import { detectHadithMilestone, type HadithMilestone } from './logic/pathView';
 import { FullHadithView } from './components/FullHadithView';
@@ -864,7 +865,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       id={tabPanelId(tab)}
       role="tabpanel"
       aria-labelledby={`tab-${tab}`}
-      className="ui-panel"
+      className={`ui-panel ${tab === 'stages' ? '' : 'tb-fade'}`}
       data-active={tab === activeTab}
       inert={tab !== activeTab || pageOpen}
     >
@@ -875,6 +876,9 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
   return (
     <div className="ui-shell" dir="rtl">
       <div className="ui-panels" data-testid="tab-panels">
+        <div className="tb-sky" data-on={activeTab !== 'stages'} aria-hidden="true">
+          <SessionSky dawn={TABS_DAWN} calm still={activeTab === 'stages' || pageOpen} />
+        </div>
         {tabPanel(
           'stages',
           <PathScreen
@@ -907,6 +911,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
         {tabPanel(
           'progress',
           <ProgressTab
+            active={activeView === 'progress'}
             progress={progress}
             nodes={pathNodes}
             sessionContext={ctx}
@@ -967,7 +972,6 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
           onBackToPath={() => navigateToView(readerOrigin)}
           hadithId={readerHadithId ?? JIBRIL_HADITH_ID}
-          onPracticeStage={handleContinue}
         />
       </PushPage>
 
