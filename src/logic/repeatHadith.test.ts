@@ -33,11 +33,12 @@ test('a hadith being learned repeats only the cards already met; a locked one re
   assert.equal(getRepeatItemsForProgress(withCards('locked', cards.length), ID).length, 0);
 });
 
-test('repeating gives points and the streak, and changes no card, hadith or daily session', () => {
+test('repeating gives the streak and no points, and changes no card, hadith or daily session', () => {
   const before = withCards('learned', cards.length);
   let after = before;
-  for (const rating of ['again', 'hard', 'good', 'easy', 'easy'] as const) after = recordRepeatRating(after, rating, TODAY);
-  assert.equal(after.xp, before.xp + 2 + 8 + 12 + 18 + 18);
+  for (let i = 0; i < 5; i++) after = recordRepeatRating(after, TODAY);
+  assert.equal(after.xp, before.xp);
+  assert.equal(after.pointsToday, before.pointsToday);
   assert.equal(after.lastPracticedDate, TODAY);
   assert.deepEqual(after.flashcardStates, before.flashcardStates);
   assert.deepEqual(after.hadithStates, before.hadithStates);

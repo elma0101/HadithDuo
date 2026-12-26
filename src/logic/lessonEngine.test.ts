@@ -280,7 +280,7 @@ test('missed exercise is re-queued and accuracy + XP update properly', () => {
     '2026-12-05'
   );
   assert.deepEqual(updated.completedStageIds, ['stage-1']);
-  assert.ok(updated.xp > stage.xpReward);
+  assert.equal(updated.xp, INITIAL_USER_PROGRESS.xp, 'lessons give no points');
   assert.equal(updated.bestAccuracyByStage['stage-1'], 80);
 });
 

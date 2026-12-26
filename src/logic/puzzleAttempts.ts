@@ -9,8 +9,6 @@
 import { evaluateWordOrderPartialCredit } from './lessonEngine';
 import { normalizeArabicForTyping } from './arabicText';
 
-export const PUZZLE_XP = 4;
-
 export interface PuzzleAttempt {
   /** The ordering hint was used. */
   hinted: boolean;
@@ -63,11 +61,6 @@ export function checkOrder(attempt: PuzzleAttempt, correct: string[], placed: (s
     mistakes: attempt.mistaken ? 0 : 1,
     hints: 0,
   };
-}
-
-/** The points of a finished exercise: only when its first answer was right. */
-export function puzzleXp(attempt: PuzzleAttempt): number {
-  return attempt.solved && !attempt.mistaken ? PUZZLE_XP : 0;
 }
 
 /** Hadith words are compared without vowel marks or punctuation. */

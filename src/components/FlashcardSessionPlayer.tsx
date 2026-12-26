@@ -24,7 +24,6 @@ import {
   checkChoice,
   checkOrder,
   NEW_PUZZLE_ATTEMPT,
-  puzzleXp,
   sameHadithWords,
   type PuzzleAttempt,
   type PuzzleCheck,
@@ -89,6 +88,8 @@ interface FlashcardSessionPlayerProps {
     telemetry?: SilentConfidenceTelemetry,
     recitation?: FlashcardRecitationSummary
   ) => void;
+  /** The last passage was rated. */
+  onFinished?: () => void;
   onVoiceActivityChange?: (active: boolean) => void;
   /** True while the microphone is recording (used to mute the Fajr ambience). */
   onRecitationRecordingChange?: (recording: boolean) => void;
@@ -156,6 +157,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   isExtraPractice = false,
   isRepeat = false,
   onRateCard,
+  onFinished,
   onVoiceActivityChange,
   onRecitationRecordingChange,
   onSwitchToFreeVoice,
@@ -168,7 +170,8 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [completedUniqueIds, setCompletedUniqueIds] = useState<string[]>([]);
   const [forgottenIds, setForgottenIds] = useState<string[]>([]);
-  const [earnedXp, setEarnedXp] = useState(0);
+  /** The total when the session began: what it has gained since is this session's points. */
+  const [startXp] = useState(progress.xp);
   const [phase, setPhase] = useState<'active' | 'summary'>(() =>
     initialItems.length === 0 ? 'summary' : 'active'
   );
@@ -487,8 +490,6 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
   const handleAdvanceWarmupStep = useCallback(() => {
     if (!currentItem || !board) return;
-    const xp = puzzleXp(attemptRef.current);
-    if (xp > 0) setEarnedXp((prev) => prev + xp);
     resetExercise();
     // Steps a card does not have (generated content) are skipped.
     setCardStep(getNextTrailStep(currentItem.card, cardStep));
@@ -575,13 +576,6 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         mistakesCount: mistakesCountRef.current,
       };
 
-      const xpMap: Record<FlashcardRating, number> = {
-        again: 2,
-        hard: 8,
-        good: 12,
-        easy: 18,
-      };
-      setEarnedXp((prev) => prev + xpMap[rating]);
       const recitationSummary: FlashcardRecitationSummary | undefined =
         recitationCap?.grade
           ? {
@@ -620,6 +614,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       );
 
       if (currentIndex + 1 >= queue.length) {
+        onFinished?.();
         setPhase('summary');
       } else {
         setCurrentIndex((prev) => prev + 1);
@@ -632,6 +627,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       recitationCap,
       stopCardAudio,
       onRateCard,
+      onFinished,
       progress.soundEnabled,
       currentIndex,
       queue.length,
@@ -762,7 +758,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         }
         stars={completedUniqueIds.length}
         summary={empty ? '' : passagesPhrase(completedUniqueIds.length)}
-        points={earnedXp}
+        points={progress.xp - startXp}
         bars={[
           { label: 'الدقة', value: masteryAfter.accuracyPct },
           { label: 'الرسوخ', value: masteryAfter.retentionPct },
@@ -770,7 +766,12 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         ]}
         road={road}
         notes={[
-          ...(isRepeat ? [{ text: 'مواعيد مراجعاتك بقيت كما هي.', testId: 'repeat-schedule-note' }] : []),
+          ...(isRepeat
+            ? [
+                { text: 'التكرار يثبّت الحفظ، ولا يزيد النقاط', testId: 'repeat-points-note' },
+                { text: 'مواعيد مراجعاتك بقيت كما هي.', testId: 'repeat-schedule-note' },
+              ]
+            : []),
           ...(forgottenIds.length > 0 ? [{ text: repeatedPassagesLine(forgottenIds.length) }] : []),
         ]}
         charactersEnabled={progress.charactersEnabled}

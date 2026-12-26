@@ -3,7 +3,7 @@ import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
 import { getCard, getChainBossLinks, getHadith, JIBRIL_HADITH_ID } from '../content/registry';
 import type { ChainBossLink } from '../content/types';
 import { HADITH_STAGES } from '../data/hadithJibril';
-import { formatHadithText, isChainBossPass, UserProgress } from '../logic/lessonEngine';
+import { formatHadithText, isChainBossPass, type PassageRecalls, UserProgress } from '../logic/lessonEngine';
 import { chainBossCue, chainBossResultCue, linkDescribesPerson, type ChainBossSituation } from '../logic/characterCues';
 import { passagesPhrase } from '../logic/countedNouns';
 import { computeHadithMasteryMetrics } from '../logic/manuscriptMap';
@@ -35,7 +35,7 @@ interface ChainBossPlayerProps {
   /** Hadith whose Chain Boss links are recited (default: Jibril). */
   hadithId?: string | null;
   progress: UserProgress;
-  onComplete: (fluencyPct: number) => void;
+  onComplete: (fluencyPct: number, recalls: PassageRecalls) => void;
   onVoiceActivityChange?: (active: boolean) => void;
   /** True while the microphone is recording (used to mute the Fajr ambience). */
   onRecitationRecordingChange?: (recording: boolean) => void;
@@ -76,6 +76,10 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   });
 
   const completionDispatchedRef = useRef(false);
+  /** Each link's recall, for the points of its passages. */
+  const recallsRef = useRef<Record<number, PassageRecalls>>({});
+  /** The total when the recitation began: what it has gained since is shown at the end. */
+  const [startXp] = useState(progress.xp);
 
   const hadithId = hadithIdProp ?? JIBRIL_HADITH_ID;
   const links = useMemo(
@@ -178,6 +182,12 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
           : rating,
     };
     setRatingsByIndex(nextRatings);
+    recallsRef.current[activeIndex] = currentLink.cardIds.map((cardId) => ({
+      cardId,
+      rating: rating === 'fluent' ? 'good' : 'hard',
+      voiceScore: recitationCap?.grade ? recitationCap.score : undefined,
+      forgotten: ratingsByIndex[activeIndex] === 'forgot',
+    }));
 
     if (activeIndex + 1 >= links.length) {
       const scoreSum = links.reduce((sum, _, idx) => {
@@ -192,7 +202,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
       );
       if (!completionDispatchedRef.current) {
         completionDispatchedRef.current = true;
-        onComplete(finalFluencyPct);
+        onComplete(finalFluencyPct, Object.values(recallsRef.current).flat());
       }
       setFinalScore(finalFluencyPct);
       playSoundEffect('complete', progress.soundEnabled);
@@ -222,6 +232,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
         title="أتممتَ التسميع المتصل!"
         stars={links.length}
         summary={`${hadithTitle}: ${passagesPhrase(links.length)}`}
+        points={progress.xp - startXp}
         bars={[
           { label: 'الدقة', value: masteryAfter.accuracyPct },
           { label: 'الرسوخ', value: masteryAfter.retentionPct },

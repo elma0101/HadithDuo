@@ -104,6 +104,7 @@ src/logic/                     Pure, testable engines (no React)
   manuscriptMap.ts             Per-hadith mastery metrics, Chain Boss eligibility, path model, session summary
   recitationView.ts            What the result page marks and lists
   countedNouns.ts              Arabic nouns after a number
+  points.ts                    What a recall is worth (no imports; the server will use the same file)
   recitationScoring.ts         Word alignment, scores, grades, weak points
   arabicText.ts                Shared Arabic normalization (client + server)
   pathView.ts                  Star states, road layout, session button text, finished-hadith detection, 7-day squares
@@ -210,7 +211,7 @@ Routing is a state machine in `App.tsx` (routes in `viewRouting.ts`). The phone 
    - **One floating gold button**: «ابدأ جلسة اليوم» with today's counts («3 جديدة، 5 مراجعات»), or «مراجعة إضافية سريعة».
    - One-line banners: «سلسلتك محمية اليوم…» and the dismissible daily-goal notice.
    - **Hadith sheet** (`shell/HadithSheet.tsx`, from a star or a الأحاديث row): number and state, cards in memory, the three numbers on one line, what the hadith still needs, «تابع الحفظ» (current hadith only), «اقرأ الحديث كاملًا» and «التسميع المتصل» (disabled with a lock and its readiness count until ready; absent without a Chain Boss), the typing challenge for Jibril when enabled. Locked: «يُفتح بعد حفظ ما قبله»; coming soon: «قريبًا».
-   - **Repeating** («كرّر الحديث» on a learned hadith, «كرّر ما حفظته» on the current one once a card was met): every card again through the full trail, listening to recitation (`buildRepeatQueue`). It counts for points and the streak (`recordRepeatRating`) and never changes a card's review date, tier or mastery; a hadith being learned repeats only the cards already met.
+   - **Repeating** («كرّر الحديث» on a learned hadith, «كرّر ما حفظته» on the current one once a card was met): every card again through the full trail, listening to recitation (`buildRepeatQueue`). It counts for the streak (`recordRepeatRating`), gives no points (the end says so once) and never changes a card's review date, tier or mastery; a hadith being learned repeats only the cards already met.
    - **Finishing a hadith**: hadith states are compared before and after a session, Chain Boss or lesson (`detectHadithMilestone`, in memory only, nothing stored). A sheet celebrates («أتممت الحديث!» or «نِلت رُتبة الإتقان»); while it is open the road, the night and the student wait at the finished star. Then the new stones light up one after another (110 ms apart, a small hop), the night slides down, both stars pop and the student walks there. Plays once.
 3. **الأحاديث** (`shell/HadithsTab.tsx`, design in `docs/design/tabs/`): a paper strip to search (title or number; tashkeel, letter variants and both digit styles ignored) and the 42 rows, one board per volume, each with its path star, title and state in words (locked: a lock); a row opens the hadith sheet.
 4. **تقدّمي** (`shell/ProgressTab.tsx`): the days in a row, the student and the lantern on their rug (the lantern sleeps and has no glow when the streak is 0; the lamp picture alone with characters off), the last 7 days as small lamps (practised / protection day / none, from `streakWeek`) with one line under them, the current hadith on the illuminated page with its three bars (or «ابدأ أول جلسة لترى تقدّمك هنا»), and «سماء الأربعين»: 42 stars, `pip-off` not learned, `pip-on` learned, `seal` mastered; tapping one writes its number, title and state on the board, which otherwise shows learned, mastered and points (`fortySkyLines`). The settings button is at the top left.
@@ -221,7 +222,7 @@ Routing is a state machine in `App.tsx` (routes in `viewRouting.ts`). The phone 
    - **Puzzles** (`src/components/puzzles/`, kit in `docs/design/puzzles/`, art in `public/session/`): the steps before the recitation happen above the clouds. `NewCardStage` draws the screen: `SessionSky` (moves up with each finished step, night to sunrise; clouds pause in the background), `StepPips` (one star per step), the title, the puzzle, `PuzzleCast` (student and lantern on the rug: they move up with the board and fade out when a card needs their place) and `PuzzleFooter` (the explanation and «متابعة»).
      - Meaning: four scrolls, one tap. Gap: a word card dragged or tapped into the page. Order: phrases become a staircase with a ledge on both sides (owner's choice; the prototype's was one-sided) and the student walks down it (a tap skips the walk). Joining: a string of lights pulled or tapped to the next phrase. Every drag has a tap equivalent (`useTileDrag`); keys 1–4, Tab and Enter work; results are announced with `aria-live`.
      - Light is right, evening violet is wrong: no green or red in the puzzles. A wrong word goes back at once and the learner tries again.
-     - **Scoring** (`logic/puzzleAttempts.ts`, pure, tested against the rules before the puzzles): only the first check counts (one mistake at most, 4 points when it was right, time up to that check). Ordering: a first check with some phrases in place is a hint; the next wrong one is the mistake and the phrases then go to their places. Texts are compared, never ids.
+     - **Scoring** (`logic/puzzleAttempts.ts`, pure, tested against the rules before the puzzles): only the first check counts (one mistake at most, time up to that check). Puzzles give no points. Ordering: a first check with some phrases in place is a hint; the next wrong one is the mistake and the phrases then go to their places. Texts are compared, never ids.
      - Phones: 2 CSS px per art pixel; every card's puzzles fit 360 × 640 without scrolling. Reduced motion: final places at once, colours still change.
    - **Reciting** (`src/components/recite/`, kit in `docs/design/recite/`): `ReciteStep` shows the cues on the page (first letters; the opening words and a rosette per hidden word in tier 2; only the topic in tier 3), the student and the lantern, and a board whose main button is the microphone. Without recitation the main button is «أظهر النص» and one line says why. Reviews name their hadith under the title.
    - **Result** (`ResultStep`): a scroll with the grade and the word count (no percentage), the hadith alone on its page (words to work on violet with a dotted line, close ones with gold dots), and cards under it: what was heard for a tapped word, extra words, «وأكملتَ من المقطع التالي أيضًا!» when `wordsAfter` ≥ 2. Four lamps rate Again/Hard/Good/Easy (keys 1–4), capped by a voice-recitation grade when one was recorded.
@@ -308,8 +309,26 @@ The logo is the smiling lantern (السراج), approved by the owner; every ver
 ### 5.3 Jibril-only extras (`lessonEngine.ts`, `mnemonicEngine.ts`)
 Stage quizzes (hearts, combo, adaptive step-down, deferred reviews), 4 typing tiers with an honesty cap (tier 4 clean pass → 90–100%), cold recall, reinforcement drill — unchanged.
 
-### 5.4 Gamification
-XP, daily **streak** (consecutive local calendar days, `computeNextStreak`), hearts (cosmetic), mastery %, path node states, the mastered badge, Chain Boss. **Not present:** leagues, achievements, daily goals, streak freeze, reminders, social features.
+### 5.4 Points (`points.ts`, circle PR A)
+Points reward memorization, not tapping. `progress.xp` is the running total; points from before the rule stay in it.
+
+| What | Points |
+|---|---|
+| A new passage, at its first right recall | 15 |
+| A review in the session of the day | 10 |
+| × precision | voice: score / 100, 0 under 60. Own rating: 0.7 good or easy, 0.5 hard, 0.4 when forgotten first the same day |
+| × firmness, days since the passage last gave points | 0–2: 1 · 3–6: 1.15 · 7–13: 1.3 · 14–29: 1.4 · 30+: 1.5 |
+| The session of the day finished | 20, once a day |
+
+- Each result is rounded. A passage gives points once a day at most (`lastPointsDay`); «again» gives 0. After 150 points in a day the next ones count for a quarter (`pointsToday`).
+- Repeating, extra practice, puzzles, lessons and the typing challenge give 0; they still count for the streak.
+- The precision comes from the rating the learner chose; hesitation only changes the review date (`resolveEffectiveFSRSOutcome`).
+- The Chain Boss counts as each of its passages, with the precision of its link: all of them until it is passed, then only the passages that are due.
+- The end of a session shows what `progress.xp` gained since it began.
+- `docs/design/circle/source/simulate-points.ts` plays months of simulated learners with this module: `npx tsx docs/design/circle/source/simulate-points.ts`. Week 12: about 980 points a week for a goal of 3, 1100 for 5, 460 for one day in two; a careful beginner's first week about 630.
+
+### 5.5 Gamification
+XP (§5.4), daily **streak** (consecutive local calendar days, `computeNextStreak`), hearts (cosmetic), mastery %, path node states, the mastered badge, Chain Boss. **Not present:** leagues, achievements, daily goals, streak freeze, reminders, social features.
 
 ---
 
@@ -351,12 +370,13 @@ Saved to `localStorage['hadithduo_v5_state']`. Load order: v5 → else migrate `
 ```ts
 version: 5,
 flashcardStates: Record<cardId, { tier, stabilityDays, intervalDays, dueDay, reps, lapses, lastRatedDay, easeFactor,
-                                  lastRating?, lastConfidence?, lastRecitationScore?, lastRecitationGrade?, weakWordIndices?, tier2PlusPassed? }>,
+                                  lastRating?, lastConfidence?, lastRecitationScore?, lastRecitationGrade?, weakWordIndices?, tier2PlusPassed?,
+                                  lastPointsDay? (null: never gave points; missing: saved before the rule, read as lastRatedDay) }>,
 hadithReviews: Record<hadithId, same as a card state>,   // whole-hadith schedule (added after v5 shipped: missing or invalid → {})
 hadithStates: Record<hadithId, { status: 'locked'|'learning'|'learned', unlockedAt, learnedAt,
                                  chainBossPassed, chainBossBestScore, masteredAt }>,
 newCardsIntroducedDay, newCardsIntroducedCount, dailyNewCards: 3|5|8, dayOffset (dev only),
-xp, streakDays, lastPracticedDate,
+xp, pointsToday: { day, earned, sessionDone } | null, streakDays, lastPracticedDate,   // pointsToday added after v5 shipped
 completedStageIds, bestAccuracyByStage, passageProgressByStage, scheduledReviews,   // Jibril stage lessons
 preferences: typingChallengeEnabled, soundEnabled, autoReadVoice, voiceName, voiceSource, fajrAmbienceEnabled, tashkeelEnabled,
              charactersEnabled (added after v5 shipped: missing or invalid → true)

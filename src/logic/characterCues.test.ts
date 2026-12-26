@@ -223,9 +223,7 @@ test('Chain Boss final screen: the lantern reacts differently to a pass and a fa
   const passed = recordChainBossCompletion(INITIAL_USER_PROGRESS, 75, '2026-12-24', 'nawawi-1');
   const failed = recordChainBossCompletion(INITIAL_USER_PROGRESS, 60, '2026-12-24', 'nawawi-1');
   assert.equal(passed.hadithStates['nawawi-1'].chainBossPassed, true);
-  assert.equal(passed.xp, 60);
   assert.equal(failed.hadithStates['nawawi-1'].chainBossPassed, false);
-  assert.equal(failed.xp, 20);
 });
 
 test('session summary: the lantern celebrates once (stable key), idle when there was nothing to do', () => {

@@ -9,7 +9,9 @@ import {
   type DailyNewCardsLimit,
   recordChainBossCompletion,
   recordFlashcardRating,
+  recordDailySessionFinished,
   recordRepeatRating,
+  type PassageRecalls,
   recordPassageTierCompletion,
   recordStageCompletion,
   UserProgress,
@@ -466,12 +468,18 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     recitation?: FlashcardRecitationSummary
   ) => {
     const todayIso = getLocalDateIso();
-    const isRepeat = Boolean(activeFlashcardSession?.isRepeat);
+    const { isRepeat, isExtraPractice } = activeFlashcardSession ?? {};
     updateProgress((prev) =>
       isRepeat
-        ? recordRepeatRating(prev, rating, todayIso, telemetry)
-        : recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation)
+        ? recordRepeatRating(prev, todayIso)
+        : recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation, { givesPoints: !isExtraPractice })
     );
+  };
+
+  /** Only the session of the day gives points for finishing it. */
+  const handleFlashcardSessionFinished = () => {
+    if (activeFlashcardSession?.isRepeat || activeFlashcardSession?.isExtraPractice) return;
+    updateProgress((prev) => recordDailySessionFinished(prev, getLocalDateIso()));
   };
 
   const handleStartChainBoss = (hadithId: string = JIBRIL_HADITH_ID) => {
@@ -489,10 +497,10 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     }
   };
 
-  const handleChainBossComplete = (fluencyPct: number) => {
+  const handleChainBossComplete = (fluencyPct: number, recalls: PassageRecalls) => {
     const todayIso = getLocalDateIso();
     const hadithId = activeChainBoss ?? JIBRIL_HADITH_ID;
-    updateProgress((prev) => recordChainBossCompletion(prev, fluencyPct, todayIso, hadithId));
+    updateProgress((prev) => recordChainBossCompletion(prev, fluencyPct, todayIso, hadithId, recalls));
   };
 
   const handleStartStage = (
@@ -772,6 +780,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           isExtraPractice={activeFlashcardSession.isExtraPractice}
           isRepeat={activeFlashcardSession.isRepeat}
           onRateCard={handleRateFlashcard}
+          onFinished={handleFlashcardSessionFinished}
           currentHadithRequirement={getCurrentHadithRequirement(progress, sessionContext())}
           onStartChainBoss={handleStartChainBoss}
           onVoiceActivityChange={setIsVoiceActive}

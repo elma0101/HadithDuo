@@ -14,6 +14,7 @@ import type {
   UserProgress,
 } from './lessonEngine';
 import { sanitizeFlashcardStates, type FlashcardProgress } from './flashcardEngine';
+import type { DayPoints } from './points';
 import type { PassageTierProgress } from './mnemonicEngine';
 import { isoDateToDayNumber } from './dates';
 import { normalizeVoiceSource, type VoiceId } from './speechPrompt';
@@ -64,6 +65,7 @@ export function sanitizeCardStates(raw: unknown, fallbackDay: number): Record<st
   const base = sanitizeFlashcardStates(raw);
   const result: Record<string, FlashcardProgress> = {};
   for (const [cardId, state] of Object.entries(base)) {
+    if (state.lastPointsDay !== null && !Number.isInteger(state.lastPointsDay)) delete state.lastPointsDay;
     const tier = state.tier === 2 || state.tier === 3 ? state.tier : 1;
     result[cardId] = {
       ...state,
@@ -112,6 +114,12 @@ export function sanitizeHadithStates(raw: unknown): Record<string, HadithProgres
   return result;
 }
 
+/** The points of the day in progress. Missing or invalid → a new day. */
+function sanitizeDayPoints(raw: unknown): DayPoints | null {
+  if (!isObject(raw) || !Number.isInteger(raw.day)) return null;
+  return { day: raw.day as number, earned: intAtLeast(raw.earned, 0, 0), sessionDone: raw.sessionDone === true };
+}
+
 /** Fields shared by v4 and v5: lessons, XP, streak and preferences. */
 function sanitizeSharedFields(parsed: Raw): Omit<
   UserProgress,
@@ -137,6 +145,7 @@ function sanitizeSharedFields(parsed: Raw): Omit<
       ? parsed.completedStageIds.filter((id): id is string => typeof id === 'string')
       : [],
     xp: intAtLeast(parsed.xp, 0, 0),
+    pointsToday: sanitizeDayPoints(parsed.pointsToday),
     streakDays: intAtLeast(parsed.streakDays, 1, 1),
     lastPracticedDate: isoOrNull(parsed.lastPracticedDate),
     bestAccuracyByStage: isObject(parsed.bestAccuracyByStage)

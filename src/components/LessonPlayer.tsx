@@ -13,7 +13,6 @@ import {
   RotateCcw,
   Settings,
   SlidersHorizontal,
-  Sparkles,
   Square,
   Sunrise,
   Trophy,
@@ -65,7 +64,7 @@ import {
   MnemonicTier,
   MnemonicTierEvaluation,
 } from '../logic/mnemonicEngine';
-import { formatNumber, percentText, plusText } from '../logic/numbers';
+import { formatNumber, percentText } from '../logic/numbers';
 
 interface LessonPlayerProps {
   stage: HadithStage;
@@ -941,7 +940,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   // Summary Phase — Stage Cleared, 90% Reinforcement Gate, or Grand Unlocked Celebration
   if (session.phase === 'summary') {
     const accuracy = calculateLessonAccuracy(session);
-    const totalXp = session.earnedXp + stage.xpReward;
     const isReinforcement = stage.id.startsWith('reinforcement-');
     const isEndOfHadith = !nextStage || Boolean(stage.isMasterReview) || isReinforcement;
     const needsNinetyGate = Boolean(isEndOfHadith && hadithMastery?.isNeedsReinforcement);
@@ -1027,14 +1025,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-3 py-5 border-y border-[#f2b857]/15">
-            <div>
-              <div className="text-2xl font-bold text-[#f2b857] tabular-nums" dir="ltr">
-                {plusText(totalXp)}
-              </div>
-              <div className="text-xs text-[#989ec2] mt-1">نقاط الخبرة</div>
-            </div>
-            <div className="border-x border-[#f2b857]/15">
+          <div className="grid grid-cols-2 gap-3 py-5 border-y border-[#f2b857]/15">
+            <div className="border-e border-[#f2b857]/15">
               <div className="text-2xl font-bold text-[#faeccb] tabular-nums" dir="ltr">
                 {percentText(accuracy)}
               </div>
@@ -2039,15 +2031,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                           : 'إجابة صحيحة!'
                         : 'لنتثبّت من الصواب — ستُعاد بتلميح للمساعدة'}
                     </span>
-                    {feedback.status === 'correct' && (
-                      <span
-                        className="inline-flex items-center gap-0.5 text-xs text-[#f2b857] font-semibold tabular-nums"
-                        dir="ltr"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        {plusText(session.combo >= 2 ? 15 : 10)}
-                      </span>
-                    )}
                   </div>
                   <p
                     className={`text-sm mt-0.5 leading-relaxed ${
