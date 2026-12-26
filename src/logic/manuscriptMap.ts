@@ -832,7 +832,6 @@ export function buildReinforcementDrillStage(
     subtitle: `تركيز ذكي على: ${metrics.weakestStage.title}`,
     text: metrics.weakestStage.text,
     isMasterReview: true,
-    xpReward: 35,
     exercises: selected,
   };
 }

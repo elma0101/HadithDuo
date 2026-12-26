@@ -10,15 +10,14 @@ import { normalizeArabicSpacing } from './arabicText';
 import { calendarDaysBetween, getLocalDateIso, isoDateToDayNumber } from './dates';
 import { JIBRIL_HADITH_ID } from '../content/registry';
 import { practiceStreakFields } from './streak';
+import { addToDay, finishSessionOfDay, passagePoints, type DayPoints, type Recall } from './points';
 import type { VoiceId, VoiceSource } from './speechPrompt';
 import type { ReminderSettings } from './reminders';
 import type {
-  MnemonicTier,
   MnemonicTierEvaluation,
   PassageTierProgress,
 } from './mnemonicEngine';
 import {
-  resolveEffectiveFSRSOutcome,
   type FlashcardProgress,
   type FlashcardRating,
   type FlashcardRecitationSummary,
@@ -52,6 +51,8 @@ export interface UserProgress {
   version: 5;
   completedStageIds: string[];
   xp: number;
+  /** Points of the day in progress, before the daily limit. */
+  pointsToday: DayPoints | null;
   streakDays: number;
   lastPracticedDate: string | null;
   bestAccuracyByStage: Record<string, number>;
@@ -103,7 +104,6 @@ export interface LessonSessionState {
   maxHearts: number;
   combo: number;
   maxCombo: number;
-  earnedXp: number;
   missCountByExerciseId: Record<string, number>;
   deferredExerciseIds: string[];
   scheduledSourceIds: string[];
@@ -114,6 +114,7 @@ export const INITIAL_USER_PROGRESS: UserProgress = {
   version: 5,
   completedStageIds: [],
   xp: 0,
+  pointsToday: null,
   streakDays: 1,
   lastPracticedDate: null,
   bestAccuracyByStage: {},
@@ -281,7 +282,6 @@ export function createLessonSession(
     maxHearts: 5,
     combo: 0,
     maxCombo: 0,
-    earnedXp: 0,
     missCountByExerciseId: {},
     deferredExerciseIds: [],
     scheduledSourceIds: scheduledExercises.map((e) => e.id),
@@ -465,7 +465,6 @@ export function advanceLessonSession(
   let nextMaxCombo = session.maxCombo;
   let nextMistakes = session.mistakesCount;
   let nextHearts = session.hearts;
-  let nextXp = session.earnedXp;
   const nextMissMap = { ...session.missCountByExerciseId };
   let nextDeferred = [...session.deferredExerciseIds];
 
@@ -475,8 +474,6 @@ export function advanceLessonSession(
     }
     nextCombo += 1;
     nextMaxCombo = Math.max(nextMaxCombo, nextCombo);
-    const comboBonus = nextCombo >= 3 ? 5 : 0;
-    nextXp += 10 + comboBonus;
   } else {
     nextCombo = 0;
     nextMistakes += 1;
@@ -503,7 +500,6 @@ export function advanceLessonSession(
     hearts: nextHearts,
     combo: nextCombo,
     maxCombo: nextMaxCombo,
-    earnedXp: nextXp,
     missCountByExerciseId: nextMissMap,
     deferredExerciseIds: nextDeferred,
     phase: isFinished ? 'summary' : 'playing',
@@ -592,7 +588,6 @@ export function recordStageCompletion(
   return {
     ...progress,
     completedStageIds,
-    xp: progress.xp + session.earnedXp + stage.xpReward,
     ...streak,
     bestAccuracyByStage: nextBestAccuracyByStage,
     passageProgressByStage: nextPassageMap,
@@ -654,13 +649,6 @@ export function recordPassageTierCompletion(
 
   const streak = practiceStreakFields(progress, todayIso);
 
-  const tierXpBonus: Record<MnemonicTier, number> = {
-    1: 20,
-    2: 35,
-    3: 50,
-    4: evaluation.tier4CleanPassed ? 80 : 40,
-  };
-
   return {
     ...progress,
     completedStageIds,
@@ -669,25 +657,32 @@ export function recordPassageTierCompletion(
       ...existingMap,
       [stage.id]: updatedEntry,
     },
-    xp: progress.xp + tierXpBonus[evaluation.tier],
     ...streak,
   };
 }
 
-const XP_BY_RATING: Record<FlashcardRating, number> = { again: 2, hard: 8, good: 12, easy: 18 };
+/**
+ * A card rated while repeating a hadith: only the streak counts. No points, and no change to the
+ * card's schedule: each repeat would push its next review away.
+ */
+export function recordRepeatRating(progress: UserProgress, todayIso: string): UserProgress {
+  return { ...progress, ...practiceStreakFields(progress, todayIso) };
+}
 
 /**
- * A card rated while repeating a hadith: points and the streak count, the card's schedule does
- * not. Rating it normally would push its next review away each time it is repeated.
+ * The day a passage last gave points, or null if it never did. A passage saved before
+ * `lastPointsDay` existed gave points each time it was rated.
  */
-export function recordRepeatRating(
-  progress: UserProgress,
-  rating: FlashcardRating,
-  todayIso: string,
-  telemetry?: SilentConfidenceTelemetry
-): UserProgress {
-  const { effectiveRating } = resolveEffectiveFSRSOutcome(rating, telemetry);
-  return { ...progress, xp: progress.xp + XP_BY_RATING[effectiveRating], ...practiceStreakFields(progress, todayIso) };
+function lastPointsDayOf(card: FlashcardProgress | undefined): number | null {
+  if (!card) return null;
+  if (card.lastPointsDay !== undefined) return card.lastPointsDay;
+  return card.reps > 0 ? card.lastRatedDay : null;
+}
+
+/** The session of the day is finished: its points, once a day. */
+export function recordDailySessionFinished(progress: UserProgress, todayIso: string): UserProgress {
+  const { day, added } = finishSessionOfDay(progress.pointsToday, getScheduleDay(progress, todayIso));
+  return { ...progress, pointsToday: day, xp: progress.xp + added };
 }
 
 export function recordFlashcardRating(
@@ -696,21 +691,25 @@ export function recordFlashcardRating(
   rating: FlashcardRating,
   todayIso: string,
   telemetry?: SilentConfidenceTelemetry,
-  recitation?: FlashcardRecitationSummary
+  recitation?: FlashcardRecitationSummary,
+  /** Extra practice moves the review date but gives no points. */
+  { givesPoints = true }: { givesPoints?: boolean } = {}
 ): UserProgress {
   const existingMap = progress.flashcardStates ?? {};
   const prevCard = existingMap[cardId];
   const isNewCard = !prevCard;
   const today = getScheduleDay(progress, todayIso);
 
-  const { effectiveRating } = resolveEffectiveFSRSOutcome(rating, telemetry);
-  const scheduledCard = scheduleReview(
-    prevCard,
-    cardId,
-    rating,
-    today,
-    telemetry
-  );
+  const lastPointsDay = lastPointsDayOf(prevCard);
+  // The learner's own rating decides, as the rules say; hesitation only changes the review date.
+  const forgotten = prevCard?.lastRating === 'again' && prevCard.lastRatedDay === today;
+  const points = givesPoints ? passagePoints({ rating, voiceScore: recitation?.score, forgotten }, today, lastPointsDay) : 0;
+  const { day: pointsToday, added } = addToDay(progress.pointsToday, today, points);
+
+  const scheduledCard: FlashcardProgress = {
+    ...scheduleReview(prevCard, cardId, rating, today, telemetry),
+    lastPointsDay: points > 0 ? today : lastPointsDay,
+  };
   const nextCard: FlashcardProgress = recitation
     ? {
         ...scheduledCard,
@@ -734,7 +733,8 @@ export function recordFlashcardRating(
     },
     newCardsIntroducedDay: today,
     newCardsIntroducedCount: nextIntroCount,
-    xp: progress.xp + XP_BY_RATING[effectiveRating],
+    pointsToday,
+    xp: progress.xp + added,
     ...streak,
   };
 }
@@ -746,11 +746,20 @@ export function isChainBossPass(fluencyPct: number): boolean {
   return Math.max(0, Math.min(100, Math.round(fluencyPct))) >= CHAIN_BOSS_PASS_SCORE;
 }
 
+/** How each passage of a whole recitation was recalled. */
+export type PassageRecalls = readonly (Recall & { cardId: string })[];
+
+/**
+ * A whole hadith recited in one go. Its passages give points like reviews, each with its own
+ * precision: all of them the first time (the app asks for it), later only those that are due.
+ * Otherwise reciting the same hadiths again every day would give points without any review due.
+ */
 export function recordChainBossCompletion(
   progress: UserProgress,
   fluencyPct: number,
   todayIso: string,
-  hadithId: string = JIBRIL_HADITH_ID
+  hadithId: string = JIBRIL_HADITH_ID,
+  recalls: PassageRecalls = []
 ): UserProgress {
   const clampedScore = Math.max(0, Math.min(100, Math.round(fluencyPct)));
   const passed = isChainBossPass(clampedScore);
@@ -758,8 +767,26 @@ export function recordChainBossCompletion(
   const streak = practiceStreakFields(progress, todayIso);
 
   const previous = progress.hadithStates?.[hadithId] ?? createLockedHadithState();
+
+  const today = getScheduleDay(progress, todayIso);
+  const flashcardStates = { ...progress.flashcardStates };
+  let pointsToday = progress.pointsToday;
+  let xp = progress.xp;
+  for (const { cardId, ...recall } of recalls) {
+    const card = flashcardStates[cardId];
+    if (!card || (previous.chainBossPassed && card.dueDay > today)) continue;
+    const points = passagePoints(recall, today, lastPointsDayOf(card));
+    if (points === 0) continue;
+    const next = addToDay(pointsToday, today, points);
+    pointsToday = next.day;
+    xp += next.added;
+    flashcardStates[cardId] = { ...card, lastPointsDay: today };
+  }
+
   return {
     ...progress,
+    flashcardStates,
+    pointsToday,
     hadithStates: {
       ...progress.hadithStates,
       [hadithId]: {
@@ -768,7 +795,7 @@ export function recordChainBossCompletion(
         chainBossBestScore: Math.max(previous.chainBossBestScore ?? 0, clampedScore),
       },
     },
-    xp: progress.xp + (passed ? 60 : 20),
+    xp,
     ...streak,
   };
 }

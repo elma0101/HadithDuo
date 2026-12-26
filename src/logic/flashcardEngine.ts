@@ -44,6 +44,8 @@ export interface FlashcardProgress {
    * of good or easy. Unlocks hadiths that have no Chain Boss.
    */
   tier2PlusPassed?: boolean;
+  /** Schedule day the passage last gave points; null: never. Missing in saves from before the rule. */
+  lastPointsDay?: number | null;
 }
 
 /** Recitation outcome attached to a flashcard rating. */

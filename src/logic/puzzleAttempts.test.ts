@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_PUZZLE_ATTEMPT, arrangeTiles, checkChoice, checkOrder, puzzleXp, sameHadithWords } from './puzzleAttempts';
+import { NEW_PUZZLE_ATTEMPT, arrangeTiles, checkChoice, checkOrder, sameHadithWords } from './puzzleAttempts';
 import { computeNextFlashcardState, type FlashcardRating } from './flashcardEngine';
 import { evaluateWordOrderPartialCredit } from './lessonEngine';
 import { listHadiths } from '../content/registry';
@@ -9,22 +9,21 @@ import { resolveHadithCards } from '../content/exerciseGenerator';
 interface Tally {
   mistakes: number;
   hints: number;
-  xp: number;
   /** Which checks (from 0) the time was measured at. */
   timedAt: number[];
 }
 
 /** The session player before the puzzles: one check decided the exercise. */
 function choiceBefore(answers: boolean[]): Tally {
-  return { mistakes: answers[0] ? 0 : 1, hints: 0, xp: answers[0] ? 4 : 0, timedAt: [0] };
+  return { mistakes: answers[0] ? 0 : 1, hints: 0, timedAt: [0] };
 }
 function orderBefore(correct: string[], checks: string[][]): Tally {
-  const t: Tally = { mistakes: 0, hints: 0, xp: 0, timedAt: [] };
+  const t: Tally = { mistakes: 0, hints: 0, timedAt: [] };
   let nudgeUsed = false;
   for (const [i, placed] of checks.entries()) {
     t.timedAt.push(i);
     const partial = evaluateWordOrderPartialCredit(correct, placed);
-    if (partial.isExact) return { ...t, xp: 4 };
+    if (partial.isExact) return t;
     if (!nudgeUsed && partial.lockedIndices.length > 0) {
       t.hints += 1;
       nudgeUsed = true;
@@ -36,7 +35,7 @@ function orderBefore(correct: string[], checks: string[][]): Tally {
 }
 
 function choiceNow(answers: boolean[]): Tally {
-  const t: Tally = { mistakes: 0, hints: 0, xp: 0, timedAt: [] };
+  const t: Tally = { mistakes: 0, hints: 0, timedAt: [] };
   let attempt = NEW_PUZZLE_ATTEMPT;
   for (const [i, right] of answers.entries()) {
     if (attempt.solved) break;
@@ -46,10 +45,10 @@ function choiceNow(answers: boolean[]): Tally {
     t.hints += c.hints;
     if (c.timed) t.timedAt.push(i);
   }
-  return { ...t, xp: puzzleXp(attempt) };
+  return t;
 }
 function orderNow(correct: string[], checks: string[][]): Tally {
-  const t: Tally = { mistakes: 0, hints: 0, xp: 0, timedAt: [] };
+  const t: Tally = { mistakes: 0, hints: 0, timedAt: [] };
   let attempt = NEW_PUZZLE_ATTEMPT;
   for (const [i, placed] of checks.entries()) {
     if (attempt.solved) break;
@@ -59,7 +58,7 @@ function orderNow(correct: string[], checks: string[][]): Tally {
     t.hints += c.hints;
     if (c.timed) t.timedAt.push(i);
   }
-  return { ...t, xp: puzzleXp(attempt) };
+  return t;
 }
 
 const permutations = <T>(items: T[]): T[][] =>
@@ -71,7 +70,7 @@ test('one answer among four: only the first check counts, however many follow', 
   }
 });
 
-test('ordering: the same hints, mistakes, points and time as before, for every pair of checks', () => {
+test('ordering: the same hints, mistakes and time as before, for every pair of checks', () => {
   const correct = ['أ', 'ب', 'ج', 'د'];
   const all = permutations(correct);
   for (const first of all) for (const second of all) {
@@ -89,12 +88,11 @@ test('the scheduler gets the same card state for the same first answers', () => 
   }
 });
 
-test('ordering: after the mistake the exercise is over and gives no points', () => {
+test('ordering: after the mistake the exercise is over', () => {
   const c = checkOrder(NEW_PUZZLE_ATTEMPT, ['أ', 'ب', 'ج'], ['ب', 'ج', 'أ']);
   assert.equal(c.result, 'settled');
   assert.equal(c.attempt.solved, true);
-  assert.equal(puzzleXp(c.attempt), 0);
-  assert.equal(puzzleXp(NEW_PUZZLE_ATTEMPT), 0, 'nothing before the exercise is finished');
+  assert.equal(c.attempt.mistaken, true);
 });
 
 test('cards with the same phrase twice: the two tiles are interchangeable', () => {
