@@ -4,6 +4,7 @@
 @import "./components/shell/tabs.css";
 @import "./components/first-launch.css";
 @import './components/ui/time-sheet.css';
+@import './components/typing/typing.css';
 
 @layer base {
   :root {

@@ -37,23 +37,28 @@ function pressed(event: Event): { sound: string | null; disabled: boolean } | nu
 
 export function attachButtonSounds(state: () => AppSoundState): () => void {
   readState = state;
-  /** A key was heard when the finger came down. Its click is silent, even on the tile that has just slid under the finger. */
-  let heardKey = false;
+  /**
+   * All was said when the finger came down: a key was heard, or the button is silent. The click
+   * that follows adds nothing, even on the tile that has just slid under the finger, or on a
+   * letter that ended a word and is an ordinary key again.
+   */
+  let settled = false;
 
   const unlock = () => {
-    heardKey = false;
+    settled = false;
     if (readState().soundEnabled && !isDeviceSilent()) unlockSoundEffects();
   };
   const onPointerDown = (event: PointerEvent) => {
     unlock();
     const press = pressed(event);
+    settled = press?.sound === 'none';
     if (press?.sound !== 'key' || press.disabled || !event.isPrimary || event.button !== 0) return;
-    heardKey = true;
+    settled = true;
     playButtonSound('key');
   };
   const onClick = (event: MouseEvent) => {
-    const press = heardKey ? null : pressed(event);
-    heardKey = false;
+    const press = settled ? null : pressed(event);
+    settled = false;
     if (press) pressSound(press.sound, press.disabled);
   };
 
