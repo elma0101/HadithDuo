@@ -159,7 +159,7 @@ export const ResultStep: React.FC<ResultStepProps> = (p) => {
             })}
           </p>
           <div className="rc-foot">
-            <button type="button" className="rc-hear" disabled={!part.soundEnabled || voice.loading} aria-pressed={voice.playing} onClick={voice.onToggle}>
+            <button type="button" className="rc-hear" data-sound="none" disabled={!part.soundEnabled || voice.loading} aria-pressed={voice.playing} onClick={voice.onToggle}>
               <i className={`rc-ic ${voice.playing ? 'is-stop' : 'is-speak'}`} />
               {voice.loading ? 'جاري التحميل...' : voice.playing ? 'إيقاف' : 'استمع للمقطع'}
             </button>
@@ -184,7 +184,7 @@ export const ResultStep: React.FC<ResultStepProps> = (p) => {
                   <b>{p.formatText(marked.reference)}</b>
                   {heardLine(marked)}
                 </span>
-                <button type="button" className="rc-hear" disabled={!part.soundEnabled} onClick={() => togglePart(word)}>
+                <button type="button" className="rc-hear" data-sound="none" disabled={!part.soundEnabled} onClick={() => togglePart(word)}>
                   <i className={`rc-ic ${partVoice.status === 'playing' ? 'is-stop' : 'is-speak'}`} />
                   {partVoice.status === 'loading' ? '...' : partVoice.status === 'playing' ? 'إيقاف' : 'استمع'}
                 </button>

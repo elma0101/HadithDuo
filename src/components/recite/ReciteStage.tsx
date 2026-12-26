@@ -60,7 +60,7 @@ export const ReciteStage: React.FC<ReciteStageProps> = ({ frame, focusKey, cast,
       <SessionSky dawn={frame.dawn} />
       <header className="pz-top">
         <SkyVeil dawn={frame.dawn} />
-        <button type="button" data-testid={frame.exit.testId} aria-label={frame.exit.label} onClick={frame.exit.onExit} className="pz-exit">
+        <button type="button" data-testid={frame.exit.testId} data-sound="back" aria-label={frame.exit.label} onClick={frame.exit.onExit} className="pz-exit">
           <X className="w-5 h-5" />
         </button>
         {frame.trail}

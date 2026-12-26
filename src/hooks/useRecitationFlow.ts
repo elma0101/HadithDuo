@@ -22,7 +22,11 @@ import { playSoundEffect } from '../utils/sound';
 import { stopVoicePlayback } from '../utils/voicePlayer';
 import { useRecitationRecorder, type RecordedAudio, type RecorderErrorKind } from './useRecitationRecorder';
 
-export type RecitationFlowStatus = 'idle' | 'recording' | 'analysing';
+/** `starting`: from the press until the microphone records (permission included). */
+export type RecitationFlowStatus = 'idle' | 'starting' | 'recording' | 'analysing';
+
+/** Nothing the microphone could pick up: no vibration, no ambience, no button sound. */
+export const isMicrophoneOn = (status: RecitationFlowStatus): boolean => status === 'starting' || status === 'recording';
 
 /** `checking`: the server has not answered yet. `unavailable`: no recitation here, see `reason`. */
 export type RecitationPhase = 'checking' | 'unavailable' | 'intro' | 'idle' | 'requesting' | 'recording' | 'analysing';
@@ -193,7 +197,7 @@ export function useRecitationFlow(options: RecitationFlowOptions): RecitationFlo
     stopVoicePlayback();
     setProblem(null);
     setShowIntro(false);
-    playSoundEffect('tap', soundEnabled);
+    callbacks.current.onStatusChange?.('starting');
     void wakeRecitationServer(); // so it is ready by the end of the recording
     void recorder.start();
   };

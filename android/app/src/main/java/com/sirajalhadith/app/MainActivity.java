@@ -8,8 +8,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // App-local plugin (no npm package): opens the app's notification settings.
+        // App-local plugins (no npm package): the app's notification settings, and the silent mode.
         registerPlugin(AppSettingsPlugin.class);
+        registerPlugin(RingerModePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

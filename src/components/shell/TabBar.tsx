@@ -32,6 +32,7 @@ export const TabBar: React.FC<{ active: TabView; onSelect: (tab: TabView) => voi
           aria-selected={tab === active}
           aria-controls={tabPanelId(tab)}
           data-testid={`tab-${tab}`}
+          data-sound={tab === active ? 'none' : 'tab'}
           className="ui-tab"
           onClick={() => onSelect(tab)}
         >

@@ -15,7 +15,7 @@ import { CHARACTER_LINES, type CharacterLineKind } from '../characters/lines';
 import type { FlashcardCardStep } from './flashcardEngine';
 import type { RecitationGrade } from './recitationScoring';
 
-export type RecorderStatus = 'idle' | 'recording' | 'analysing';
+export type RecorderStatus = 'idle' | 'starting' | 'recording' | 'analysing';
 
 /** What is happening in the daily session, as the session player sees it. */
 export interface SessionSituation {

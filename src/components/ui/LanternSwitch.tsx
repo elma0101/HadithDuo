@@ -22,6 +22,7 @@ export const LanternSwitch: React.FC<LanternSwitchProps> = ({ label, icon, check
     aria-checked={checked}
     disabled={disabled}
     data-testid={testId}
+    data-sound={checked ? 'off' : 'on'}
     className="ui-row"
     onClick={() => {
       tapLight();

@@ -10,6 +10,7 @@ import { changeDraft, draftTime, HOURS, minuteChoices, openDraft, skyLight } fro
 import { usePrefersReducedMotion } from '../PixelCharacter';
 import { PixelGoldButton } from '../puzzles/PixelGoldButton';
 import { BottomSheet } from './BottomSheet';
+import { playButtonSound } from '../../utils/buttonSounds';
 import { tapLight } from './haptics';
 import { PixelIcon } from './PixelIcon';
 
@@ -78,6 +79,7 @@ const Wheel: React.FC<WheelProps> = ({ label, testId, values, value, show, say, 
       mark(next);
       if (changed) {
         tapLight();
+        playButtonSound('key', 0.5);
         onChange(values[next % count]);
       }
     }
@@ -182,7 +184,7 @@ const TimeSheetBody: React.FC<{ time: string; onClose: () => void; onSave: (time
         >
           حفظ الوقت
         </PixelGoldButton>
-        <button type="button" className="ts-key" data-testid="time-sheet-cancel" onClick={onClose}>
+        <button type="button" className="ts-key" data-testid="time-sheet-cancel" data-sound="back" onClick={onClose}>
           إلغاء
         </button>
       </div>

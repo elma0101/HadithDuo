@@ -57,7 +57,7 @@ export const ListenStep: React.FC<ListenStepProps> = (p) => {
       {hiding && (
         <div className="pz-note" data-testid="oral-pause-prompt" data-solid="">
           <span>{audio.paused ? 'دورك الآن: أكمل المقطع بصوتك من الذاكرة' : 'استمع لمطلع المقطع ثم أكمل الباقي بصوتك'}</span>
-          <button type="button" data-testid="oral-reveal-resume-btn" className="pz-chip" onClick={p.onRevealOral}>
+          <button type="button" data-testid="oral-reveal-resume-btn" data-sound="none" className="pz-chip" onClick={p.onRevealOral}>
             أظهر وأكمل التلاوة
           </button>
         </div>
@@ -76,7 +76,7 @@ export const ListenStep: React.FC<ListenStepProps> = (p) => {
       <div className="pz-chips">
         <button
           type="button"
-          data-testid="flashcard-audio-btn"
+          data-testid="flashcard-audio-btn" data-sound="none"
           data-solid=""
           disabled={audio.loading || !p.soundEnabled}
           onClick={p.onToggleAudio}
@@ -96,7 +96,7 @@ export const ListenStep: React.FC<ListenStepProps> = (p) => {
         {p.soundEnabled && (
           <button
             type="button"
-            data-testid="toggle-oral-bridge-btn"
+            data-testid="toggle-oral-bridge-btn" data-sound="none"
             data-solid=""
             aria-pressed={oral.enabled}
             onClick={p.onToggleOral}

@@ -234,7 +234,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
           <button
             type="button"
             className="ui-chip"
-            data-testid="streak-badge"
+            data-testid="streak-badge" data-sound="open"
             data-status={streak.status}
             aria-label={`السلسلة: ${streakDaysPhrase(streak.days)}${streak.freezeAvailable && streak.status !== 'protected' ? '، يوم حماية متاح' : ''}`}
             onClick={onOpenProgress}
@@ -275,11 +275,11 @@ export const PathScreen: React.FC<PathScreenProps> = ({
       )}
       {goalNotice && (
         <div className="ui-banner" data-testid="goal-notice-card">
-          <button type="button" className="ui-focus flex-1 min-w-0 text-start inline-flex items-center gap-2 min-h-[44px]" data-testid="goal-notice-open" onClick={goalNotice.onOpen}>
+          <button type="button" className="ui-focus flex-1 min-w-0 text-start inline-flex items-center gap-2 min-h-[44px]" data-testid="goal-notice-open" data-sound="open" onClick={goalNotice.onOpen}>
             <Sparkles aria-hidden="true" className="w-4 h-4 shrink-0 text-[var(--ui-gold)]" />
             <span>{goalNotice.text}</span>
           </button>
-          <button type="button" className="ui-icon-btn" data-testid="goal-notice-dismiss" aria-label="إخفاء" onClick={goalNotice.onDismiss}>
+          <button type="button" className="ui-icon-btn" data-testid="goal-notice-dismiss" data-sound="back" aria-label="إخفاء" onClick={goalNotice.onDismiss}>
             <X aria-hidden="true" />
           </button>
         </div>
@@ -339,6 +339,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
               className="ui-node"
               style={{ left: x(pos.x), top: pos.y }}
               data-testid={`winding-hadith-node-${node.hadith.order}`}
+              data-sound="open"
               data-node-status={node.state}
               data-star={state}
               data-current-hadith={node.isCurrent}
@@ -371,7 +372,6 @@ export const PathScreen: React.FC<PathScreenProps> = ({
       <div className="ui-cta">
         <GoldButton
           data-testid="start-daily-session-cta"
-          data-hover-sound="start"
           onClick={() => (reciteWhole ? onStartChainBoss(wholeDue) : onStartDailySession(cta.extraPractice))}
           style={cta.detail ? undefined : { justifyContent: 'center' }}
         >

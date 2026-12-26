@@ -243,7 +243,6 @@ export const MnemonicRecallExercise: React.FC<MnemonicRecallExerciseProps> = ({
       return;
     }
 
-    playSoundEffect('tap', soundEnabled);
     setRevealedCounts((prev) => ({
       ...prev,
       [activeBlank.key]: currentShown + 1,
@@ -444,7 +443,7 @@ export const MnemonicRecallExercise: React.FC<MnemonicRecallExerciseProps> = ({
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  data-testid="mnemonic-check-word-btn"
+                  data-testid="mnemonic-check-word-btn" data-sound="main"
                   disabled={!inputValue.trim()}
                   onClick={() => handleSubmitAttempt(inputValue)}
                   className={`px-4 py-3 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${

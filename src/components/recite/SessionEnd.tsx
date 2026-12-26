@@ -158,7 +158,7 @@ export const SessionEnd: React.FC<SessionEndProps> = (p) => {
             <PixelGoldButton data-testid={p.next.testId} onClick={p.next.onClick}>
               {p.next.label}
             </PixelGoldButton>
-            <button type="button" className="rc-link rc-back" data-testid={p.button.testId} onClick={p.button.onClick}>
+            <button type="button" data-sound="back" className="rc-link rc-back" data-testid={p.button.testId} onClick={p.button.onClick}>
               العودة إلى المسار
             </button>
           </>

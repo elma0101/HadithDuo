@@ -65,7 +65,6 @@ import {
   computeAmbienceTarget,
 } from './ambienceControl';
 import { getHashForView, parseAppViewFromHash, parseInitialAppView } from './viewRouting';
-import { classifyButtonHoverKind } from './hoverClassifier';
 import {
   computeDustMotePixel,
   DUST_MOTES,
@@ -381,21 +380,6 @@ test('WELCOME_HADITH matches verified Sahih al-Bukhari #71 / Muslim #1037 wordin
     '«مَنْ يُرِدِ اللَّهُ بِهِ خَيْرًا يُفَقِّهْهُ فِي الدِّينِ»'
   );
   assert.equal(WELCOME_HADITH.text.includes('كان'), false);
-});
-
-test('classifyButtonHoverKind gives Start Now buttons an attracting hoverStart sound and regular buttons a subtle hover', () => {
-  assert.equal(classifyButtonHoverKind('ابدأ التعلّم الآن'), 'hoverStart');
-  assert.equal(classifyButtonHoverKind('واصل التعلّم الآن'), 'hoverStart');
-  assert.equal(classifyButtonHoverKind('ابدأ الآن'), 'hoverStart');
-  assert.equal(classifyButtonHoverKind('ابدأ الحفظ'), 'hoverStart');
-  assert.equal(classifyButtonHoverKind('ابدأ الأسئلة'), 'hoverStart');
-  assert.equal(classifyButtonHoverKind('أو انتقل مباشرة إلى التمرين السريع'), 'hoverStart');
-  assert.equal(classifyButtonHoverKind('أي زر آخر', 'start'), 'hoverStart');
-
-  assert.equal(classifyButtonHoverKind('الإعدادات'), 'hover');
-  assert.equal(classifyButtonHoverKind('نص الحديث'), 'hover');
-  assert.equal(classifyButtonHoverKind('تحقق'), 'hover');
-  assert.equal(classifyButtonHoverKind('قراءة نص الحديث كاملاً'), 'hover');
 });
 
 test('voiceSource defaults to unlimited free neural Arabic speech and normalizes saved values', () => {
@@ -983,12 +967,6 @@ test('FSRS flashcard engine paces 3 new cards per day, promotes tiers/intervals,
   assert.equal(nodesFull.state, 'mastered');
   assert.equal(computeOverallProgress(afterChainBoss).learnedCount, 1);
   assert.equal(computeOverallProgress(afterChainBoss).masteredCount, 1);
-});
-
-test('hoverClassifier recognizes new title and daily session CTA buttons as hoverStart', () => {
-  assert.equal(classifyButtonHoverKind('ابدأ الرحلة'), 'hoverStart');
-  assert.equal(classifyButtonHoverKind('واصل الحفظ'), 'hoverStart');
-  assert.equal(classifyButtonHoverKind('ابدأ جلسة اليوم'), 'hoverStart');
 });
 
 test('all 9 flashcards include authentic Easy-to-Hard warm-up exercises and flowing Arabic mnemonic cues', () => {

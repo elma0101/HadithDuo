@@ -99,7 +99,7 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
           </div>
 
           {!details ? (
-            <button type="button" className="ui-secondary w-full" data-testid="hadith-sheet-ok" onClick={onClose}>
+            <button type="button" className="ui-secondary w-full" data-testid="hadith-sheet-ok" data-sound="back" onClick={onClose}>
               حسنًا
             </button>
           ) : (
@@ -111,12 +111,12 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
               )}
               {shown.isCurrent &&
                 (reciteWhole ? (
-                  <GoldButton data-testid="launch-chain-boss-btn" data-hover-sound="start" onClick={() => onStartChainBoss(shown.hadith.id)}>
+                  <GoldButton data-testid="launch-chain-boss-btn" onClick={() => onStartChainBoss(shown.hadith.id)}>
                     <Link2 aria-hidden="true" className="w-5 h-5 shrink-0" />
                     سمّع الحديث كاملًا
                   </GoldButton>
                 ) : (
-                  <GoldButton data-testid="hadith-sheet-continue" data-hover-sound="start" onClick={onContinue}>
+                  <GoldButton data-testid="hadith-sheet-continue" onClick={onContinue}>
                     تابع الحفظ
                   </GoldButton>
                 ))}
@@ -127,14 +127,13 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
                       type="button"
                       className="ui-secondary w-full"
                       data-testid="repeat-hadith-btn"
-                      data-hover-sound="start"
                       onClick={() => onRepeat(shown.hadith.id)}
                     >
                       <RotateCcw aria-hidden="true" className="w-5 h-5 shrink-0 text-[var(--ui-gold)]" />
                       كرّر ما حفظته
                     </button>
                   ) : (
-                    <GoldButton data-testid="repeat-hadith-btn" data-hover-sound="start" onClick={() => onRepeat(shown.hadith.id)}>
+                    <GoldButton data-testid="repeat-hadith-btn" onClick={() => onRepeat(shown.hadith.id)}>
                       <RotateCcw aria-hidden="true" className="w-5 h-5 shrink-0" />
                       كرّر الحديث
                     </GoldButton>
@@ -146,7 +145,7 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
                 <button
                   type="button"
                   className="ui-secondary"
-                  data-testid="open-hadith-reader-btn"
+                  data-testid="open-hadith-reader-btn" data-sound="open"
                   onClick={() => onOpenReader(shown.hadith.id)}
                 >
                   <ScrollText aria-hidden="true" className="w-5 h-5 shrink-0 text-[var(--ui-gold)]" />
@@ -158,7 +157,6 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
                       type="button"
                       className="ui-secondary"
                       data-testid="launch-chain-boss-btn"
-                      data-hover-sound="start"
                       onClick={() => onStartChainBoss(shown.hadith.id)}
                     >
                       {details.chainBoss.passed ? (

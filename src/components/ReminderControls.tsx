@@ -34,15 +34,9 @@ export const ReminderBlockedNotice: React.FC<{ canAsk: boolean; onFix: () => voi
 export const ReminderTimeStep: React.FC<{
   value: ReminderSettings;
   onChange: (value: ReminderSettings) => void;
-  onTap: () => void;
-}> = ({ value, onChange, onTap }) => {
+}> = ({ value, onChange }) => {
   const [picking, setPicking] = useState(false);
   const otherChosen = value.enabled && !REMINDER_PRESETS.some((p) => p.time === value.time);
-
-  const choose = (next: ReminderSettings) => {
-    onChange(next);
-    onTap();
-  };
 
   return (
     <div data-testid="onboarding-reminder-step" role="radiogroup" aria-label="التذكير اليومي" className="fl-options" data-solid="">
@@ -55,7 +49,7 @@ export const ReminderTimeStep: React.FC<{
             aria-checked={value.enabled && value.time === preset.time}
             data-testid={`onboarding-reminder-${preset.time.slice(0, 2)}`}
             className="fl-option"
-            onClick={() => choose({ enabled: true, time: preset.time })}
+            onClick={() => onChange({ enabled: true, time: preset.time })}
           >
             <PixelIcon name={preset.icon} />
             <b>{preset.name}</b>
@@ -68,12 +62,9 @@ export const ReminderTimeStep: React.FC<{
         role="radio"
         aria-checked={otherChosen}
         aria-haspopup="dialog"
-        data-testid="onboarding-reminder-time"
+        data-testid="onboarding-reminder-time" data-sound="open"
         className="fl-option is-low"
-        onClick={() => {
-          setPicking(true);
-          onTap();
-        }}
+        onClick={() => setPicking(true)}
       >
         <PixelIcon name="i-clock" />
         <span>
@@ -87,7 +78,7 @@ export const ReminderTimeStep: React.FC<{
         aria-checked={!value.enabled}
         data-testid="onboarding-reminder-off"
         className="fl-option is-low"
-        onClick={() => choose({ ...value, enabled: false })}
+        onClick={() => onChange({ ...value, enabled: false })}
       >
         <PixelIcon name="i-bell-off" />
         <span>
@@ -126,7 +117,7 @@ export const ReminderRows: React.FC<{
         onChange={(enabled) => onChange({ ...value, enabled, time: value.time || DEFAULT_REMINDER_TIME })}
       />
       {value.enabled && (
-        <button type="button" className="ui-row" aria-haspopup="dialog" data-testid="reminder-time" onClick={() => setPicking(true)}>
+        <button type="button" className="ui-row" aria-haspopup="dialog" data-testid="reminder-time" data-sound="open" onClick={() => setPicking(true)}>
           <Clock aria-hidden="true" />
           <span className="ui-row-label">وقت التذكير</span>
           <span className="rm-time">{clockPhrase(value.time)}</span>

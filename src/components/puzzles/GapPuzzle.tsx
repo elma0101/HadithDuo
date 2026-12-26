@@ -100,6 +100,7 @@ export const GapPuzzle: React.FC<ChoicePuzzleProps & { warmup: FlashcardFillBlan
       <div className="pz-tray" data-testid="ex2-fill-options">
         {options.map((option, i) => (
           <PuzzleTile
+            answers
             key={option}
             id={`option-${i}`}
             text={format(option)}

@@ -14,7 +14,7 @@ import {
   VoicePlaybackState,
 } from '../utils/voicePlayer';
 import { splitArabicWords } from '../logic/wordTimestamps';
-import type { RecitationFlowStatus } from '../hooks/useRecitationFlow';
+import { isMicrophoneOn, type RecitationFlowStatus } from '../hooks/useRecitationFlow';
 import { StepPips } from './puzzles/StepPips';
 import type { Lamp } from './recite/LampRating';
 import { OpeningPage, ReciteStep } from './recite/ReciteStep';
@@ -125,7 +125,6 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   ]);
 
   const handleRevealLink = () => {
-    playSoundEffect('tap', progress.soundEnabled);
     setRevealed(true);
   };
 
@@ -138,7 +137,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   const handleRecitationStatus = useCallback(
     (status: RecitationFlowStatus) => {
       setRecitationStatus(status);
-      onRecitationRecordingChange?.(status === 'recording');
+      onRecitationRecordingChange?.(isMicrophoneOn(status));
       if (status === 'recording') {
         stopVoicePlayback();
         setVoiceState({ status: 'idle', activeKey: null, errorMessage: null });
@@ -170,7 +169,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
       return;
     }
 
-    playSoundEffect(rating === 'fluent' ? 'correct' : 'tap', progress.soundEnabled);
+    if (rating === 'fluent') playSoundEffect('correct', progress.soundEnabled);
     const nextRatings: Record<number, LinkFluencyRating> = {
       ...ratingsByIndex,
       [activeIndex]:
@@ -281,6 +280,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
       testId: `chain-rate-${id}`,
       allowed: isChainRatingAllowed(id, ratingCap),
       suggested: ratingCap === id,
+      answers: id !== 'hard' || activeIndex + 1 >= links.length,
     });
     return (
       <ResultStep

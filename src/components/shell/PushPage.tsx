@@ -86,7 +86,7 @@ export const PushPage: React.FC<PushPageProps> = ({ open, label, testId, title, 
           <SessionSky dawn={TABS_DAWN} calm still={!shown} />
           {title && (
             <header className="ui-push-head ui-column">
-              <button ref={backRef} type="button" className="ui-icon-btn tb-board" aria-label="رجوع" data-testid={`${testId}-back`} onClick={onBack}>
+              <button ref={backRef} type="button" className="ui-icon-btn tb-board" aria-label="رجوع" data-testid={`${testId}-back`} data-sound="back" onClick={onBack}>
                 <PixelIcon name="i-back" />
               </button>
               <h1 className="tb-ink">{title}</h1>

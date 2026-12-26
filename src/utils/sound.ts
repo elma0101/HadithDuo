@@ -1,10 +1,10 @@
-let audioCtx: AudioContext | null = null;
-let lastHoverSoundMs = 0;
+import { BUTTON_SOUNDS, type ButtonSound } from '../logic/buttonSound';
 
-function getAudioContext(allowResume = true): AudioContext | null {
+let audioCtx: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   if (!audioCtx) {
-    if (!allowResume) return null;
     const Ctx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -12,33 +12,92 @@ function getAudioContext(allowResume = true): AudioContext | null {
       audioCtx = new Ctx();
     }
   }
-  if (allowResume && audioCtx && audioCtx.state === 'suspended') {
+  // Suspended, or interrupted by a call (iOS).
+  if (audioCtx && audioCtx.state !== 'running' && audioCtx.state !== 'closed') {
     audioCtx.resume().catch(() => {});
   }
   return audioCtx;
 }
+
+let deviceSilent = false;
+/** The phone is on silent or vibrate: no effect is heard (the hadith audio is not an effect). */
+export function setDeviceSilent(silent: boolean): void {
+  deviceSilent = silent;
+}
+export const isDeviceSilent = (): boolean => deviceSilent;
 
 /** Suspends the effects context (app in the background); the next effect resumes it. */
 export function suspendSoundEffects(): void {
   if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
 }
 
+/** On a touch: wakes the context and loads the button sounds, once. */
 export function unlockSoundEffects(): void {
-  getAudioContext(true);
+  const ctx = getAudioContext();
+  if (ctx) loadButtonFiles(ctx);
 }
+
+// ---- the button sounds: public/sounds/ui/ --------------------------------------------------
+/** One volume for all the files: their loudness is already balanced. */
+const BUTTON_VOLUME = 1;
+const SAME_KIND_MS = 40;
+/** A press waits this long at most for its file; later the sound would be a surprise. */
+const LATE_MS = 250;
+/** Each press of `key` changes the speed by up to 4%. */
+const KEY_SPEED = 0.04;
+
+const files = new Map<ButtonSound, AudioBuffer>();
+let filesReady: Promise<unknown> | null = null;
+const playedAt = new Map<ButtonSound, number>();
+
+function loadButtonFiles(ctx: AudioContext): Promise<unknown> {
+  filesReady ??= Promise.all(
+    BUTTON_SOUNDS.map(async (kind) => {
+      try {
+        const response = await fetch(`/sounds/ui/${kind}.wav`);
+        if (response.ok) files.set(kind, await ctx.decodeAudioData(await response.arrayBuffer()));
+      } catch {
+        // This button stays silent.
+      }
+    })
+  );
+  return filesReady;
+}
+
+/** Plays the file. Whether it may be heard is decided in `buttonSounds.ts`. */
+export function playButtonFile(kind: ButtonSound, volume = 1): void {
+  const now = performance.now();
+  if (now - (playedAt.get(kind) ?? -Infinity) < SAME_KIND_MS) return;
+  playedAt.set(kind, now);
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const play = () => {
+    const buffer = files.get(kind);
+    if (!buffer || performance.now() - now > LATE_MS) return;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    if (kind === 'key') source.playbackRate.value = 1 + (Math.random() * 2 - 1) * KEY_SPEED;
+    const gain = ctx.createGain();
+    gain.gain.value = BUTTON_VOLUME * volume;
+    source.connect(gain).connect(ctx.destination);
+    source.start();
+  };
+  if (files.has(kind)) play();
+  else void loadButtonFiles(ctx).then(play);
+}
+
+// ---- the other effects ---------------------------------------------------------------------
 
 function playTone(
   frequency: number,
   durationSec: number,
   type: OscillatorType,
   gainPeak: number,
-  delaySec = 0,
-  requireRunning = false
+  delaySec = 0
 ) {
   try {
-    const ctx = getAudioContext(!requireRunning);
+    const ctx = getAudioContext();
     if (!ctx) return;
-    if (requireRunning && ctx.state !== 'running') return;
 
     const start = ctx.currentTime + delaySec;
     const osc = ctx.createOscillator();
@@ -61,11 +120,10 @@ function playTone(
   }
 }
 
-function playTransitionWhoosh(durationSec = 0.28, gainPeak = 0.032, requireRunning = false) {
+function playTransitionWhoosh(durationSec = 0.28, gainPeak = 0.032) {
   try {
-    const ctx = getAudioContext(!requireRunning);
+    const ctx = getAudioContext();
     if (!ctx) return;
-    if (requireRunning && ctx.state !== 'running') return;
 
     const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
@@ -99,32 +157,15 @@ function playTransitionWhoosh(durationSec = 0.28, gainPeak = 0.032, requireRunni
   }
 }
 
-export function playSoundEffect(
-  kind: 'tap' | 'correct' | 'wrong' | 'match' | 'complete' | 'welcome' | 'hover' | 'hoverStart',
-  enabled: boolean
-) {
-  if (!enabled) return;
+let effects = 0;
+/** How many effects have started: a button that has just played one makes no sound of its own. */
+export const effectsPlayed = (): number => effects;
 
-  if (kind === 'hover' || kind === 'hoverStart') {
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - lastHoverSoundMs < 45) return;
-    lastHoverSoundMs = now;
-  }
+export function playSoundEffect(kind: 'correct' | 'wrong' | 'match' | 'complete' | 'welcome', enabled: boolean) {
+  if (!enabled || deviceSilent) return;
+  effects += 1;
 
   switch (kind) {
-    case 'hover':
-      // Subtle, crisp acoustic micro-tap on any regular button hover
-      playTone(860, 0.035, 'sine', 0.026, 0, true);
-      break;
-    case 'hoverStart':
-      // Rich, attracting crystalline shimmer + airy lift for Start Now buttons
-      playTransitionWhoosh(0.11, 0.018, true);
-      playTone(660, 0.09, 'sine', 0.052, 0, true);
-      playTone(990, 0.14, 'sine', 0.048, 0.045, true);
-      break;
-    case 'tap':
-      playTone(540, 0.06, 'sine', 0.06);
-      break;
     case 'welcome':
       playTransitionWhoosh(0.26);
       playTone(660, 0.18, 'sine', 0.06, 0.03);

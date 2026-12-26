@@ -26,7 +26,8 @@ import { getDisplayedStreak } from './logic/streak';
 import type { VoiceId, VoiceSource } from './logic/speechPrompt';
 import { stopFajrAmbience, suspendFajrAmbience, syncFajrAmbience } from './utils/fajrAmbience';
 import { suspendSoundEffects } from './utils/sound';
-import { attachGlobalButtonHoverSounds } from './utils/hoverSoundListener';
+import { attachButtonSounds, type AppSoundState } from './utils/buttonSounds';
+import { refreshDeviceSilent } from './utils/ringerMode';
 import { interruptVoicePlayback, stopVoicePlayback } from './utils/voicePlayer';
 import { requestDesktopFullscreen } from './utils/fullscreen';
 import {
@@ -244,14 +245,11 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const soundEnabledRef = useRef(progress.soundEnabled);
-  soundEnabledRef.current = progress.soundEnabled;
-
-  // Global tactile hover sound on all buttons (richer shimmer on Start buttons). Desktop only.
-  useEffect(() => {
-    if (isTouchDevice()) return;
-    return attachGlobalButtonHoverSounds(() => soundEnabledRef.current);
-  }, []);
+  // One listener gives every button its sound; on Android the phone's silent mode mutes them.
+  const soundState = useRef<AppSoundState | null>(null);
+  soundState.current = { soundEnabled: progress.soundEnabled, voiceActive: isVoiceActive, recording: isRecitationRecording };
+  useEffect(() => attachButtonSounds(() => soundState.current!), []);
+  useEffect(() => void refreshDeviceSilent(), []);
 
   // Native app: the welcome hadith was shown today.
   useEffect(() => {
@@ -398,6 +396,7 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     },
     onResume: () => {
       emitAppForeground();
+      void refreshDeviceSilent();
       // Back from the system settings, or another day / time zone: refresh both.
       void getReminderPermission().then(setReminderPermission);
       void syncReminders(progress, sessionContext());
@@ -846,7 +845,6 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     return (
       <DailyGoalOnboarding
         initialGoal={progress.dailyNewCards}
-        soundEnabled={progress.soundEnabled}
         charactersEnabled={progress.charactersEnabled}
         reminder={isNativeApp() ? { value: onboardingReminder, onChange: setOnboardingReminder } : undefined}
         onComplete={handleCompleteOnboarding}
