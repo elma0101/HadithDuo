@@ -1,13 +1,13 @@
 /**
  * Hash routes of the app shell (mobile UI §2).
- * - Tabs: `#/stages` (المسار, also `#/` and anything unknown), `#/hadiths`, `#/progress`.
+ * - Tabs: `#/stages` (المسار, also `#/` and anything unknown), `#/hadiths`, `#/circle`, `#/progress`.
  * - Pages over the tabs: `#/settings`, `#/reader` and `#/reader/<id>`.
  * Old links keep working: `#/hero` and `#/` open the path.
  */
-export type TabView = 'stages' | 'hadiths' | 'progress';
+export type TabView = 'stages' | 'hadiths' | 'circle' | 'progress';
 export type AppView = TabView | 'settings' | 'reader';
 
-export const TAB_VIEWS: readonly TabView[] = ['stages', 'hadiths', 'progress'];
+export const TAB_VIEWS: readonly TabView[] = ['stages', 'hadiths', 'circle', 'progress'];
 
 export function isTabView(view: AppView): view is TabView {
   return (TAB_VIEWS as readonly string[]).includes(view);
@@ -16,6 +16,7 @@ export function isTabView(view: AppView): view is TabView {
 const ROUTES: Record<string, AppView> = {
   stages: 'stages',
   hadiths: 'hadiths',
+  circle: 'circle',
   progress: 'progress',
   settings: 'settings',
   reader: 'reader',

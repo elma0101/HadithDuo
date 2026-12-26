@@ -1,0 +1,125 @@
+/* ------------------------------------------------------------------------
+ * الحلقة (docs/design/circle). Art in public/circle, 2 CSS px per art pixel.
+ * The sky, boards and ink come from the tabs (tb-*), the cast from pz-*.
+ * ---------------------------------------------------------------------- */
+.cr { display: flex; flex-direction: column; min-height: 100%; outline: none; }
+.cr-screen { position: relative; display: flex; flex: 1; flex-direction: column; padding-bottom: 20px; }
+.cr-mid { padding-inline: 20px; text-align: center; }
+.cr-mid h1 { font: 700 32px/1.4 var(--font-hadith); }
+.cr-mid h2 { font: 700 27px/1.4 var(--font-hadith); }
+.cr-mid p { max-width: 300px; margin: 4px auto 0; font: 600 16px/1.6 var(--font-ui); }
+.pz-cast.cr-cast { flex: none; margin-block: auto 14px; }
+[data-testid='circle-invitation'] .pz-cast.cr-cast { margin-block: auto; }
+.cr-cta { position: relative; z-index: 2; margin-top: auto; padding: 14px 18px 0; }
+.cr-note { margin: 12px 20px 0; text-align: center; color: #e6e3f2; font: 600 15px/1.5 var(--font-ui); }
+.cr-link { width: 100%; min-height: 44px; color: #ffd987; font: 700 16px/1.4 var(--font-ui); cursor: pointer; }
+
+.cr-see { margin-inline: 14px; padding: 10px 16px; }
+.cr-see li { display: flex; align-items: center; gap: 12px; min-height: 40px; font: 600 16px/1.4 var(--font-ui); }
+.cr-see .tb-ic { width: 26px; height: 26px; }
+
+/* Emblem in its medallion. */
+.cr-av { position: relative; display: block; flex: none; width: 52px; height: 52px; background: url('/circle/av.png') 0 0 / 52px; image-rendering: pixelated; }
+.cr-av > i { position: absolute; left: 10px; top: 10px; width: 32px; height: 32px; background-size: 32px; image-rendering: pixelated; }
+.cr-av[data-frame='me'] { background-image: url('/circle/av-me.png'); }
+.cr-av[data-frame='gold'] { background-image: url('/circle/av-gold.png'); }
+.cr-mine { width: 32px; height: 32px; }
+
+/* Name and emblem */
+.cr-form-head { position: relative; display: grid; place-items: center; min-height: 44px; }
+.cr-form-head > button { position: absolute; inset-inline-end: 18px; top: 0; }
+.cr-name { position: relative; isolation: isolate; display: flex; align-items: center; min-height: 68px; margin: 12px 16px 2px; padding: 0 22px 6px 12px; color: #38230f; font: 700 25px/1.3 var(--font-hadith); }
+.cr-name::before, .cr-row[data-me]::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border: 0 solid transparent; image-rendering: pixelated;
+  border-image: url('/session/word.png') 9 10 11 10 fill / 18px 20px 22px 20px stretch;
+  background: linear-gradient(#f6e7c3, #f6e7c3) 50% / calc(100% - 24px) calc(100% - 24px) no-repeat;
+}
+.cr-name > span { flex: 1; }
+.cr-name > button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; color: #8a3f06; font: 700 16px/1.4 var(--font-ui); cursor: pointer; }
+.cr-name .tb-ic { filter: brightness(.42) sepia(.9); }
+.cr-h2 { margin: 10px 0 4px; text-align: center; font: 700 20px/1.6 var(--font-ui); }
+.cr-emblems { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; gap: 8px 4px; margin-inline: 16px; padding: 12px 8px; }
+.cr-emblems button { display: grid; place-items: center; width: 64px; height: 60px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cr-emblems button[aria-checked='true'] { background: #fff3cb; clip-path: var(--ui-cut); }
+.cr-emblems button:disabled { opacity: .45; cursor: default; }
+
+/* Two views: keys, the open one lit. */
+.cr-seg { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 6px; margin: 6px 16px 0; }
+.cr-seg button { position: relative; isolation: isolate; min-height: 46px; padding-bottom: 4px; color: #c9cdec; font: 700 17px/1.4 var(--font-ui); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cr-seg button::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 0 solid transparent; border-image: url('/ui/key-night.png') 3 3 5 3 fill / 6px 6px 10px 6px stretch; image-rendering: pixelated; }
+.cr-seg button[aria-pressed='true'] { color: #38230f; }
+.cr-seg button[aria-pressed='true']::before { border-image-source: url('/ui/key-lit.png'); }
+.cr-left { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 22px; margin: 14px 14px 0; color: #ffd987; font: 600 15px/1.4 var(--font-ui); }
+
+/* The steps: first in the middle, second on its left, third on its right. */
+.cr-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 108px)); align-items: end; justify-content: center; direction: ltr; min-height: 252px; padding-top: 10px; }
+.cr-podium > li { position: relative; isolation: isolate; display: grid; justify-items: center; direction: rtl; }
+.cr-podium > [data-place='1'] { order: 2; }
+.cr-podium > [data-place='2'] { order: 1; }
+.cr-podium > [data-place='3'] { order: 3; }
+.cr-podium > [data-place='1']:not([aria-hidden])::before { content: ''; position: absolute; z-index: -1; top: -24px; width: 112px; height: 112px; background: url('/session/glow-2.png') 50% / contain no-repeat; opacity: .55; image-rendering: pixelated; }
+.cr-person { display: grid; justify-items: center; width: 100%; }
+button.cr-person { cursor: pointer; }
+.cr-person b { margin-top: 2px; text-align: center; white-space: nowrap; font: 700 15px/1.3 var(--font-ui); }
+.cr-person small { margin-bottom: 6px; color: #ffd987; font: 700 14px/1.3 var(--font-ui); }
+.cr-step { width: 100%; padding-top: 20px; background-size: 108px auto; background-position: 50% 0; text-align: center; color: #ffe2a0; font: 700 21px/38px var(--font-ui); image-rendering: pixelated; }
+[data-place='1'] > .cr-step { height: 116px; }
+[data-place='2'] > .cr-step { height: 88px; }
+[data-place='3'] > .cr-step { height: 68px; }
+
+/* The others */
+.cr-board { z-index: 1; margin: -2px 16px 0; padding: 8px 12px; }
+.cr-board li { position: relative; }
+.cr-board li + li { border-top: 2px dotted #474d92; }
+.cr-board li[data-me], .cr-board li[data-me] + li { border-color: transparent; }
+.cr-row { position: relative; isolation: isolate; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 4px 6px; text-align: start; font: 600 17px/1.35 var(--font-ui); }
+.cr-row u { flex: none; min-width: 26px; text-align: center; text-decoration: none; color: #c9cdec; font-weight: 700; }
+.cr-row span:not(.sr-only) { flex: 1; min-width: 0; }
+.cr-row em { font-style: normal; font-weight: 700; color: #ffd987; }
+.cr-row[data-me] { color: #38230f; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cr-row[data-me]::before { inset: -2px -6px; border-image-source: url('/session/word-lit.png'); background-image: linear-gradient(#fff3cb, #fff3cb); }
+.cr-row[data-me] u, .cr-row[data-me] em { color: #8a3f06; }
+.cr-row[data-me] em { padding-inline-end: 8px; }
+.cr-row small { display: block; color: #6e4d22; font: 600 14px/1.3 var(--font-ui); }
+.cr-board li.cr-gap { border: 0; text-align: center; color: #8f95cf; font: 700 17px/26px var(--font-ui); letter-spacing: 4px; }
+.cr-gap + li { border-color: transparent; }
+/* The copy of the learner's row takes no room: it floats over the end of the panel. */
+.cr-follow { position: sticky; z-index: 4; bottom: 0; height: 0; margin-inline: 28px; opacity: 0; visibility: hidden; transition: opacity var(--ui-fade), visibility 0s var(--ui-fade); }
+.cr-follow[data-shown='true'] { opacity: 1; visibility: visible; transition: opacity var(--ui-fade); }
+.cr-follow > .cr-row { position: absolute; bottom: 8px; }
+
+/* Sheets */
+.cr-sheet { display: grid; text-align: center; }
+.cr-sheet h2 { font: 700 19px/1.4 var(--font-ui); }
+.cr-total { color: #ffe2a0; font: 700 44px/1.2 var(--font-ui); }
+.cr-total small { color: var(--ui-cream); font-size: 16px; }
+.cr-line { font: 600 15px/1.6 var(--font-ui); }
+.cr-parts { display: grid; gap: 12px; margin: 10px 0 8px; }
+.cr-parts > div { display: grid; grid-template-columns: 96px 1fr 44px; align-items: center; gap: 10px; text-align: start; font: 600 16px/1.3 var(--font-ui); }
+.cr-parts u { display: block; height: 14px; background: #3b3f78; }
+.cr-parts u i { display: block; height: 100%; background: #f6c15c; box-shadow: inset 0 2px 0 #ffe9b0, inset 0 -2px 0 #b9742a; transition: width .8s steps(14); }
+.cr-parts dd { text-align: end; color: #ffd987; font-weight: 700; }
+.cr-how { margin-bottom: 8px; text-align: start; }
+.cr-how li { padding: 9px 0; font: 400 16px/1.5 var(--font-ui); }
+.cr-how li + li { border-top: 2px dotted #474d92; }
+.cr-how b { color: #ffd987; }
+.cr-medal { display: grid; place-items: center; height: 108px; background: url('/session/glow-3.png') 50% / 116px no-repeat; image-rendering: pixelated; }
+
+.cr-link:focus-visible, .cr-seg button:focus-visible, .cr-emblems button:focus-visible, .cr-person:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: -3px; }
+/* On the lit paper, gold would not be seen. */
+.cr-name > button:focus-visible, .cr-row[data-me]:focus-visible, .cr-emblems button[aria-checked='true']:focus-visible { outline: 3px solid #a5560c; outline-offset: -5px; }
+
+@media (max-height: 700px) {
+  /* 360 × 640: the invitation and the choice fit without scrolling. */
+  .cr-mid p { line-height: 1.45; }
+  .cr-see li { min-height: 34px; font-size: 15px; }
+  .cr-emblems { gap: 4px; padding-block: 8px; }
+  .cr-name { min-height: 62px; margin-top: 6px; }
+  .cr-h2 { margin: 4px 0 2px; }
+  .cr-note { margin-top: 6px; }
+  .cr-screen { padding-bottom: 12px; }
+  .cr-cta { padding-top: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-follow, .cr-follow[data-shown='true'], .cr-parts u i { transition: none; }
+}

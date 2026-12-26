@@ -15,6 +15,7 @@ import {
   recordPassageTierCompletion,
   recordStageCompletion,
   UserProgress,
+  getScheduleDay,
 } from './logic/lessonEngine';
 import {
   type DailySessionItem,
@@ -91,7 +92,8 @@ import { useNativeShell } from './hooks/useNativeShell';
 import { resolveBackAction } from './logic/backNavigation';
 import { emitAppBackground, emitAppForeground, onAppForeground } from './utils/appLifecycle';
 import { circleProfile, flushCircle, sendToCircle } from './utils/circle';
-import { eventsBetween } from './logic/circleOutbox';
+import { eventsBetween, knownPassages } from './logic/circleOutbox';
+import { CircleTab } from './components/circle/CircleTab';
 import { CLIENT_CONTENT_OPTIONS } from './content/clientContent';
 import { JIBRIL_HADITH_ID } from './content/registry';
 
@@ -961,6 +963,19 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
           />
         )}
         {tabPanel('hadiths', <HadithsTab nodes={pathNodes} onOpenHadith={setSheetHadithId} />)}
+        {tabPanel(
+          'circle',
+          <CircleTab
+            active={activeView === 'circle' && !splashVisible}
+            charactersEnabled={progress.charactersEnabled}
+            known={() => knownPassages(progress, getScheduleDay(progress, getLocalDateIso()))}
+            onStartSession={
+              getDailySessionSummaryForProgress(progress, false, ctx).items.length > 0 || getWholeRecitationDue(progress, ctx)
+                ? handleContinue
+                : null
+            }
+          />
+        )}
         {tabPanel(
           'progress',
           <ProgressTab

@@ -4,41 +4,16 @@
  */
 import type { CircleProfile } from '../logic/circleNames';
 import { dropEvents, EVENTS_PER_REQUEST, keepEvents, readCircleMember, type CircleEvent, type CircleMember } from '../logic/circleOutbox';
+import type { Everyone, MyCircle } from '../logic/circleTypes';
+import { readCircleMemory, type CircleMemory, type CircleProblem } from '../logic/circleView';
 import { createMemoryAdapter, type StorageAdapter } from '../logic/storageAdapter';
 import { apiUrl } from './apiBase';
 
 export const CIRCLE_KEY = 'hadithduo_circle_v1';
+/** The last rankings received and what was already shown. */
+export const CIRCLE_VIEW_KEY = 'hadithduo_circle_view_v1';
 const TIMEOUT_MS = 15_000;
 
-/** What everyone sees of a learner. */
-export interface CircleRow extends CircleProfile {
-  place: number;
-  points: number;
-  me?: true;
-}
-export interface MyCircle {
-  /** The server's clock, in ms: the phone's may be wrong. */
-  now: number;
-  week: number;
-  endsAt: number;
-  me: CircleProfile & { canRename: boolean };
-  /** Empty before the first points of the week. */
-  rows: CircleRow[];
-  points: { new: number; review: number; session: number; total: number };
-  voicePrecision: number | null;
-  previous: { week: number; place: number; size: number; points: number; best: boolean } | null;
-}
-export interface Everyone {
-  now: number;
-  week: number;
-  endsAt: number;
-  size: number;
-  top: CircleRow[];
-  around: CircleRow[];
-}
-
-/** `offline`: no answer. `unavailable`: the server has no circle now. `gone`: erased on the server. */
-export type CircleProblem = 'offline' | 'unavailable' | 'gone' | 'busy' | 'too_soon' | 'name_taken' | 'invalid';
 export type CircleResult<T> = { ok: true; value: T } | { ok: false; problem: CircleProblem };
 
 const PROBLEMS: Record<number, CircleProblem> = { 400: 'invalid', 401: 'gone', 429: 'busy' };
@@ -74,10 +49,15 @@ async function request<T>(method: string, path: string, token: string | null, bo
 
 let storage: StorageAdapter = createMemoryAdapter();
 let member: CircleMember | null = null;
+let memory: CircleMemory = {};
+const listeners = new Set<() => void>();
 let sending: Promise<void> | null = null;
 
 async function keep(next: CircleMember | null): Promise<void> {
   member = next;
+  if (!next) memory = {};
+  listeners.forEach((tell) => tell());
+  if (!next) await storage.remove(CIRCLE_VIEW_KEY).catch(() => {});
   await (next ? storage.set(CIRCLE_KEY, JSON.stringify(next)) : storage.remove(CIRCLE_KEY)).catch(() => {});
 }
 
@@ -85,6 +65,21 @@ async function keep(next: CircleMember | null): Promise<void> {
 export async function initCircle(adapter: StorageAdapter): Promise<void> {
   storage = adapter;
   member = readCircleMember(await adapter.get(CIRCLE_KEY).catch(() => null));
+  memory = member ? readCircleMemory(await adapter.get(CIRCLE_VIEW_KEY).catch(() => null)) : {};
+}
+
+/** Told when the learner joins, leaves, or gets another name. */
+export function onCircleChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+export const circleMemory = (): CircleMemory => memory;
+
+export function rememberCircle(part: CircleMemory): void {
+  if (!member) return;
+  memory = { ...memory, ...part };
+  void storage.set(CIRCLE_VIEW_KEY, JSON.stringify(memory)).catch(() => {});
 }
 
 /** The learner's name and emblem, or null before joining. */
@@ -141,12 +136,18 @@ export async function fetchMyCircle(): Promise<CircleResult<MyCircle>> {
   if (res.ok && member) {
     // The server may have given another adjective, when the name was taken in the circle.
     const { noun, adjective, emblem } = res.value.me;
-    await keep({ ...member, profile: { noun, adjective, emblem } });
+    const was = member.profile;
+    if (was.noun !== noun || was.adjective !== adjective || was.emblem !== emblem) await keep({ ...member, profile: { noun, adjective, emblem } });
+    rememberCircle({ mine: { data: res.value, at: Date.now() } });
   }
   return res;
 }
 
-export const fetchEveryone = () => read<Everyone>('/all');
+export async function fetchEveryone(): Promise<CircleResult<Everyone>> {
+  const res = await read<Everyone>('/all');
+  if (res.ok) rememberCircle({ everyone: { data: res.value, at: Date.now() } });
+  return res;
+}
 
 export async function changeCircleProfile(profile: CircleProfile): Promise<CircleResult<void>> {
   if (!member) return { ok: false, problem: 'gone' };

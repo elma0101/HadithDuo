@@ -24,6 +24,7 @@ test('routes: tabs, pages, old links and unknown hashes', () => {
   for (const [hash, view] of [
     ['#/stages', 'stages'],
     ['#/hadiths', 'hadiths'],
+    ['#/circle', 'circle'],
     ['#/progress', 'progress'],
     ['#/settings', 'settings'],
     ['#/reader', 'reader'],
@@ -38,7 +39,7 @@ test('routes: tabs, pages, old links and unknown hashes', () => {
   ] as const) {
     assert.equal(parseAppViewFromHash(hash), view, hash);
   }
-  for (const view of ['stages', 'hadiths', 'progress', 'settings', 'reader'] as const) {
+  for (const view of ['stages', 'hadiths', 'circle', 'progress', 'settings', 'reader'] as const) {
     assert.equal(parseAppViewFromHash(getHashForView(view)), view);
   }
   assert.equal(getHashForView('reader', 'nawawi-10'), '#/reader/nawawi-10');
@@ -48,8 +49,8 @@ test('routes: tabs, pages, old links and unknown hashes', () => {
   assert.equal(parseInitialAppView('', '/anything'), 'stages');
   assert.equal(parseInitialAppView('#/settings', '/'), 'settings');
   assert.deepEqual(
-    (['stages', 'hadiths', 'progress', 'settings', 'reader'] as const).filter(isTabView),
-    ['stages', 'hadiths', 'progress']
+    (['stages', 'hadiths', 'circle', 'progress', 'settings', 'reader'] as const).filter(isTabView),
+    ['stages', 'hadiths', 'circle', 'progress']
   );
 });
 

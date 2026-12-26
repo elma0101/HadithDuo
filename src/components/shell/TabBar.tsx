@@ -4,12 +4,13 @@ import { TAB_VIEWS, type TabView } from '../../logic/viewRouting';
 const TABS: Record<TabView, { label: string; art: string }> = {
   stages: { label: 'المسار', art: 'path' },
   hadiths: { label: 'الأحاديث', art: 'book' },
+  circle: { label: 'الحلقة', art: 'circle' },
   progress: { label: 'تقدّمي', art: 'lamp' },
 };
 
 export const tabPanelId = (tab: TabView) => `tab-panel-${tab}`;
 
-/** Three tabs, from the right: المسار, الأحاديث, تقدّمي. A cut-corner plate slides to the open one. */
+/** Four tabs, from the right: المسار, الأحاديث, الحلقة, تقدّمي. A cut-corner plate slides to the open one. */
 export const TabBar: React.FC<{ active: TabView; onSelect: (tab: TabView) => void }> = ({ active, onSelect }) => (
   <nav
     className="ui-tabbar"
