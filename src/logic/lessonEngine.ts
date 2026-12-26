@@ -233,13 +233,13 @@ export function deterministicShuffle<T>(items: T[], seedStr: string): T[] {
 export function getCognitivePhaseLabel(phase: CognitivePhase): string {
   switch (phase) {
     case 'encoding':
-      return '١ · الفهم العام';
+      return '1 · الفهم العام';
     case 'recall':
-      return '٢ · التذكّر في السياق';
+      return '2 · التذكّر في السياق';
     case 'reconstruction':
-      return '٣ · تركيب المقاطع';
+      return '3 · تركيب المقاطع';
     case 'synthesis':
-      return '٤ · التثبيت والربط';
+      return '4 · التثبيت والربط';
   }
 }
 

@@ -6,7 +6,7 @@ import { HADITH_STAGES } from '../data/hadithJibril';
 import { formatHadithText, isChainBossPass, UserProgress } from '../logic/lessonEngine';
 import { chainBossCue, chainBossResultCue, linkDescribesPerson, type ChainBossSituation } from '../logic/characterCues';
 import { passagesPhrase } from '../logic/countedNouns';
-import { computeHadithMasteryMetrics, toArabicDigits } from '../logic/manuscriptMap';
+import { computeHadithMasteryMetrics } from '../logic/manuscriptMap';
 import { playSoundEffect } from '../utils/sound';
 import {
   playArabicVoice,
@@ -27,6 +27,7 @@ import {
   recitationGradeToChainRating,
   type RecitationAssessment,
 } from '../logic/recitationScoring';
+import { formatNumber } from '../logic/numbers';
 
 interface ChainBossPlayerProps {
   /** Review-screen preview only: links and title of unsaved content (instead of the registry's). */
@@ -236,7 +237,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
   }
 
   const isVoicePlaying = voiceState.status === 'playing';
-  const [position, total] = [toArabicDigits(activeIndex + 1), toArabicDigits(links.length)];
+  const [position, total] = [formatNumber(activeIndex + 1), formatNumber(links.length)];
   const frame: StageFrame = {
     testId: 'chain-boss-view',
     dawn: 5 / 6,

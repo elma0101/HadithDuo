@@ -3,7 +3,7 @@
  * stays in, and returns to the button that opened it. Closes with a downward drag (more than
  * 90 px, or a quick flick), a tap outside, Escape or the Android back button (sheetStack).
  * Content taller than 85% of the screen scrolls inside; a drag only starts from the top area
- * or when the content is scrolled to the top. On wide screens it is a centred dialog.
+ * or when the content is scrolled to the top, and never from a `data-sheet-still` part (a wheel). On wide screens it is a centred dialog.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -75,7 +75,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({ open, onClose, labelle
   useEffect(() => {
     if (!present) return;
     setAppInert(true);
-    sheetRef.current?.focus({ preventScroll: true });
+    const first = sheetRef.current?.querySelector<HTMLElement>('[data-sheet-focus]') ?? sheetRef.current;
+    first?.focus({ preventScroll: true });
     const unregister = pushSheet(close);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -126,7 +127,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({ open, onClose, labelle
   };
 
   const startDrag = (y: number, target: EventTarget | null) => {
+    drag.current = null;
     if (wideScreen()) return;
+    if (target instanceof Element && target.closest('[data-sheet-still]')) return;
     const fromTop = target instanceof Element && Boolean(target.closest('[data-sheet-top]'));
     drag.current = { y0: y, dy: 0, lastY: y, lastT: performance.now(), v: 0, active: false, fromTop };
     movedRef.current = false;

@@ -1,6 +1,6 @@
-/** First launch, «متى نذكّرك؟»: the three ready times, the time in words and the sky behind it. */
-import { toArabicDigits } from './manuscriptMap';
+/** First launch, «متى نذكّرك؟»: the ready times, the time in words and the sky behind it. */
 import { parseReminderTime, type ReminderSettings } from './reminders';
+import { formatNumber } from './numbers';
 
 export const REMINDER_PRESETS = [
   { time: '07:00', name: 'صباحًا', icon: 'i-sunrise' },
@@ -8,19 +8,24 @@ export const REMINDER_PRESETS = [
   { time: '20:00', name: 'مساءً', icon: 'i-moon' },
 ] as const;
 
-/** What «وقت آخر» starts from. */
-export const FIRST_OTHER_TIME = '21:30';
-
-/** «٩:٣٠» on a 12-hour clock, without the part of the day. */
+/** «9:30» on a 12-hour clock, without the part of the day. */
 export function clockDigits(time: string): string {
   const minutes = parseReminderTime(time) ?? 0;
   const hour = Math.floor(minutes / 60) % 12 || 12;
-  return `${toArabicDigits(hour)}:${[...String(minutes % 60).padStart(2, '0')].map((d) => toArabicDigits(Number(d))).join('')}`;
+  return `${formatNumber(hour)}:${[...String(minutes % 60).padStart(2, '0')].map((d) => formatNumber(Number(d))).join('')}`;
 }
 
-/** «٩:٣٠ مساءً». */
+/** The word for an hour of the day, 0 to 23. */
+export function hourWord(hour: number): string {
+  if (hour < 4) return 'ليلًا';
+  if (hour < 12) return 'صباحًا';
+  if (hour < 15) return 'ظهرًا';
+  return hour < 18 ? 'عصرًا' : 'مساءً';
+}
+
+/** `20:30` → «8:30 مساءً». */
 export function clockPhrase(time: string): string {
-  return `${clockDigits(time)} ${(parseReminderTime(time) ?? 0) < 12 * 60 ? 'صباحًا' : 'مساءً'}`;
+  return `${clockDigits(time)} ${hourWord(Math.floor((parseReminderTime(time) ?? 0) / 60))}`;
 }
 
 /** Sky position from 0 (night) to 1 (sunrise): the hour chosen; night without a reminder. */

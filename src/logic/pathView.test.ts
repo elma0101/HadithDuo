@@ -51,17 +51,17 @@ test('a learner from an older version with two hadiths in progress has one curre
 test('session button text for every combination of new and due', () => {
   assert.deepEqual(sessionButtonText({ newCount: 3, dueCount: 5 }), {
     label: 'ابدأ جلسة اليوم',
-    detail: '٣ جديدة، ٥ مراجعات',
+    detail: '3 جديدة، 5 مراجعات',
     extraPractice: false,
   });
-  assert.equal(sessionButtonText({ newCount: 3, dueCount: 0 }).detail, '٣ جديدة');
+  assert.equal(sessionButtonText({ newCount: 3, dueCount: 0 }).detail, '3 جديدة');
   assert.equal(sessionButtonText({ newCount: 0, dueCount: 1 }).detail, 'مراجعة واحدة');
-  assert.equal(sessionButtonText({ newCount: 4, dueCount: 2 }).detail, '٤ جديدة، مراجعتان');
-  assert.equal(sessionButtonText({ newCount: 1, dueCount: 10 }).detail, 'جديدة واحدة، ١٠ مراجعات');
+  assert.equal(sessionButtonText({ newCount: 4, dueCount: 2 }).detail, '4 جديدة، مراجعتان');
+  assert.equal(sessionButtonText({ newCount: 1, dueCount: 10 }).detail, 'جديدة واحدة، 10 مراجعات');
   assert.equal(sessionButtonText({ newCount: 2, dueCount: 0 }).detail, 'جديدتان');
-  // Never a middle dot beside a digit: «٢ ·» reads as «٢٠».
-  assert.ok(!/[٠-٩] ·|· [٠-٩]/.test(sessionButtonText({ newCount: 4, dueCount: 3 }).detail ?? ''));
-  assert.equal(sessionButtonText({ newCount: 0, dueCount: 12 }).detail, '١٢ مراجعة');
+  // Never a middle dot beside a digit.
+  assert.ok(!/[0-9] ·|· [0-9]/.test(sessionButtonText({ newCount: 4, dueCount: 3 }).detail ?? ''));
+  assert.equal(sessionButtonText({ newCount: 0, dueCount: 12 }).detail, '12 مراجعة');
   assert.deepEqual(sessionButtonText({ newCount: 0, dueCount: 0 }), {
     label: 'مراجعة إضافية سريعة',
     detail: null,

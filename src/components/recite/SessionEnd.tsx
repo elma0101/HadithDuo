@@ -2,11 +2,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CharacterCue } from '../../logic/characterCues';
 import { pointsNoun } from '../../logic/countedNouns';
-import { toArabicDigits } from '../../logic/manuscriptMap';
 import { usePrefersReducedMotion } from '../PixelCharacter';
 import { PixelGoldButton } from '../puzzles/PixelGoldButton';
 import { PuzzleCast } from '../puzzles/PuzzleCast';
 import { SessionSky } from '../puzzles/SessionSky';
+import { formatNumber, percentText, plusText } from '../../logic/numbers';
 
 const MAX_STARS = 6;
 const STONES = 5;
@@ -92,7 +92,7 @@ export const SessionEnd: React.FC<SessionEndProps> = (p) => {
             {Array.from({ length: shown }, (_, i) => (
               <Star key={i} lit delay={0.25 + i * 0.22} />
             ))}
-            {p.stars > shown && <b>+ {toArabicDigits(p.stars - shown)}</b>}
+            {p.stars > shown && <b>{plusText(p.stars - shown)}</b>}
           </div>
         )}
         <h1 ref={title} tabIndex={-1}>
@@ -104,10 +104,10 @@ export const SessionEnd: React.FC<SessionEndProps> = (p) => {
             <>
               {p.summary && '، '}
               <span aria-hidden="true">
-                +{toArabicDigits(points)} {pointsNoun(p.points!)}
+                {plusText(points)} {pointsNoun(p.points!)}
               </span>
               <span className="sr-only">
-                {toArabicDigits(p.points!)} {pointsNoun(p.points!)}
+                {formatNumber(p.points!)} {pointsNoun(p.points!)}
               </span>
             </>
           )}
@@ -119,7 +119,7 @@ export const SessionEnd: React.FC<SessionEndProps> = (p) => {
               <u aria-hidden="true">
                 <i style={{ width: filled ? `${bar.value}%` : 0 }} />
               </u>
-              <b data-testid={bar.testId}>{toArabicDigits(bar.value)}٪</b>
+              <b data-testid={bar.testId}>{percentText(bar.value)}</b>
             </div>
           ))}
         </div>

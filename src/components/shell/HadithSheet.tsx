@@ -16,7 +16,6 @@ import {
   computeHadithMasteryMetrics,
   createProgressionContext,
   getRepeatItemsForProgress,
-  toArabicDigits,
   type PathNode,
   type SessionContext,
 } from '../../logic/manuscriptMap';
@@ -24,6 +23,7 @@ import { hadithRowStatus, hadithStateLine } from '../../logic/hadithList';
 import { hadithRequirementLine, metricsLine } from '../../logic/pathView';
 import { BottomSheet } from '../ui/BottomSheet';
 import { GoldButton } from '../ui/GoldButton';
+import { formatNumber } from '../../logic/numbers';
 
 interface HadithSheetProps {
   node: PathNode | null;
@@ -72,7 +72,7 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
   /** Only the whole recitation is missing: it is the main button. */
   const reciteWhole = Boolean(shown?.isCurrent) && details?.requirement?.missing === 'chain_boss';
   const status = shown ? hadithRowStatus(shown) : 'locked';
-  const order = shown ? toArabicDigits(shown.hadith.order) : '';
+  const order = shown ? formatNumber(shown.hadith.order) : '';
 
   return (
     <BottomSheet open={node !== null} onClose={onClose} labelledBy={titleId} testId="hadith-sheet">
@@ -86,7 +86,7 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
             {details && (
               <>
                 <p className="text-[var(--ui-soft)]" data-testid="hadith-sheet-cards">
-                  {toArabicDigits(details.metrics.flashcardsPracticedCount)} من {toArabicDigits(details.metrics.flashcardsTotalCount)}{' '}
+                  {formatNumber(details.metrics.flashcardsPracticedCount)} من {formatNumber(details.metrics.flashcardsTotalCount)}{' '}
                   {nounAfter(details.metrics.flashcardsTotalCount, { few: 'مقاطع', many: 'مقطعًا' })} في الذاكرة
                 </p>
                 {details.metrics.flashcardsPracticedCount > 0 && (
@@ -174,12 +174,12 @@ export const HadithSheet: React.FC<HadithSheetProps> = ({
                       className="ui-secondary whitespace-nowrap gap-1.5! px-2! text-[15px]!"
                       disabled
                       data-testid="chain-boss-lock-status"
-                      aria-label={`التسميع المتصل، مقفل: تعلّمت ${toArabicDigits(details.chainBoss.introducedCount)} من ${toArabicDigits(details.chainBoss.totalLinks)} مقاطع`}
+                      aria-label={`التسميع المتصل، مقفل: تعلّمت ${formatNumber(details.chainBoss.introducedCount)} من ${formatNumber(details.chainBoss.totalLinks)} مقاطع`}
                     >
                       <Lock aria-hidden="true" className="w-4 h-4 shrink-0" />
                       التسميع المتصل
                       <small className="tabular-nums text-[13px]">
-                        {toArabicDigits(details.chainBoss.introducedCount)}/{toArabicDigits(details.chainBoss.totalLinks)}
+                        {formatNumber(details.chainBoss.introducedCount)}/{formatNumber(details.chainBoss.totalLinks)}
                       </small>
                     </button>
                   ))}

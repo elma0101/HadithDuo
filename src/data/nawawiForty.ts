@@ -21,26 +21,26 @@ export const NAWAWI_THEMATIC_VOLUMES: NawawiVolumeMeta[] = [
   {
     volume: 1,
     title: 'المجلد الأول · أصول الدين والعبادات',
-    subtitle: 'الأحاديث ١–١٠',
-    rangeLabel: '١–١٠',
+    subtitle: 'الأحاديث 1–10',
+    rangeLabel: '1–10',
   },
   {
     volume: 2,
     title: 'المجلد الثاني · الأخلاق وتزكية النفس',
-    subtitle: 'الأحاديث ١١–٢٠',
-    rangeLabel: '١١–٢٠',
+    subtitle: 'الأحاديث 11–20',
+    rangeLabel: '11–20',
   },
   {
     volume: 3,
     title: 'المجلد الثالث · الطاعات وحدود الشريعة',
-    subtitle: 'الأحاديث ٢١–٣٠',
-    rangeLabel: '٢١–٣٠',
+    subtitle: 'الأحاديث 21–30',
+    rangeLabel: '21–30',
   },
   {
     volume: 4,
     title: 'المجلد الرابع · الزهد والمعاملات والرجاء',
-    subtitle: 'الأحاديث ٣١–٤٢',
-    rangeLabel: '٣١–٤٢',
+    subtitle: 'الأحاديث 31–42',
+    rangeLabel: '31–42',
   },
 ];
 

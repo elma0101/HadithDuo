@@ -12,9 +12,10 @@ import {
   sanitizeProgressV5,
   type LoadOptions,
 } from './progressStorage';
-import { createProgressionContext, toArabicDigits } from './manuscriptMap';
+import { createProgressionContext } from './manuscriptMap';
 import { INITIAL_USER_PROGRESS } from './lessonEngine';
 import { DAILY_GOAL_OPTIONS, dailyGoalDetail, dailyGoalShort } from './dailyGoal';
+import { formatNumber } from './numbers';
 
 const TODAY = '2026-12-23';
 const options = (todayIso = TODAY): LoadOptions => ({
@@ -98,7 +99,7 @@ test('the three daily goals set 3, 5 and 8 new cards, with honest minute labels'
     ['منتظم', 5],
     ['مكثف', 8],
   ]);
-  assert.equal(dailyGoalDetail(DAILY_GOAL_OPTIONS[0], toArabicDigits), '٣ مقاطع جديدة يوميًا · نحو ١٠ دقائق');
-  assert.equal(dailyGoalDetail(DAILY_GOAL_OPTIONS[2], toArabicDigits), '٨ مقاطع جديدة يوميًا · نحو ٢٠ دقيقة');
-  assert.equal(dailyGoalShort(DAILY_GOAL_OPTIONS[1], toArabicDigits), '٥ مقاطع · نحو ١٥ دقيقة');
+  assert.equal(dailyGoalDetail(DAILY_GOAL_OPTIONS[0], formatNumber), '3 مقاطع جديدة يوميًا · نحو 10 دقائق');
+  assert.equal(dailyGoalDetail(DAILY_GOAL_OPTIONS[2], formatNumber), '8 مقاطع جديدة يوميًا · نحو 20 دقيقة');
+  assert.equal(dailyGoalShort(DAILY_GOAL_OPTIONS[1], formatNumber), '5 مقاطع · نحو 15 دقيقة');
 });

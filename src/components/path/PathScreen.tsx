@@ -15,7 +15,6 @@ import {
   getDailySessionSummaryForProgress,
   getWholeRecitationDue,
   groupPathByVolume,
-  toArabicDigits,
   type PathNode,
   type SessionContext,
 } from '../../logic/manuscriptMap';
@@ -39,6 +38,7 @@ import { PixelCharacter } from '../PixelCharacter';
 import { GoldButton } from '../ui/GoldButton';
 import { StarIcon } from './StarIcon';
 import { FinishedSheet } from './FinishedSheet';
+import { formatNumber } from '../../logic/numbers';
 
 const WIN_MS = 550;
 /** New stones light up one after another. */
@@ -247,7 +247,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
               ) : (
                 <Flame aria-hidden="true" className={`w-5 h-5 ${streak.days > 0 ? 'text-[var(--ui-gold)]' : 'text-[var(--ui-mute)]'}`} />
               )}
-              {toArabicDigits(streak.days)}
+              {formatNumber(streak.days)}
               {streak.freezeAvailable && streak.status !== 'protected' && (
                 <Snowflake data-testid="streak-freeze-available" aria-hidden="true" className="w-4 h-4 text-[#9fd3f2]" />
               )}
@@ -256,9 +256,9 @@ export const PathScreen: React.FC<PathScreenProps> = ({
           <p className="ui-sky-title" aria-hidden={!compact} style={{ opacity: compact ? 1 : 0 }}>
             {theme}
           </p>
-          <span className="ui-chip" data-testid="path-count" aria-label={`${toArabicDigits(overall.learnedCount)} من ${toArabicDigits(overall.total)} محفوظ`}>
+          <span className="ui-chip" data-testid="path-count" aria-label={`${formatNumber(overall.learnedCount)} من ${formatNumber(overall.total)} محفوظ`}>
             <span>
-              {toArabicDigits(overall.learnedCount)} / {toArabicDigits(overall.total)}
+              {formatNumber(overall.learnedCount)}/{formatNumber(overall.total)}
             </span>
           </span>
         </div>
@@ -330,7 +330,7 @@ export const PathScreen: React.FC<PathScreenProps> = ({
         {ordered.map((node, i) => {
           const pos = layout.stars[i];
           const state = starState(node);
-          const order = toArabicDigits(node.hadith.order);
+          const order = formatNumber(node.hadith.order);
           const isCurrent = state === 'current' && waiting < 0;
           return (
             <button

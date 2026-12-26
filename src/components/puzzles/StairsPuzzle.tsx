@@ -1,11 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FlashcardWordOrderWarmup } from '../../content/types';
-import { toArabicDigits } from '../../logic/manuscriptMap';
 import { arrangeTiles, type PuzzleCheck } from '../../logic/puzzleAttempts';
 import { PixelCharacter } from '../PixelCharacter';
 import { isNear, sparkAround, useGlide, useLater } from './motion';
 import { PuzzleTile, type TileState } from './PuzzleTile';
 import type { PuzzleProps } from './types';
+import { formatNumber } from '../../logic/numbers';
 
 export interface PhraseTile {
   uid: string;
@@ -206,14 +206,14 @@ export const StairsPuzzle: React.FC<StairsPuzzleProps> = ({ warmup, tiles, forma
                 id={tile.uid}
                 text={format(tile.text)}
                 state={stateOf(i)}
-                label={`${format(tile.text)}، الدرجة ${toArabicDigits(i + 1)}`}
+                label={`${format(tile.text)}، الدرجة ${formatNumber(i + 1)}`}
                 locked={phase !== 'build' || locked.includes(i)}
                 onTap={() => takeOff(tile)}
                 {...drag(tile)}
               />
             ) : (
-              <span className="pz-obj pz-ghost" aria-label={`الدرجة ${toArabicDigits(i + 1)} فارغة`} role="img">
-                {toArabicDigits(i + 1)}
+              <span className="pz-obj pz-ghost" aria-label={`الدرجة ${formatNumber(i + 1)} فارغة`} role="img">
+                {formatNumber(i + 1)}
               </span>
             )}
           </li>

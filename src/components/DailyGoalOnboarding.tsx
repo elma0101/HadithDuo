@@ -6,7 +6,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { onboardingCue } from '../logic/characterCues';
 import { DAILY_GOAL_OPTIONS, dailyGoalShort } from '../logic/dailyGoal';
 import type { DailyNewCardsLimit } from '../logic/lessonEngine';
-import { toArabicDigits } from '../logic/manuscriptMap';
 import { reminderDawn } from '../logic/reminderChoice';
 import type { ReminderSettings } from '../logic/reminders';
 import { playSoundEffect } from '../utils/sound';
@@ -17,6 +16,7 @@ import { StepPips } from './puzzles/StepPips';
 import { ReminderTimeStep } from './ReminderControls';
 import { PixelIcon } from './ui/PixelIcon';
 import { pushSheet } from './ui/sheetStack';
+import { formatNumber } from '../logic/numbers';
 
 const STEP_LABELS = ['الهدف اليومي', 'التذكير'];
 /** The gold button, under the characters. */
@@ -101,7 +101,7 @@ export const DailyGoalOnboarding: React.FC<DailyGoalOnboardingProps> = ({
                 <i className="fl-lamp" aria-hidden="true" style={{ backgroundImage: `url(/session/lamp-${i + 1}.png)` }} />
                 <span>
                   <b>{option.name}</b>
-                  <small>{dailyGoalShort(option, toArabicDigits)}</small>
+                  <small>{dailyGoalShort(option, formatNumber)}</small>
                 </span>
                 <i className="fl-seal" aria-hidden="true" />
               </button>

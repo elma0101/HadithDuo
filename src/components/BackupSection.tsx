@@ -1,14 +1,14 @@
 import React, { useRef } from 'react';
 import { FileDown, FileUp, Undo2 } from 'lucide-react';
-import { toArabicDigits } from '../logic/manuscriptMap';
 import type { BackupSummary } from '../logic/backup';
 import { isTouchDevice } from '../platform';
 import { BottomSheet } from './ui/BottomSheet';
+import { formatNumber } from '../logic/numbers';
 
-/** «٢٥ ديسمبر ٢٠٢٦» from a local date (`YYYY-MM-DD`) or an ISO date and time. */
+/** «25 ديسمبر 2026» from a local date (`YYYY-MM-DD`) or an ISO date and time. */
 export function arabicDate(iso: string): string {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso);
-  return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
 }
 
 interface BackupSectionProps {
@@ -101,10 +101,10 @@ export const ReplaceProgressSheet: React.FC<ReplaceSheetProps> = ({ open, pendin
   const rows: [string, string][] = pending
     ? [
         ...(pending.exportedAt ? [['تاريخ النسخة', arabicDate(pending.exportedAt)] as [string, string]] : []),
-        ['النقاط', toArabicDigits(pending.summary.xp)],
-        ['أيام السلسلة', toArabicDigits(pending.summary.streak)],
-        ['الأحاديث المحفوظة', toArabicDigits(pending.summary.learned)],
-        ['الأحاديث المتقنة', toArabicDigits(pending.summary.mastered)],
+        ['النقاط', formatNumber(pending.summary.xp)],
+        ['أيام السلسلة', formatNumber(pending.summary.streak)],
+        ['الأحاديث المحفوظة', formatNumber(pending.summary.learned)],
+        ['الأحاديث المتقنة', formatNumber(pending.summary.mastered)],
       ]
     : [];
   return (

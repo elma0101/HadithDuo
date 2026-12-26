@@ -21,7 +21,6 @@ import { DAILY_GOAL_OPTIONS, dailyGoalDetail } from '../logic/dailyGoal';
 import type { ReminderSettings } from '../logic/reminders';
 import type { ReminderPermission } from '../utils/reminderNotifications';
 import { ReminderRows } from './ReminderControls';
-import { toArabicDigits } from '../logic/manuscriptMap';
 import { listHadiths } from '../content/registry';
 import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
 import { BUNDLED_VOICES } from '../content/audioManifest';
@@ -39,6 +38,7 @@ import { LanternSwitch } from './ui/LanternSwitch';
 import { BottomSheet } from './ui/BottomSheet';
 import { tapLight } from './ui/haptics';
 import { PixelCharacter } from './PixelCharacter';
+import { formatNumber, plusText } from '../logic/numbers';
 
 interface SettingsViewProps {
   progress: UserProgress;
@@ -336,7 +336,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               <span className="block font-bold">{option.name}</span>
               <span className="block text-[14px] text-[var(--ui-soft)] tabular-nums">
-                {dailyGoalDetail(option, toArabicDigits)}
+                {dailyGoalDetail(option, formatNumber)}
               </span>
             </OptionButton>
           ))}
@@ -399,7 +399,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <CalendarClock aria-hidden="true" />
               <span className="ui-row-label">محاكاة مرور يوم (للتطوير)</span>
               <span className="ui-row-value tabular-nums" data-testid="simulated-day-status">
-                +{toArabicDigits(progress.dayOffset)}
+                {plusText(progress.dayOffset)}
               </span>
             </button>
           )}
