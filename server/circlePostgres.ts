@@ -1,6 +1,8 @@
 /** The circle's data in Postgres (Neon, through Vercel's `DATABASE_URL`). */
 import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { firstDayOfWeek } from '../src/logic/circleWeek.ts';
+import { createPostgresRoomStore, ROOM_SCHEMA } from './roomPostgres.ts';
+import type { RoomStore } from './roomStore.ts';
 import type { Band, CircleInfo, CircleOps, CircleStore, DayOfLearner, Learner, PointsEvent } from './circleStore.ts';
 
 /** Made at the first request, so that the owner has nothing to run by hand. Only ever add to it. */
@@ -120,7 +122,7 @@ function createOps(sql: Sql | TransactionSql): CircleOps {
   };
 }
 
-export function createPostgresStore(databaseUrl: string): CircleStore & { close(): Promise<void> } {
+export function createPostgresStore(databaseUrl: string): CircleStore & { rooms: RoomStore; close(): Promise<void> } {
   const local = ['localhost', '127.0.0.1'].includes(new URL(databaseUrl.trim()).hostname);
   const sql = postgres(cleanDatabaseUrl(databaseUrl), {
     ssl: local ? false : 'verify-full', // encrypted, and really the database's own server
@@ -136,7 +138,7 @@ export function createPostgresStore(databaseUrl: string): CircleStore & { close(
     ready ??= sql
       .begin(async (tx) => {
         await tx`select pg_advisory_xact_lock(7461)`; // two new servers must not create the tables together
-        await tx.unsafe(SCHEMA);
+        await tx.unsafe(SCHEMA + ROOM_SCHEMA);
       })
       .catch((err) => {
         ready = null; // try again at the next request
@@ -162,6 +164,7 @@ export function createPostgresStore(databaseUrl: string): CircleStore & { close(
       await prepared();
       return (await sql.begin((tx) => run(createOps(tx)))) as T;
     },
+    rooms: createPostgresRoomStore(sql, prepared),
     close: () => sql.end(),
   };
 }

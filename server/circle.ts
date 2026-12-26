@@ -3,6 +3,7 @@ import express, { type Express, type Request, type RequestHandler, type Response
 import { readCircleProfile } from '../src/logic/circleNames.ts';
 import { CircleError, createCircleService, type CircleErrorCode, type CircleService, type KnownPassage, type SentEvent } from './circleRules.ts';
 import type { CircleStore } from './circleStore.ts';
+import type { RoomService } from './roomService.ts';
 import type { ReceiptSigner } from './receipts.ts';
 import { createRateLimiter, resolveRecitationTarget } from './recitation.ts';
 
@@ -56,9 +57,9 @@ function readEvents(body: unknown): SentEvent[] | null {
 
 export function registerCircleRoutes(
   app: Express,
-  options: { store: CircleStore | null; receipts: ReceiptSigner | null; now?: () => number; limits?: typeof CIRCLE_LIMITS }
+  options: { store: CircleStore | null; receipts: ReceiptSigner | null; now?: () => number; limits?: typeof CIRCLE_LIMITS; rooms?: RoomService | null }
 ): void {
-  const { store, receipts, now, limits = CIRCLE_LIMITS } = options;
+  const { store, receipts, now, limits = CIRCLE_LIMITS, rooms = null } = options;
   const router = express.Router();
 
   if (store) {
@@ -68,7 +69,7 @@ export function registerCircleRoutes(
       now,
       cardsOf: (type, id) => resolveRecitationTarget(type, id)?.cardIds ?? [],
     });
-    registerOn(router, service, limits);
+    registerOn(router, service, limits, rooms);
   }
 
   router.use((_req, res) => {
@@ -78,7 +79,7 @@ export function registerCircleRoutes(
   app.use('/api/circle', router);
 }
 
-function registerOn(router: express.Router, service: CircleService, limits: typeof CIRCLE_LIMITS): void {
+function registerOn(router: express.Router, service: CircleService, limits: typeof CIRCLE_LIMITS, rooms: RoomService | null): void {
   const joinLimit = createRateLimiter(limits.join);
   const useLimit = createRateLimiter(limits.use);
 
@@ -127,12 +128,13 @@ function registerOn(router: express.Router, service: CircleService, limits: type
     res.status(204).end();
   }));
   router.delete('/me', useLimit, withToken(async (token, _req, res) => {
+    await rooms?.erase(token);
     await service.leave(token);
     res.status(204).end();
   }));
   // Called once a day by Vercel. It only erases what is due, so anyone may call it.
   router.get('/clean-up', createRateLimiter(limits.cleanUp), route(async (_req, res) => {
-    await service.cleanUp();
+    await Promise.all([service.cleanUp(), rooms?.cleanUp()]);
     res.status(204).end();
   }));
 }

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './server/app.ts';
 import { createMemoryStore, type CircleStore } from './server/circleStore.ts';
+import { createMemoryRoomStore, type RoomStore } from './server/roomStore.ts';
 import { parseAllowedOrigins } from './server/cors.ts';
 import { enqueueGeminiTask, geminiClient, geminiTtsClient, withGeminiRetries } from './server/gemini.ts';
 import { createGeminiTranscriptionProvider, parseDailyLimit, type TranscriptionProvider } from './server/recitation.ts';
@@ -27,12 +28,15 @@ const transcriptionProvider: TranscriptionProvider | null = ai
     })
   : null;
 
-/** Postgres with `DATABASE_URL`; in development, `CIRCLE_IN_MEMORY=1` tries the circle without one. */
-async function circleStore(): Promise<CircleStore | null> {
+/** Postgres with `DATABASE_URL`; in development, `CIRCLE_IN_MEMORY=1` tries the circle and the rooms without one. */
+async function openStores(): Promise<{ circleStore: CircleStore | null; roomStore: RoomStore | null }> {
   const url = process.env.DATABASE_URL?.trim();
-  if (url) return (await import('./server/circlePostgres.ts')).createPostgresStore(url);
-  if (!production && process.env.CIRCLE_IN_MEMORY === '1') return createMemoryStore();
-  return null;
+  if (url) {
+    const store = (await import('./server/circlePostgres.ts')).createPostgresStore(url);
+    return { circleStore: store, roomStore: store.rooms };
+  }
+  if (!production && process.env.CIRCLE_IN_MEMORY === '1') return { circleStore: createMemoryStore(), roomStore: createMemoryRoomStore() };
+  return { circleStore: null, roomStore: null };
 }
 
 async function startServer() {
@@ -41,7 +45,7 @@ async function startServer() {
     apiOnly: process.env.API_ONLY === '1',
     transcriptionProvider,
     allowedOrigins: parseAllowedOrigins(process.env.ALLOWED_ORIGINS),
-    circleStore: await circleStore(),
+    ...(await openStores()),
     pointsSecret: process.env.POINTS_SECRET,
     recitationDailyLimit: parseDailyLimit(process.env.RECITATION_DAILY_LIMIT),
     trustProxy: process.env.TRUST_PROXY?.trim() || undefined,
