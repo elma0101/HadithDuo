@@ -2,13 +2,16 @@ import React from 'react';
 
 /** Sizes in art pixels (public/ui); always shown at 2 CSS px per art pixel. */
 const ART = {
+  'i-again': [11, 9],
   'i-back': [10, 8],
   'i-bell-off': [11, 10],
   'i-check': [7, 5],
   'i-clock': [11, 11],
+  'i-erase': [11, 7],
   'i-find': [9, 9],
   'i-lock': [8, 9],
   'i-moon': [11, 11],
+  'i-phone': [11, 9],
   'i-play-ink': [8, 8],
   'i-speak': [10, 9],
   'i-sun': [11, 11],

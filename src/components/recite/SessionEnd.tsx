@@ -7,12 +7,15 @@ import { PixelGoldButton } from '../puzzles/PixelGoldButton';
 import { PuzzleCast } from '../puzzles/PuzzleCast';
 import { SessionSky } from '../puzzles/SessionSky';
 import { formatNumber, percentText, plusText } from '../../logic/numbers';
+import { PixelIcon } from '../ui/PixelIcon';
 
 const MAX_STARS = 6;
 const STONES = 5;
 const ACTION_UP_PX = 58;
 /** The link under the gold button. */
 const LINK_PX = 48;
+/** The two small keys under it, at the end of a typing level. */
+const CHIPS_PX = 54;
 
 const Star: React.FC<{ lit: boolean; delay?: number }> = ({ lit, delay }) => (
   <span className="rc-star">
@@ -49,6 +52,10 @@ function useCountUp(target: number, reduced: boolean): number {
 export interface SessionEndProps {
   testId: string;
   title: string;
+  /** `data-*` attributes of the content. */
+  data?: Record<`data-${string}`, string | number>;
+  /** The typing challenge: four lamps, lit up to this level. */
+  level?: 1 | 2 | 3 | 4;
   /** Finished passages: one star each. */
   stars: number;
   /** The line under the title, before the points. */
@@ -61,9 +68,11 @@ export interface SessionEndProps {
   charactersEnabled: boolean;
   lantern: Pick<CharacterCue, 'state' | 'rest' | 'key'>;
   lanternTestId: string;
-  button: { testId: string; onClick: () => void };
+  button: { testId: string; label?: string; onClick: () => void };
   /** The way forward, as the gold button; returning to the path becomes a link under it. */
   next?: { label: string; testId: string; onClick: () => void } | null;
+  /** Doing the same again, beside the way back; both are then small keys. */
+  again?: { label: string; testId: string; onClick: () => void } | null;
 }
 
 export const SessionEnd: React.FC<SessionEndProps> = (p) => {
@@ -83,10 +92,21 @@ export const SessionEnd: React.FC<SessionEndProps> = (p) => {
   }, []);
 
   const lit = p.road ? Math.max(1, Math.min(STONES - 1, Math.round(p.road.done * STONES))) : 0;
+  const chips = p.again !== undefined;
   return (
     <div className="pz-stage">
       <SessionSky dawn={1} />
-      <main ref={content} data-testid={p.testId} className={`pz-main rc-end ${p.next ? 'has-next' : ''}`}>
+      <main ref={content} data-testid={p.testId} className={`pz-main rc-end ${p.next ? 'has-next' : ''}`} {...p.data}>
+        {p.level && (
+          <div className="ty-levels" role="img" data-solid="" aria-label={`المستوى ${formatNumber(p.level)} من ${formatNumber(4)}`}>
+            {[1, 2, 3, 4].map((n) => (
+              <span key={n} data-new={n === p.level || undefined}>
+                <i style={{ backgroundImage: `url(/session/lamp-${n > p.level! ? 0 : n === 4 ? 3 : 2}.png)` }} />
+                {formatNumber(n)}
+              </span>
+            ))}
+          </div>
+        )}
         {shown > 0 && (
           <div className={`rc-stars ${p.stars > 4 ? 'is-many' : ''}`} aria-hidden="true" data-testid="session-stars" data-solid="">
             {Array.from({ length: shown }, (_, i) => (
@@ -147,7 +167,7 @@ export const SessionEnd: React.FC<SessionEndProps> = (p) => {
           lantern={{ cue: p.lantern, glow: cheering ? 3 : 1, testId: p.lanternTestId }}
           streak={0}
           flares={cheering ? 1 : 0}
-          up={ACTION_UP_PX + (p.next ? LINK_PX : 0)}
+          up={ACTION_UP_PX + (chips ? CHIPS_PX : p.next ? LINK_PX : 0)}
           content={content}
           studentAway={false}
         />
@@ -158,9 +178,23 @@ export const SessionEnd: React.FC<SessionEndProps> = (p) => {
             <PixelGoldButton data-testid={p.next.testId} onClick={p.next.onClick}>
               {p.next.label}
             </PixelGoldButton>
-            <button type="button" data-sound="back" className="rc-link rc-back" data-testid={p.button.testId} onClick={p.button.onClick}>
-              العودة إلى المسار
-            </button>
+            {chips ? (
+              <div className="ty-chips">
+                <button type="button" data-sound="back" className="ty-key is-night" data-testid={p.button.testId} onClick={p.button.onClick}>
+                  {p.button.label}
+                </button>
+                {p.again && (
+                  <button type="button" className="ty-key is-night" data-testid={p.again.testId} onClick={p.again.onClick}>
+                    <PixelIcon name="i-again" />
+                    {p.again.label}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button type="button" data-sound="back" className="rc-link rc-back" data-testid={p.button.testId} onClick={p.button.onClick}>
+                العودة إلى المسار
+              </button>
+            )}
           </>
         ) : (
           <PixelGoldButton data-testid={p.button.testId} onClick={p.button.onClick}>

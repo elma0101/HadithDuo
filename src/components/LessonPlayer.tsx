@@ -57,20 +57,12 @@ import {
   VoicePlaybackState,
 } from '../utils/voicePlayer';
 import { LearningCloudBackdrop } from './LearningCloudBackdrop';
-import { MnemonicRecallExercise } from './MnemonicRecallExercise';
 import { HadithMasteryMetrics } from '../logic/manuscriptMap';
-import {
-  getPassagePracticeText,
-  MNEMONIC_TIERS,
-  MnemonicTier,
-  MnemonicTierEvaluation,
-} from '../logic/mnemonicEngine';
 import { formatNumber, percentText, plusText } from '../logic/numbers';
 
 interface LessonPlayerProps {
   stage: HadithStage;
   nextStage: HadithStage | null;
-  mnemonicTier?: MnemonicTier;
   skipPreview?: boolean;
   scheduledExercises?: Exercise[];
   hadithMastery?: HadithMasteryMetrics;
@@ -86,13 +78,11 @@ interface LessonPlayerProps {
   onSwitchToFreeVoice: () => void;
   onVoiceActivityChange?: (active: boolean) => void;
   onNextStage: () => void;
-  onLaunchTier?: (tier: MnemonicTier) => void;
   onStartReinforcement?: () => void;
   onOpenStages: () => void;
   onOpenSettings: () => void;
   onOpenReader: () => void;
   onComplete: (session: LessonSessionState) => void;
-  onCompleteTier?: (evaluation: MnemonicTierEvaluation) => void;
   onExit: () => void;
 }
 
@@ -115,7 +105,6 @@ const KEY_TO_CHOICE_INDEX: Record<string, number> = {
 export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   stage,
   nextStage,
-  mnemonicTier,
   skipPreview = false,
   scheduledExercises = [],
   hadithMastery,
@@ -131,26 +120,20 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   onSwitchToFreeVoice,
   onVoiceActivityChange,
   onNextStage,
-  onLaunchTier,
   onStartReinforcement,
   onOpenStages,
   onOpenSettings,
   onOpenReader,
   onComplete,
-  onCompleteTier,
   onExit,
 }) => {
   const [session, setSession] = useState<LessonSessionState>(() =>
     createLessonSession(
       stage,
-      skipPreview || (mnemonicTier !== undefined && mnemonicTier > 1),
+      skipPreview,
       scheduledExercises
     )
   );
-  const [mnemonicStagePhase, setMnemonicStagePhase] = useState<
-    'meaning' | 'mnemonic' | 'tier_summary'
-  >(() => (mnemonicTier === 1 ? 'meaning' : 'mnemonic'));
-  const [tierEvaluation, setTierEvaluation] = useState<MnemonicTierEvaluation | null>(null);
   const [gearMenuOpen, setGearMenuOpen] = useState(false);
 
   // Per-question interaction state
@@ -192,9 +175,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setPreviewCompleted(false);
     setMaxReachedPreviewWordIdx(-1);
     setVoiceState({ status: 'idle', activeKey: null, errorMessage: null });
-    setMnemonicStagePhase(mnemonicTier === 1 ? 'meaning' : 'mnemonic');
-    setTierEvaluation(null);
-  }, [voiceSource, stage.id, mnemonicTier]);
+  }, [voiceSource, stage.id]);
 
   useEffect(() => {
     if (voiceState.isRateLimit && voiceSource === 'gemini') {
@@ -584,18 +565,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const handleContinue = useCallback(() => {
     if (!feedback) return;
     stopVoicePlayback();
-    // In Tier 1 Ladder mode: passing the meaning check transitions cleanly into Part B (Type-to-Illuminate)
-    if (
-      mnemonicTier === 1 &&
-      mnemonicStagePhase === 'meaning' &&
-      feedback.status === 'correct'
-    ) {
-      setFeedback(null);
-      setSelectedOption(null);
-      setMnemonicStagePhase('mnemonic');
-      return;
-    }
-
     const nextSession = advanceLessonSession(session, feedback.status === 'correct');
     const nextEx = nextSession.queue[nextSession.currentIndex];
     const nextSlots = nextEx?.type === 'word_order' ? nextEx.correctTokens.length : 0;
@@ -615,12 +584,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       onComplete(nextSession);
     }
     setSession(nextSession);
-  }, [feedback, mnemonicTier, mnemonicStagePhase, session, soundEnabled, onComplete]);
+  }, [feedback, session, soundEnabled, onComplete]);
 
   const handleRestartStage = () => {
     stopVoicePlayback();
-    setTierEvaluation(null);
-    setMnemonicStagePhase(mnemonicTier === 1 ? 'meaning' : 'mnemonic');
     setSession(
       createLessonSession(
         stage,
@@ -635,14 +602,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     const onWindowKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (gearMenuOpen || session.phase === 'summary') return;
-      if (
-        mnemonicTier !== undefined &&
-        session.phase === 'playing' &&
-        (mnemonicStagePhase === 'mnemonic' || mnemonicStagePhase === 'tier_summary')
-      ) {
-        return;
-      }
-
       if (e.key === 'Escape') return;
 
       const choiceIdx = KEY_TO_CHOICE_INDEX[e.key];
@@ -779,164 +738,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       </span>
     </button>
   );
-
-  // Honest Tier Summary View (for 4-Tier Escalating Mnemonic Ladder)
-  if (mnemonicTier !== undefined && mnemonicStagePhase === 'tier_summary' && tierEvaluation) {
-    const tierInfo =
-      MNEMONIC_TIERS.find((t) => t.tier === tierEvaluation.tier) ?? MNEMONIC_TIERS[0];
-    const nextTierMeta =
-      tierEvaluation.tier < 4
-        ? MNEMONIC_TIERS.find((t) => t.tier === tierEvaluation.tier + 1) ?? null
-        : null;
-    const isCleanBlindPass = tierEvaluation.tier === 4 && tierEvaluation.tier4CleanPassed;
-    const practiceTextFormatted = formatText(getPassagePracticeText(stage));
-
-    return (
-      <main
-        data-testid="tier-complete-summary"
-        data-tier={tierEvaluation.tier}
-        data-tier4-clean={isCleanBlindPass ? 'true' : 'false'}
-        className="relative min-h-(--screen-h) bg-[#14172b] text-[#faeccb] flex items-center justify-center p-4 sm:p-6 overflow-x-hidden"
-      >
-        <LearningCloudBackdrop />
-        <div className="relative z-10 max-w-lg w-full bg-[#181b30]/94 backdrop-blur-md border border-[#f2b857]/40 rounded-3xl p-6 sm:p-9 text-center space-y-5 shadow-[inset_0_0_32px_rgba(242,184,87,0.09),0_18px_48px_rgba(7,9,20,0.65)]">
-          <div className="relative w-20 h-20 mx-auto rounded-2xl flex items-center justify-center border bg-[#f2b857]/16 border-[#f2b857]/50 text-[#ffe496] shadow-[0_0_24px_rgba(242,184,87,0.28)]">
-            {isCleanBlindPass ? <Crown className="w-9 h-9" /> : <Trophy className="w-9 h-9" />}
-          </div>
-
-          <div className="space-y-1.5">
-            <p className="text-xs sm:text-sm font-semibold text-[#f2b857]">
-              المقطع {formatNumber(stage.order)} · {tierInfo.shortLabel}: {tierInfo.title}
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#faeccb]">
-              {isCleanBlindPass
-                ? 'إتقان التسميع الحر الكامل!'
-                : tierEvaluation.tier === 4
-                ? 'أتممت التسميع الحر مع تلميحات'
-                : `أتممت ${tierInfo.shortLabel} بنجاح`}
-            </h1>
-            <p
-              data-testid="tier-honesty-note"
-              className="text-xs sm:text-sm text-[#b4bad6] leading-relaxed"
-            >
-              {isCleanBlindPass
-                ? `أُضيء هذا المقطع بالذهب الخالص وتجاوز حد ${percentText(90)} للإتقان.`
-                : tierEvaluation.tier === 4
-                ? `الصدق المعرفي: كثرة التلميحات أبقت إتقان هذا المقطع دون ${percentText(90)} — أعد المستوى 4 بدون تلميحات.`
-                : `سقف هذا المستوى ${percentText(tierEvaluation.maxCapPct)} — ارتقِ إلى المستوى التالي للاقتراب من ${percentText(90)}.`}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3 py-4 border-y border-[#f2b857]/15">
-            <div>
-              <div
-                data-testid="tier-summary-accuracy"
-                className="text-2xl font-bold text-[#faeccb] tabular-nums"
-              >
-                {percentText(tierEvaluation.accuracyPct)}
-              </div>
-              <div className="text-xs text-[#989ec2] mt-1">الدقة الحقيقية</div>
-            </div>
-            <div className="border-x border-[#f2b857]/15">
-              <div
-                data-testid="tier-summary-mastery"
-                className="text-2xl font-bold text-[#ffe496] tabular-nums"
-              >
-                {percentText(tierEvaluation.masteryAwardedPct)}
-              </div>
-              <div className="text-xs text-[#989ec2] mt-1">إتقان المقطع</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold text-amber-300 tabular-nums">
-                {tierEvaluation.coldRecallAccuracyPct !== null
-                  ? percentText(tierEvaluation.coldRecallAccuracyPct)
-                  : percentText(tierEvaluation.maxCapPct)}
-              </div>
-              <div className="text-xs text-[#989ec2] mt-1">
-                {tierEvaluation.coldRecallAccuracyPct !== null
-                  ? 'رسوخ السابق'
-                  : 'سقف المستوى'}
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-[#22253f]/90 border border-[#f2b857]/25 rounded-2xl p-4 text-right max-h-40 overflow-y-auto manuscript-scroll">
-            <p className="hadith-justified text-sm sm:text-base leading-[2] text-[#ffe496]">
-              {practiceTextFormatted}
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2.5">
-            {nextTierMeta ? (
-              <button
-                type="button"
-                data-testid="advance-next-tier-cta"
-                data-sound="main"
-                onClick={() => onLaunchTier?.(nextTierMeta.tier)}
-                className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
-              >
-                <span>
-                  انتقل إلى {nextTierMeta.shortLabel}: {nextTierMeta.title} ←
-                </span>
-              </button>
-            ) : !isCleanBlindPass ? (
-              <button
-                type="button"
-                data-testid="retry-tier4-clean-cta"
-                data-sound="main"
-                onClick={() => onLaunchTier?.(4)}
-                className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>أعد التسميع الحر (المستوى 4) لتجاوز {percentText(90)}</span>
-              </button>
-            ) : nextStage ? (
-              <button
-                type="button"
-                data-testid="next-stage-cta"
-                data-sound="main"
-                onClick={onNextStage}
-                className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
-              >
-                <span>المقطع التالي: {nextStage.title} ←</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                data-testid="grand-complete-reader-cta"
-                data-sound="main"
-                onClick={onOpenReader}
-                className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>قراءة الحديث كاملاً متّصلاً</span>
-              </button>
-            )}
-
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                data-testid="view-stages-path-btn"
-                onClick={onOpenStages}
-                className="flex-1 bg-[#22253f]/80 border border-[#f2b857]/25 hover:border-[#f2b857]/60 text-[#faeccb] text-sm font-semibold py-3 px-4 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <Map className="w-4 h-4 text-[#f2b857]" />
-                <span>مخطوطة الحفظ الحية</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleRestartStage}
-                className="bg-[#1b1e35]/80 border border-[#989ec2]/20 hover:border-[#f2b857]/45 text-[#b4bad6] hover:text-[#faeccb] text-sm font-semibold py-3 px-4 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <RotateCcw className="w-4 h-4 text-[#f2b857]" />
-                <span>إعادة هذا المستوى</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </main>
-    );
-  }
 
   // Summary Phase — Stage Cleared, 90% Reinforcement Gate, or Grand Unlocked Celebration
   if (session.phase === 'summary') {
@@ -1461,23 +1262,9 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </article>
 
             <p className="text-sm text-[#b4bad6] text-center">
-              {mnemonicTier === 1
-                ? 'تأمّل الألفاظ والترتيب بدقة، ثم أكّد المعنى واكتب الكلمات بالحرف الأول لإضاءة المقطع.'
-                : `تأمّل الألفاظ والترتيب بدقة، ثم انتقل لاختبار حفظك عبر ${formatNumber(stage.exercises.length)} تمارين تفاعلية.`}
+              {`تأمّل الألفاظ والترتيب بدقة، ثم انتقل لاختبار حفظك عبر ${formatNumber(stage.exercises.length)} تمارين تفاعلية.`}
             </p>
           </div>
-        ) : mnemonicTier !== undefined && mnemonicStagePhase === 'mnemonic' ? (
-          <MnemonicRecallExercise
-            stage={stage}
-            tier={mnemonicTier}
-            tashkeelEnabled={tashkeelEnabled}
-            soundEnabled={soundEnabled}
-            onFinishTier={(evalRes) => {
-              setTierEvaluation(evalRes);
-              setMnemonicStagePhase('tier_summary');
-              onCompleteTier?.(evalRes);
-            }}
-          />
         ) : currentExercise ? (
           <div className="max-w-2xl w-full space-y-5">
             <div className="text-center space-y-2">
@@ -1991,8 +1778,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         ) : null}
       </main>
 
-      {/* Cohesive Bottom Action & Calm Coaching Footer (hidden during Type-to-Illuminate recall since typing dock handles check) */}
-      {!(mnemonicTier !== undefined && session.phase === 'playing' && mnemonicStagePhase === 'mnemonic') && (
+      {/* Cohesive Bottom Action & Calm Coaching Footer */}
       <footer
         data-testid="lesson-footer"
         className={`relative z-20 border-t backdrop-blur-md transition-colors ${
@@ -2105,7 +1891,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           )}
         </div>
       </footer>
-      )}
     </div>
   );
 };

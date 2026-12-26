@@ -1,0 +1,87 @@
+/* ------------------------------------------------------------------------
+ * The typing challenge (docs/design/typing). Built on the puzzle and recite styles.
+ * ---------------------------------------------------------------------- */
+.ty-stage { position: fixed; inset: 0 0 auto; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.ty-top { position: relative; z-index: 4; flex: none; display: grid; place-items: center; width: 100%; max-width: 480px; min-height: 44px; margin: 0 auto; padding: calc(8px + var(--safe-top)) 12px 0; }
+.ty-top .pz-exit { position: absolute; inset-inline-start: 12px; bottom: 0; }
+.ty-title { position: relative; z-index: 4; flex: none; margin: 2px 20px 0; }
+.ty-scroll {
+  position: relative; z-index: 3; flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 18px), transparent);
+}
+.ty-scroll::-webkit-scrollbar { display: none; }
+.ty-scroll > .pz-main { padding-block: 6px 40px; }
+.ty-stage .pz-page { min-height: 98px; margin-top: 18px; padding: 32px 24px 26px; }
+.ty-stage .pz-page .pz-had { position: relative; font-size: 23px; line-height: 2; text-align: justify; text-align-last: start; }
+/* The page is long: words change ink and do not lift. */
+.ty-stage .pz-w { transform: none; }
+.ty-stage .pz-w[data-wait] { color: #786036; }
+.ty-stage .pz-w[data-on] { color: #8a3f06; background: #ffc84f; box-shadow: 0 0 0 3px #ffc84f; }
+
+/* slots: exactly the word's width, so nothing moves when it is written */
+.ty-slot, .ty-word { display: inline-block; line-height: 1.5; vertical-align: baseline; text-align: center; text-align-last: center; white-space: nowrap; }
+.ty-slot { min-width: 1.4em; background: #e9d3a0; box-shadow: inset 0 -4px 0 #b98d50; color: #7a4a1c; }
+.ty-slot[aria-current] { background: #ffd873; box-shadow: inset 0 -4px 0 #b9560c, 0 0 0 2px #38230f; color: #6b3a10; scroll-margin: 60px; }
+.ty-word { color: #8a3f06; animation: ty-lit 1.6s both; }
+@keyframes ty-lit { from { background: #ffd873; box-shadow: 0 0 0 4px #ffd873; } to { background: #ffd87300; box-shadow: 0 0 0 4px #ffd87300; } }
+
+/* bottom */
+.ty-bottom { position: relative; z-index: 5; flex: none; padding-bottom: var(--safe-bottom); }
+.ty-bottom:has(.ty-board) { background: #1f2350; box-shadow: inset 0 2px 0 #1a141b, inset 0 4px 0 #dba143, inset 0 6px 0 #1f2350, inset 0 8px 0 #57508a; }
+.ty-actions { display: grid; justify-items: center; gap: 12px; width: min(calc(100% - 36px), 412px); margin: 0 auto; padding: 8px 0 20px; }
+.ty-actions .pz-note { margin: 0; }
+.ty-actions > .pz-chip { position: relative; isolation: isolate; padding: 4px 18px 8px; border-radius: 0; background: none; box-shadow: none; font-size: 16px; }
+.ty-actions > .pz-chip::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 0 solid transparent; border-image: url('/ui/key-night.png') 3 3 5 3 fill / 6px 6px 10px 6px stretch; }
+.ty-actions > .pz-chip:active::before { border-image-source: url('/ui/key-night-down.png'); }
+.ty-board { display: grid; gap: 5px; max-width: 520px; margin: 0 auto; padding: 17px 5px 10px; direction: ltr; user-select: none; -webkit-user-select: none; }
+.ty-strip { position: relative; isolation: isolate; height: 52px; margin: 0 3px; }
+.ty-strip::before, .ty-key::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 0 solid transparent; border-image: url('/ui/key.png') 3 3 5 3 fill / 6px 6px 10px 6px stretch; }
+.ty-strip input {
+  width: 100%; height: 100%; padding: 0 12px 8px; border: 0; outline: none; background: none; color: #38230f; caret-color: #8a3f06;
+  text-align: center; font: 700 24px/1.4 var(--font-hadith); user-select: text; -webkit-user-select: text;
+}
+/* An empty strip has its own words: no caret across them. */
+.ty-strip input:placeholder-shown { caret-color: transparent; }
+.ty-strip input::placeholder { color: #755a2f; opacity: 1; font: 600 16px/1.6 var(--font-ui); }
+.ty-strip.is-good::before { border-image-source: url('/ui/key-lit.png'); }
+.ty-strip.is-bad { animation: pz-shake .42s; }
+.ty-strip.is-bad::before { border-image-source: url('/ui/key-shade.png'); }
+.ty-strip.is-bad input { color: #2d2856; caret-color: transparent; }
+.ty-row { display: flex; justify-content: center; gap: 2px; }
+.ty-row.is-tools { gap: 5px; }
+.ty-key {
+  position: relative; isolation: isolate; flex: 1; min-width: 0; height: 46px; padding: 0 0 9px; cursor: pointer; color: #38230f;
+  font: 700 21px/1 var(--font-ui); touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.ty-key.is-wide { font-size: 17px; }
+.ty-key:active, .ty-key[data-down] { padding: 4px 0 0; }
+.ty-key:active::before, .ty-key[data-down]::before { border-image-source: url('/ui/key-down.png'); }
+.ty-key.is-night { flex: .9; display: flex; align-items: center; justify-content: center; gap: 8px; direction: rtl; color: var(--ui-cream); font: 600 16px/1 var(--font-ui); }
+.ty-key.is-night::before { border-image-source: url('/ui/key-night.png'); }
+.ty-key.is-night:active::before, .ty-key.is-night[data-down]::before { border-image-source: url('/ui/key-night-down.png'); }
+.ty-key.is-hint { flex: 2.4; }
+.ty-key[data-call] { animation: ty-call 1.2s var(--pz-spring) 2; }
+@keyframes ty-call { 40% { scale: 1.04; } }
+.ty-key:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 1px; z-index: 1; }
+
+/* end of a level */
+.ty-levels { display: grid; grid-template-columns: repeat(4, 1fr); max-width: 300px; margin: 0 auto; }
+.ty-levels > span { display: grid; justify-items: center; font: 600 14px/1.5 var(--font-ui); }
+.ty-levels i { width: 60px; height: 68px; background: 0 0 / 60px 68px no-repeat; }
+.ty-levels [data-new] i { animation: pz-pop .6s .5s var(--pz-spring); }
+.rc-end[data-tier] h1 { font: 700 26px/1.5 var(--font-ui); margin-top: 8px; }
+.rc-end[data-tier] .rc-bars { margin-top: 26px; }
+.rc-end[data-tier] .rc-bars > div { grid-template-columns: 102px 1fr 48px; gap: 8px; white-space: nowrap; }
+.ty-chips { display: flex; gap: 10px; margin-top: 10px; }
+.ty-chips .ty-key { flex: 1; height: 44px; }
+
+@media (max-height: 700px) {
+  .ty-title { min-height: 50px; }
+  .ty-stage .pz-page { padding-block: 28px 22px; }
+  .ty-stage .pz-page .pz-had { font-size: 22px; line-height: 1.9; }
+  .rc-end[data-tier] .rc-bars { margin-top: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ty-key { animation: none !important; }
+}

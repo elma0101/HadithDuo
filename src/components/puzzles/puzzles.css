@@ -24,6 +24,7 @@
   position: absolute; top: 0; left: 50%;
   background: url('/session/sky.png') 0 0 / 100% 100%;
   transition: transform 1.6s cubic-bezier(.4, 0, .2, 1);
+  will-change: transform; /* its own layer: without it, Chromium lets the sky slide away with the clouds */
 }
 .pz-cloud { position: absolute; left: 0; width: calc(100% + 864px); background-repeat: repeat-x; transition: filter 1.6s; }
 .pz-cloud.is-far { height: 220px; bottom: -14px; background-image: url('/splash/splash-cloud-far.png'); background-size: 864px 220px; animation: pz-drift 90s linear infinite; }

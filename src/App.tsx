@@ -63,6 +63,7 @@ import { PathScreen } from './components/path/PathScreen';
 import { detectHadithMilestone, type HadithMilestone } from './logic/pathView';
 import { FullHadithView } from './components/FullHadithView';
 import { LessonPlayer } from './components/LessonPlayer';
+import { TypingChallenge } from './components/typing/TypingChallenge';
 import { FlashcardSessionPlayer } from './components/FlashcardSessionPlayer';
 import { ChainBossPlayer } from './components/ChainBossPlayer';
 import { IntroHadithSplash } from './components/IntroHadithSplash';
@@ -797,43 +798,60 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
 
     return (
       <>
-        <LessonPlayer
-          key={`${activeLesson.stage.id}-t${activeLesson.tier ?? 'legacy'}`}
-          stage={activeLesson.stage}
-          nextStage={nextStage}
-          mnemonicTier={activeLesson.tier}
-          skipPreview={activeLesson.skipPreview}
-          scheduledExercises={activeLesson.scheduledExercises}
-          hadithMastery={hadithMastery}
-          soundEnabled={progress.soundEnabled}
-          autoReadVoice={progress.autoReadVoice}
-          fajrAmbienceEnabled={progress.fajrAmbienceEnabled}
-          tashkeelEnabled={progress.tashkeelEnabled}
-          voiceName={progress.voiceName}
-          voiceSource={progress.voiceSource}
-          onToggleAutoRead={handleToggleAutoRead}
-          onToggleFajrAmbience={handleToggleFajrAmbience}
-          onToggleTashkeel={handleToggleTashkeel}
-          onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
-          onVoiceActivityChange={setIsVoiceActive}
-          onNextStage={() => {
-            if (nextStage) {
-              handleStartStage(nextStage, false, 1);
-            } else {
-              navigateToView('stages');
-            }
-          }}
-          onLaunchTier={(nextTier) => {
-            handleStartStage(activeLesson.stage, nextTier > 1, nextTier);
-          }}
-          onStartReinforcement={handleStartReinforcement}
-          onOpenStages={() => navigateToView('stages')}
-          onOpenSettings={() => navigateToView('settings')}
-          onOpenReader={() => openReader(null)}
-          onComplete={handleLessonComplete}
-          onCompleteTier={handleTierComplete}
-          onExit={() => navigateToView('stages')}
-        />
+        {activeLesson.tier !== undefined ? (
+          <TypingChallenge
+            key={`${activeLesson.stage.id}-t${activeLesson.tier}`}
+            stage={activeLesson.stage}
+            nextStage={nextStage}
+            tier={activeLesson.tier}
+            soundEnabled={progress.soundEnabled}
+            autoReadVoice={progress.autoReadVoice}
+            tashkeelEnabled={progress.tashkeelEnabled}
+            charactersEnabled={progress.charactersEnabled}
+            voiceName={progress.voiceName}
+            voiceSource={progress.voiceSource}
+            onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
+            onVoiceActivityChange={setIsVoiceActive}
+            onCompleteTier={handleTierComplete}
+            onLaunchTier={(tier) => handleStartStage(activeLesson.stage, tier > 1, tier)}
+            onNextStage={() => (nextStage ? handleStartStage(nextStage, false, 1) : navigateToView('stages'))}
+            onOpenReader={() => openReader(null)}
+            onExit={() => navigateToView('stages')}
+          />
+        ) : (
+          <LessonPlayer
+            key={activeLesson.stage.id}
+            stage={activeLesson.stage}
+            nextStage={nextStage}
+            skipPreview={activeLesson.skipPreview}
+            scheduledExercises={activeLesson.scheduledExercises}
+            hadithMastery={hadithMastery}
+            soundEnabled={progress.soundEnabled}
+            autoReadVoice={progress.autoReadVoice}
+            fajrAmbienceEnabled={progress.fajrAmbienceEnabled}
+            tashkeelEnabled={progress.tashkeelEnabled}
+            voiceName={progress.voiceName}
+            voiceSource={progress.voiceSource}
+            onToggleAutoRead={handleToggleAutoRead}
+            onToggleFajrAmbience={handleToggleFajrAmbience}
+            onToggleTashkeel={handleToggleTashkeel}
+            onSwitchToFreeVoice={() => handleSelectVoiceSource('neural')}
+            onVoiceActivityChange={setIsVoiceActive}
+            onNextStage={() => {
+              if (nextStage) {
+                handleStartStage(nextStage, false, 1);
+              } else {
+                navigateToView('stages');
+              }
+            }}
+            onStartReinforcement={handleStartReinforcement}
+            onOpenStages={() => navigateToView('stages')}
+            onOpenSettings={() => navigateToView('settings')}
+            onOpenReader={() => openReader(null)}
+            onComplete={handleLessonComplete}
+            onExit={() => navigateToView('stages')}
+          />
+        )}
         {splashOverlay}
         {toastOverlay}
       </>

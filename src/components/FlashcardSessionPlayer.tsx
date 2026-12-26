@@ -871,28 +871,30 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
               activeWord: activeWordIdx,
               reachedWord: maxReachedWordIndex,
             }}
-            soundEnabled={progress.soundEnabled}
-            errorMessage={voiceState.errorMessage}
-            onUseFreeVoice={progress.voiceSource === 'gemini' ? onSwitchToFreeVoice : undefined}
-            oral={{ enabled: oralBridgeEnabled, revealed: oralTextRevealed, shownWords: oralCutoffWordCount }}
-            onToggleAudio={() => {
-              if (isVoicePlaying) {
+            controls={{
+              soundEnabled: progress.soundEnabled,
+              errorMessage: voiceState.errorMessage,
+              onUseFreeVoice: progress.voiceSource === 'gemini' ? onSwitchToFreeVoice : undefined,
+              oral: { enabled: oralBridgeEnabled, revealed: oralTextRevealed, shownWords: oralCutoffWordCount },
+              onToggleAudio: () => {
+                if (isVoicePlaying) {
+                  stopCardAudio();
+                } else {
+                  setOralTextRevealed(false);
+                  void playCardVoice(oralBridgeEnabled);
+                }
+              },
+              onToggleOral: () => {
                 stopCardAudio();
-              } else {
+                const next = !oralBridgeEnabled;
+                setOralBridgeEnabled(next);
                 setOralTextRevealed(false);
-                void playCardVoice(oralBridgeEnabled);
-              }
+                setAudioHasFinished(false);
+                setMaxReachedWordIndex(-1);
+                if (next) void playCardVoice(true);
+              },
+              onRevealOral: () => void handleOralRevealAndResume(),
             }}
-            onToggleOral={() => {
-              stopCardAudio();
-              const next = !oralBridgeEnabled;
-              setOralBridgeEnabled(next);
-              setOralTextRevealed(false);
-              setAudioHasFinished(false);
-              setMaxReachedWordIndex(-1);
-              if (next) void playCardVoice(true);
-            }}
-            onRevealOral={() => void handleOralRevealAndResume()}
           />
         )}
         {cardStep === 'ex1_meaning' && (
