@@ -89,7 +89,9 @@ import { exportBackupFile } from './utils/backupFile';
 import { isNativeApp, isTouchDevice } from './platform';
 import { useNativeShell } from './hooks/useNativeShell';
 import { resolveBackAction } from './logic/backNavigation';
-import { emitAppBackground, emitAppForeground } from './utils/appLifecycle';
+import { emitAppBackground, emitAppForeground, onAppForeground } from './utils/appLifecycle';
+import { circleProfile, flushCircle, sendToCircle } from './utils/circle';
+import { eventsBetween } from './logic/circleOutbox';
 import { CLIENT_CONTENT_OPTIONS } from './content/clientContent';
 import { JIBRIL_HADITH_ID } from './content/registry';
 
@@ -210,6 +212,18 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
       saveProgress(window.localStorage, progress);
     }
   }, [progress, saver]);
+
+  // Recalls made without a network reach the circle later (nothing is sent before joining it).
+  useEffect(() => {
+    const flush = () => void flushCircle();
+    flush();
+    window.addEventListener('online', flush);
+    const offForeground = onAppForeground(flush);
+    return () => {
+      window.removeEventListener('online', flush);
+      offForeground();
+    };
+  }, []);
 
   // Daily reminder (native app only, §4): reschedule the next 7 days on start and whenever
   // practice, the goal or the reminder settings change. Practising today drops today's.
@@ -462,6 +476,13 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
     });
   };
 
+  /** After joining the circle only: the recalls that this change of the progress gave points for. */
+  const tellCircle = (record: (prev: UserProgress) => UserProgress, recalls: PassageRecalls) => {
+    if (!circleProfile()) return;
+    const before = progressRef.current;
+    void sendToCircle(eventsBetween(before, record(before), recalls, Date.now()));
+  };
+
   const handleRateFlashcard = (
     cardId: string,
     rating: FlashcardRating,
@@ -470,17 +491,20 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
   ) => {
     const todayIso = getLocalDateIso();
     const { isRepeat, isExtraPractice } = activeFlashcardSession ?? {};
-    updateProgress((prev) =>
+    const record = (prev: UserProgress) =>
       isRepeat
         ? recordRepeatRating(prev, todayIso)
-        : recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation, { givesPoints: !isExtraPractice })
-    );
+        : recordFlashcardRating(prev, cardId, rating, todayIso, telemetry, recitation, { givesPoints: !isExtraPractice });
+    tellCircle(record, [{ cardId, rating, receipt: recitation?.receipt }]);
+    updateProgress(record);
   };
 
   /** Only the session of the day gives points for finishing it. */
   const handleFlashcardSessionFinished = () => {
     if (activeFlashcardSession?.isRepeat || activeFlashcardSession?.isExtraPractice) return;
-    updateProgress((prev) => recordDailySessionFinished(prev, getLocalDateIso()));
+    const record = (prev: UserProgress) => recordDailySessionFinished(prev, getLocalDateIso());
+    tellCircle(record, []);
+    updateProgress(record);
   };
 
   const handleStartChainBoss = (hadithId: string = JIBRIL_HADITH_ID) => {
@@ -501,7 +525,9 @@ export default function App({ initialProgress, saver, startup }: AppProps = {}) 
   const handleChainBossComplete = (fluencyPct: number, recalls: PassageRecalls) => {
     const todayIso = getLocalDateIso();
     const hadithId = activeChainBoss ?? JIBRIL_HADITH_ID;
-    updateProgress((prev) => recordChainBossCompletion(prev, fluencyPct, todayIso, hadithId, recalls));
+    const record = (prev: UserProgress) => recordChainBossCompletion(prev, fluencyPct, todayIso, hadithId, recalls);
+    tellCircle(record, recalls);
+    updateProgress(record);
   };
 
   const handleStartStage = (

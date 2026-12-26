@@ -13,6 +13,7 @@ import type { Express, NextFunction, Request, RequestHandler, Response } from 'e
 import { getCard, getChainBossLinks, getHadithCards, type ContentOptions } from '../src/content/registry.ts';
 import { splitDisplayWords } from '../src/logic/arabicText.ts';
 import { trimNeighbourText } from '../src/logic/recitationContinuation.ts';
+import type { ReceiptSigner } from './receipts.ts';
 import {
   assessRecitation,
   type RecitationAssessment,
@@ -147,6 +148,8 @@ export function createGeminiTranscriptionProvider(params: {
 export type RecitationTargetType = 'card' | 'chainLink';
 
 export interface ResolvedRecitationTarget {
+  /** The passages it covers: itself, or those of the chain link. */
+  cardIds: readonly string[];
   referenceText: string;
   /** Number of leading words shown on screen as an anchor. */
   anchorWordCount: number;
@@ -201,6 +204,7 @@ export function resolveRecitationTarget(
     const cards = getHadithCards(card.hadithId, options);
     return {
       ...neighbourWords(cards, cards.findIndex((c) => c.id === card.id)),
+      cardIds: [card.id],
       referenceText: card.text,
       anchorWordCount: Math.max(1, Math.min(card.anchorWordCount || 2, wordCount - 1)),
     };
@@ -213,6 +217,7 @@ export function resolveRecitationTarget(
     if (index < 0) return null;
     return {
       ...neighbourWords(links, index),
+      cardIds: links[index].cardIds,
       referenceText: links[index].text,
       anchorWordCount: countAnchorWords(links[index].anchorOpening),
     };
@@ -339,6 +344,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 // ---------------------------------------------------------------------------
 
 interface ValidatedRecitationRequest {
+  targetType: 'card' | 'chainLink';
+  targetId: string;
   target: ResolvedRecitationTarget;
   mode: RecitationMode;
   declaredDurationMs: number | null;
@@ -354,6 +361,8 @@ export interface RecitationApiResponse {
   weakPoints: RecitationAssessment['weakPoints'];
   wordsBefore?: number;
   wordsAfter?: number;
+  /** Signed result, for the points of the circle. Only for a graded recitation. */
+  receipt?: string;
 }
 
 export function registerRecitationRoutes(
@@ -366,6 +375,7 @@ export function registerRecitationRoutes(
     timeoutMs?: number;
     /** Draft hadiths are assessable in development only. */
     includeDrafts?: boolean;
+    receipts?: ReceiptSigner | null;
   }
 ): void {
   const {
@@ -418,6 +428,8 @@ export function registerRecitationRoutes(
       return;
     }
     const validated: ValidatedRecitationRequest = {
+      targetType,
+      targetId,
       target,
       mode: modeRaw,
       declaredDurationMs,
@@ -441,7 +453,7 @@ export function registerRecitationRoutes(
   };
 
   const handleAssess = async (req: Request, res: Response, _next: NextFunction) => {
-    const { target, mode, declaredDurationMs } = res.locals.recitation as ValidatedRecitationRequest;
+    const { targetType, targetId, target, mode, declaredDurationMs } = res.locals.recitation as ValidatedRecitationRequest;
     let audio: Buffer | null = Buffer.isBuffer(req.body) ? req.body : null;
     if (!audio || audio.length === 0) {
       res.status(400).json({ error: 'لم يصل أي تسجيل صوتي.' });
@@ -478,6 +490,9 @@ export function registerRecitationRoutes(
         weakPoints: assessment.weakPoints,
         wordsBefore: assessment.wordsBefore,
         wordsAfter: assessment.wordsAfter,
+        ...(assessment.grade && options.receipts
+          ? { receipt: options.receipts.sign({ targetType, targetId, mode, score: assessment.score }) }
+          : {}),
       };
       res.setHeader('Cache-Control', 'no-store');
       res.json(body);

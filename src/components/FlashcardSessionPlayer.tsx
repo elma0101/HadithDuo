@@ -582,6 +582,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
               score: recitationCap.score,
               grade: recitationCap.grade,
               weakWordIndices: getWeakWordIndices(recitationCap.words),
+              receipt: recitationCap.receipt,
             }
           : undefined;
       onRateCard(currentItem.card.id, rating, telemetrySnapshot, recitationSummary);

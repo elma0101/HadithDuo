@@ -2,6 +2,7 @@ import 'dotenv/config';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './server/app.ts';
+import { createMemoryStore, type CircleStore } from './server/circleStore.ts';
 import { parseAllowedOrigins } from './server/cors.ts';
 import { enqueueGeminiTask, geminiClient, geminiTtsClient, withGeminiRetries } from './server/gemini.ts';
 import { createGeminiTranscriptionProvider, parseDailyLimit, type TranscriptionProvider } from './server/recitation.ts';
@@ -26,12 +27,22 @@ const transcriptionProvider: TranscriptionProvider | null = ai
     })
   : null;
 
+/** Postgres with `DATABASE_URL`; in development, `CIRCLE_IN_MEMORY=1` tries the circle without one. */
+async function circleStore(): Promise<CircleStore | null> {
+  const url = process.env.DATABASE_URL?.trim();
+  if (url) return (await import('./server/circlePostgres.ts')).createPostgresStore(url);
+  if (!production && process.env.CIRCLE_IN_MEMORY === '1') return createMemoryStore();
+  return null;
+}
+
 async function startServer() {
   const app = await createApp({
     production,
     apiOnly: process.env.API_ONLY === '1',
     transcriptionProvider,
     allowedOrigins: parseAllowedOrigins(process.env.ALLOWED_ORIGINS),
+    circleStore: await circleStore(),
+    pointsSecret: process.env.POINTS_SECRET,
     recitationDailyLimit: parseDailyLimit(process.env.RECITATION_DAILY_LIMIT),
     trustProxy: process.env.TRUST_PROXY?.trim() || undefined,
     distDir: path.resolve(__dirname, 'dist'),

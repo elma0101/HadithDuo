@@ -44,6 +44,11 @@ write(path.join(fn, '.vc-config.json'), {
   maxDuration: 60,
   regions: ['cdg1'], // Paris
 });
-write(path.join(out, 'config.json'), { version: 3, routes: [{ src: '/(api/.*|privacy)', dest: '/api' }] });
+write(path.join(out, 'config.json'), {
+  version: 3,
+  routes: [{ src: '/(api/.*|privacy|delete)', dest: '/api' }],
+  // The circle erases what is too old, once a day (the free plan's limit).
+  crons: [{ path: '/api/circle/clean-up', schedule: '0 3 * * *' }],
+});
 fs.mkdirSync(path.join(out, 'static'), { recursive: true });
 console.log('Vercel function written to .vercel/output');

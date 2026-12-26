@@ -6,6 +6,8 @@ import type { Express } from 'express';
 import { createApp, type AppOptions } from './app.ts';
 import { CAPACITOR_ORIGINS, parseAllowedOrigins } from './cors.ts';
 import { DEFAULT_RECITATION_DAILY_LIMIT, parseDailyLimit, type TranscriptionProvider } from './recitation.ts';
+import { createMemoryStore } from './circleStore.ts';
+import { createReceiptSigner } from './receipts.ts';
 import { PRIVACY_CONTACT } from './privacy.ts';
 import { getOrCreateDeviceId, randomUuid, DEVICE_ID_KEY } from '../src/utils/deviceId.ts';
 import { HADITH_JIBRIL_FLASHCARDS } from '../src/data/hadithFlashcards.ts';
@@ -67,7 +69,7 @@ test('production mode: health, recitation and /privacy only; no TTS or dev route
   };
   await withApp({ dev: { afterJson: devTts } }, async (base) => {
     const health = await (await fetch(`${base}/api/health`)).json();
-    assert.deepEqual(health, { ok: true, recitationAvailable: true, contentVersion: getContentVersion() });
+    assert.deepEqual(health, { ok: true, recitationAvailable: true, circleAvailable: false, contentVersion: getContentVersion() });
     for (const route of ['/api/tts', '/api/tts/timestamps', '/api/dev/content']) {
       assert.equal((await fetch(`${base}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 404, route);
     }
@@ -95,6 +97,32 @@ test('/privacy renders the policy in Arabic first, then English, with the contac
   });
 });
 
+test('/delete says how to erase the circle data, in Arabic then English; /privacy links to it', async () => {
+  await withApp({}, async (base) => {
+    const html = await (await fetch(`${base}/delete`)).text();
+    assert.ok(html.indexOf('اخرج من الحلقة واحذف بياناتي') < html.indexOf('Delete your data'));
+    assert.equal(html.split(`mailto:${PRIVACY_CONTACT}`).length - 1, 2);
+    assert.equal((await (await fetch(`${base}/privacy`)).text()).split('href="/delete"').length - 1, 2);
+  });
+});
+
+test('a graded recitation carries a receipt only when the circle and the secret exist', async () => {
+  const pointsSecret = 'a test secret that is long enough 1234567890';
+  const receiptWith = async (overrides: Partial<AppOptions>) => {
+    let receipt: unknown;
+    await withApp(overrides, async (base) => {
+      receipt = ((await (await assess(base)).json()) as { receipt?: string }).receipt;
+    });
+    return receipt;
+  };
+  const read = createReceiptSigner(pointsSecret)!.read(await receiptWith({ circleStore: createMemoryStore(), pointsSecret }));
+  assert.deepEqual([read?.targetId, read?.mode, read?.score], [card.id, 'full', 100]);
+  assert.equal(await receiptWith({ circleStore: createMemoryStore() }), undefined);
+  assert.equal(await receiptWith({ pointsSecret }), undefined);
+  const silence: TranscriptionProvider = { name: 'mock', transcribe: async () => '' };
+  assert.equal(await receiptWith({ circleStore: createMemoryStore(), pointsSecret, transcriptionProvider: silence }), undefined);
+});
+
 test('CORS: Capacitor origins and ALLOWED_ORIGINS are allowed, anything else is refused', async () => {
   assert.deepEqual(parseAllowedOrigins(' https://app.example.test/ , ,https://b.example.test'), [
     ...CAPACITOR_ORIGINS,
@@ -109,7 +137,8 @@ test('CORS: Capacitor origins and ALLOWED_ORIGINS are allowed, anything else is 
       });
       assert.equal(pre.status, 204, origin);
       assert.equal(pre.headers.get('access-control-allow-origin'), origin);
-      assert.match(pre.headers.get('access-control-allow-headers') ?? '', /X-Device-Id/);
+      assert.match(pre.headers.get('access-control-allow-headers') ?? '', /Authorization.*X-Device-Id/);
+      assert.match(pre.headers.get('access-control-allow-methods') ?? '', /PATCH, DELETE/);
     }
     const ok = await assess(base, { Origin: 'capacitor://localhost' });
     assert.equal(ok.status, 200, 'a recitation from capacitor://localhost succeeds');

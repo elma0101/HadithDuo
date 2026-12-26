@@ -333,7 +333,19 @@ Points reward memorization, not tapping. `progress.xp` is the running total; poi
 - The end of a session shows what `progress.xp` gained since it began.
 - `docs/design/circle/source/simulate-points.ts` plays months of simulated learners with this module: `npx tsx docs/design/circle/source/simulate-points.ts`. Week 12: about 980 points a week for a goal of 3, 1100 for 5, 460 for one day in two; a careful beginner's first week about 630.
 
-### 5.5 Gamification
+### 5.5 The circle's server (circle PR B; the screens come in PR C)
+A weekly ranking the learner may join. Until then **nothing about the progress leaves the phone**.
+- **Files:** `server/circle.ts` (routes), `circleRules.ts` (rules, on any store), `circleStore.ts` (the interface and the in-memory version for tests), `circlePostgres.ts` (Postgres, driver `postgres`), `receipts.ts`; shared: `src/logic/circleNames.ts`, `circleWeek.ts`, `points.ts`; on the phone: `src/logic/circleOutbox.ts` (pure) and `src/utils/circle.ts` (storage `hadithduo_circle_v1`, requests).
+- **Stored, and nothing else:** a random id, the hash of a secret token, noun / adjective / emblem indices, the week of the last rename, the last active day; events (passage, day, kind, precision, points, receipt number, time received); the circle of each week. No IP, no name, no free text.
+- **Routes** `/api/circle`: `POST /join`, `POST /events` (204), `GET /mine`, `GET /all`, `PATCH /me` (once a week), `DELETE /me`, `GET /clean-up` (Vercel cron, once a day; it only erases what is due, so it needs no key). Errors are codes: `unknown_learner` 401, `too_soon` / `name_taken` 409, `invalid` 400, `unavailable` 503 (also without `DATABASE_URL`).
+- **The server computes the points** and never reads a number of points. A voice score counts only with the receipt signed by `/api/recitation/assess` (HMAC, `POINTS_SECRET`): its own passages, once in the whole circle, under 3 days old. Anything else is self-rating.
+- **Time:** the phone sends its clock and the time of each event, the server uses only the difference, so a wrong clock does not matter. Days and weeks are UTC (Saturday 00:00 to Friday 24:00). An event counts if it is at most 3 days old and its week is still open; an older one (up to 8 weeks) is kept as `known`, without points, so that firmness stays right.
+- **One event per learner, day and passage** (primary key): sending twice changes nothing. Requests of one learner, and entries into the circles of one week, wait for each other (advisory locks).
+- **Circles:** entered with the first points of the week, at most 30 people, by level of the previous week (none, < 300, 300–700, > 700) once 90 learners are active this week or last. A name already in the circle gets another adjective, saved as the learner's name. Equal points: better average precision, then who reached them first.
+- **On the phone:** `App.tsx` compares the progress before and after each rating (`eventsBetween`) and queues what gave points; the queue is sent at once, at start, on `online` and on returning to the app. The token and the queue are apart from the progress, so a backup never holds them.
+- `CIRCLE_IN_MEMORY=1 npm run dev` tries it without a database.
+
+### 5.6 Gamification
 XP (§5.4), daily **streak** (consecutive local calendar days, `computeNextStreak`), hearts (cosmetic), mastery %, path node states, the mastered badge, Chain Boss. **Not present:** leagues, achievements, daily goals, streak freeze, reminders, social features.
 
 ---
@@ -346,12 +358,12 @@ XP (§5.4), daily **streak** (consecutive local calendar days, `computeNextStrea
 - Playback order: bundled span → (dev builds only) `/api/tts` → «الصوت غير متاح لهذا المقطع.». The Gemini voice source and the voice picker are dev-only (one bundled voice).
 
 ### Server modes (`server/app.ts`)
-- Production: only `GET /api/health`, `POST /api/recitation/assess`, `GET /privacy` (+ the web app unless `API_ONLY=1`). TTS and dev content routes exist in development only.
+- Production: only `GET /api/health`, `POST /api/recitation/assess`, `/api/circle` (§5.5), `GET /privacy`, `GET /delete` (+ the web app unless `API_ONLY=1`). TTS and dev content routes exist in development only.
 - CORS on `/api/*`: Capacitor origins + `ALLOWED_ORIGINS`, other cross-origin requests 403.
 - Recitation limits: 20/min per IP and `RECITATION_DAILY_LIMIT` (60) per day per anonymous device id (`X-Device-Id`, a UUID made on first launch; in memory, resets on restart; refused requests don't count). Over the limit: 429 with an Arabic message, the app falls back to self-rating.
 - `server/vercel.ts`, `scripts/build-vercel.ts`, `vercel.json`: the API as one Vercel Function (free plan, Paris). Free hosts let an idle server sleep, so `probeRecitationServer` waits up to 90 s for it to wake (3 failed connections in a row mean offline); the app calls it on opening, and `wakeRecitationServer` before a recording and before sending when there was no answer for 10 minutes. The board says so in one line when the wait is long.
 - `Dockerfile` (Node 22, `npm ci`, build, `npm start`, `PORT` from env); deployment notes in the README.
-- `/privacy`: recordings processed in memory and never stored, no transcripts kept, progress on device, no accounts/ads/analytics/tracking, anonymous device id for the daily limit only; the owner's contact email (`PRIVACY_CONTACT`).
+- `/privacy`: recordings processed in memory and never stored, no transcripts kept, progress on device unless the learner joins the circle, exactly what the circle stores and for how long, no accounts/ads/analytics/tracking, anonymous device id for the daily limit only; `/delete`: how to erase the circle's data, also without the phone; the owner's contact email (`PRIVACY_CONTACT`).
 
 ### Dev TTS (`server/ttsRoutes.ts`, `server/edgeTts.ts`)
 - `POST /api/tts` → MP3 (free neural Edge voices, default) or WAV (Gemini, needs `GEMINI_API_KEY`). `POST /api/tts/timestamps` → word timings for highlighting. In-memory + disk cache (`.cache/tts`).

@@ -186,6 +186,7 @@ export const ChainBossPlayer: React.FC<ChainBossPlayerProps> = ({
       cardId,
       rating: rating === 'fluent' ? 'good' : 'hard',
       voiceScore: recitationCap?.grade ? recitationCap.score : undefined,
+      receipt: recitationCap?.receipt,
       forgotten: ratingsByIndex[activeIndex] === 'forgot',
     }));
 

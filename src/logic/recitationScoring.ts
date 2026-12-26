@@ -117,6 +117,8 @@ export interface RecitationAssessment {
   /** Words recited from the text before / after the passage: right, and not scored. Absent from an older server. */
   wordsBefore?: number;
   wordsAfter?: number;
+  /** The server's signature of this result, for the circle. */
+  receipt?: string;
 }
 
 export interface AlignRecitationOptions {

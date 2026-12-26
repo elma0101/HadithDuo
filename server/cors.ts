@@ -15,7 +15,7 @@ export function parseAllowedOrigins(env: string | undefined): string[] {
   return [...new Set([...CAPACITOR_ORIGINS, ...extra])];
 }
 
-const ALLOWED_HEADERS = 'Content-Type, X-Device-Id, X-Recording-Duration-Ms, X-Target-Type, X-Target-Id, X-Mode';
+const ALLOWED_HEADERS = 'Content-Type, Authorization, X-Device-Id, X-Recording-Duration-Ms, X-Target-Type, X-Target-Id, X-Mode';
 
 /** For `/api/*`: allowed origins get CORS headers; other cross-origin requests get 403. */
 export function createCorsMiddleware(allowedOrigins: string[]): RequestHandler {
@@ -37,7 +37,7 @@ export function createCorsMiddleware(allowedOrigins: string[]): RequestHandler {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     if (req.method === 'OPTIONS') {
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', ALLOWED_HEADERS);
       res.setHeader('Access-Control-Max-Age', '600');
       res.status(204).end();
