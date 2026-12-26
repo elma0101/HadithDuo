@@ -64,7 +64,7 @@ import {
   MnemonicTier,
   MnemonicTierEvaluation,
 } from '../logic/mnemonicEngine';
-import { formatNumber, percentText } from '../logic/numbers';
+import { formatNumber, percentText, plusText } from '../logic/numbers';
 
 interface LessonPlayerProps {
   stage: HadithStage;
