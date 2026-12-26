@@ -326,7 +326,7 @@ XP, daily **streak** (consecutive local calendar days, `computeNextStreak`), hea
 - Recitation limits: 20/min per IP and `RECITATION_DAILY_LIMIT` (60) per day per anonymous device id (`X-Device-Id`, a UUID made on first launch; in memory, resets on restart; refused requests don't count). Over the limit: 429 with an Arabic message, the app falls back to self-rating.
 - `server/vercel.ts`, `scripts/build-vercel.ts`, `vercel.json`: the API as one Vercel Function (free plan, Paris). Free hosts let an idle server sleep, so `probeRecitationServer` waits up to 90 s for it to wake (3 failed connections in a row mean offline); the app calls it on opening, and `wakeRecitationServer` before a recording and before sending when there was no answer for 10 minutes. The board says so in one line when the wait is long.
 - `Dockerfile` (Node 22, `npm ci`, build, `npm start`, `PORT` from env); deployment notes in the README.
-- `/privacy`: recordings processed in memory and never stored, no transcripts kept, progress on device, no accounts/ads/analytics/tracking, anonymous device id for the daily limit only; contact email placeholder for the owner.
+- `/privacy`: recordings processed in memory and never stored, no transcripts kept, progress on device, no accounts/ads/analytics/tracking, anonymous device id for the daily limit only; the owner's contact email (`PRIVACY_CONTACT`).
 
 ### Dev TTS (`server/ttsRoutes.ts`, `server/edgeTts.ts`)
 - `POST /api/tts` → MP3 (free neural Edge voices, default) or WAV (Gemini, needs `GEMINI_API_KEY`). `POST /api/tts/timestamps` → word timings for highlighting. In-memory + disk cache (`.cache/tts`).

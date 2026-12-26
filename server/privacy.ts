@@ -1,7 +1,7 @@
 /** `GET /privacy`: the privacy policy (Arabic first, then English). Static, no tracking. */
 
-/** Replace with the owner's contact email before publishing the app. */
-export const PRIVACY_CONTACT_PLACEHOLDER = '[OWNER CONTACT EMAIL: to be added before release]';
+/** The owner's public contact address. */
+export const PRIVACY_CONTACT = 'ibrahimelma0101@gmail.com';
 
 export const PRIVACY_POLICY_HTML = `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -17,7 +17,7 @@ export const PRIVACY_POLICY_HTML = `<!doctype html>
   h1 { font-size: 1.6rem; } h2 { font-size: 1.2rem; margin-top: 2rem; }
   section + section { border-top: 1px solid rgba(242,184,87,.25); margin-top: 2.5rem; padding-top: 1.5rem; }
   .en { direction: ltr; text-align: left; }
-  .contact { background: rgba(242,184,87,.12); border: 1px dashed #f2b857; padding: 2px 8px; border-radius: 6px; }
+  .contact { color: #f2b857; }
   p.updated { color: #989ec2; font-size: .9rem; }
 </style>
 </head>
@@ -36,7 +36,7 @@ export const PRIVACY_POLICY_HTML = `<!doctype html>
   <h2>معرّف الجهاز المجهول</h2>
   <p>يُنشئ التطبيق عند أول تشغيل معرّفًا عشوائيًا مجهولًا لا يرتبط بهويتك ولا يحوي أي بيانات شخصية، ويُرسل مع طلبات التسميع الصوتي فقط لتطبيق الحدّ اليومي لعدد مرات التسميع.</p>
   <h2>التواصل</h2>
-  <p>لأي سؤال عن الخصوصية: <span class="contact">${PRIVACY_CONTACT_PLACEHOLDER}</span></p>
+  <p>لأي سؤال عن الخصوصية: <a class="contact" dir="ltr" href="mailto:${PRIVACY_CONTACT}">${PRIVACY_CONTACT}</a></p>
 </section>
 <section class="en" lang="en" dir="ltr">
   <h1>Siraj al-Hadith privacy policy</h1>
@@ -50,7 +50,7 @@ export const PRIVACY_POLICY_HTML = `<!doctype html>
   <h2>Anonymous device id</h2>
   <p>On first launch the app creates a random, anonymous id that contains no personal data. It is sent with recitation requests only, to apply the daily recitation limit.</p>
   <h2>Contact</h2>
-  <p>Privacy questions: <span class="contact">${PRIVACY_CONTACT_PLACEHOLDER}</span></p>
+  <p>Privacy questions: <a class="contact" dir="ltr" href="mailto:${PRIVACY_CONTACT}">${PRIVACY_CONTACT}</a></p>
 </section>
 </main>
 </body>
