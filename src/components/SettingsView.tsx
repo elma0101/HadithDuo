@@ -77,13 +77,16 @@ const OptionButton: React.FC<{
   selected: boolean;
   onClick: () => void;
   testId?: string;
+  /** `none`: it starts a reading. */
+  sound?: 'none';
   children: React.ReactNode;
-}> = ({ selected, onClick, testId, children }) => (
+}> = ({ selected, onClick, testId, sound, children }) => (
   <button
     type="button"
     role="radio"
     aria-checked={selected}
     data-testid={testId}
+    data-sound={sound}
     onClick={onClick}
     className="ui-option"
     data-selected={selected}
@@ -293,7 +296,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           ref={advancedRowRef}
           type="button"
           className="ui-row"
-          data-testid="settings-advanced"
+          data-testid="settings-advanced" data-sound="open"
           onClick={() => {
             setBackupMessage(null);
             setSheet('advanced');
@@ -353,6 +356,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <OptionButton
                 key={v.id}
                 testId={`voice-option-${v.id}`}
+                sound="none"
                 selected={progress.voiceName === v.id}
                 onClick={() => pickVoice(v.id)}
               >
@@ -406,7 +410,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             className="ui-row ui-row-danger"
-            data-testid="reset-progress-btn"
+            data-testid="reset-progress-btn" data-sound="open"
             disabled={!hasAnyProgress}
             onClick={() => {
               setBackupMessage(null);
@@ -440,7 +444,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <p className="text-[16px] leading-relaxed text-[var(--ui-cream)] mt-2 mb-5" data-testid="reset-warning">
           سيُحذف تقدّمك كله: الأحاديث المحفوظة والسلسلة والنقاط. لا يمكن التراجع.
         </p>
-        <button type="button" className="ui-gold w-full" data-testid="reset-cancel" onClick={closeReset}>
+        <button type="button" className="ui-gold w-full" data-testid="reset-cancel" data-sound="back" onClick={closeReset}>
           إلغاء
         </button>
         <button

@@ -260,7 +260,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
     >
       <div className="rd-top">
         <div className="ui-column">
-          <button type="button" className="ui-icon-btn tb-board" aria-label="رجوع" data-testid="reader-back" onClick={onBackToPath}>
+          <button type="button" className="ui-icon-btn tb-board" aria-label="رجوع" data-testid="reader-back" data-sound="back" onClick={onBackToPath}>
             <PixelIcon name="i-back" />
           </button>
           <button
@@ -270,6 +270,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
             aria-label="خيارات العرض"
             aria-expanded={optionsOpen}
             data-testid="reader-display"
+            data-sound={optionsOpen ? 'back' : 'open'}
             onClick={() => {
               if (optionsOpen) {
                 closeOptions();
@@ -332,6 +333,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
                     type="button"
                     className="tb-row rd-row"
                     data-testid={`reader-passage-${section.order}`}
+                    data-sound="none"
                     aria-pressed={on}
                     aria-label={`استمع إلى ${section.title}${section.done ? '، محفوظ' : ''}`}
                     onClick={() => play(section.id)}
@@ -395,7 +397,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
                   المقطع {formatNumber(current + 1)} من {formatNumber(sections.length)}
                 </small>
               </p>
-              <button ref={primaryRef} type="button" className="rd-stop" aria-label="إيقاف القراءة" data-testid="reader-stop" onClick={stop}>
+              <button ref={primaryRef} type="button" className="rd-stop" aria-label="إيقاف القراءة" data-testid="reader-stop" data-sound="none" onClick={stop}>
                 <i className="rc-ic is-stop" aria-hidden="true" />
               </button>
             </div>
@@ -419,7 +421,7 @@ export const FullHadithView: React.FC<FullHadithViewProps> = ({
                 )}
               </p>
             )}
-            <GoldButton ref={primaryRef} data-testid="reader-listen" aria-busy={loading} onClick={() => (loading ? stop() : play(FULL))}>
+            <GoldButton ref={primaryRef} data-testid="reader-listen" data-sound="none" aria-busy={loading} onClick={() => (loading ? stop() : play(FULL))}>
               {loading ? (
                 'لحظة، يُجهَّز الصوت…'
               ) : (

@@ -66,7 +66,7 @@ npx cap open ios                     # Xcode, macOS only
 - Requirements: **Node.js 24+** (the Capacitor CLI; the web app and server still run on 22), JDK 21 and the Android SDK for Android; macOS with Xcode for iOS.
 - Mobile builds contain reviewed hadiths only, the bundled audio of the default voice, and no live TTS.
 - **Storage:** progress, settings and the device id are saved with `@capacitor/preferences` in the app (not the WebView's `localStorage`, which the OS may clear), debounced and immediately when the app goes to the background. On the first launch, progress found in the WebView's `localStorage` is copied over once.
-- **Phone behaviour:** safe areas, no hover sounds or fullscreen on touch devices, the intro splash once a day, the Android back button (player → path → exit), audio/ambience/recording stop in the background, and an offline message on the recitation button.
+- **Phone behaviour:** safe areas, no fullscreen on touch devices, no effects while an Android phone is on silent, the intro splash once a day, the Android back button (player → path → exit), audio/ambience/recording stop in the background, and an offline message on the recitation button.
 - Plugins: `@capacitor/preferences`, `@capacitor/app`, `@capacitor/splash-screen`, `@capacitor/status-bar`.
 - Icons are drawn by `scripts/app-icons.py` and launch pictures by `scripts/splash-images.py`. Do not run `capacitor-assets generate`: it overwrites both.
 - CI builds the mobile bundle and an Android debug APK on every push. Releasing: [`docs/RELEASE.md`](docs/RELEASE.md).

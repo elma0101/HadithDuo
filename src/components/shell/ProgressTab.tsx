@@ -112,7 +112,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({ progress, nodes, sessi
     <div className="ui-column tb-px ui-safe-top pb-6" data-testid="progress-tab">
       <header className="tb-head">
         <h1 className="tb-h1 tb-ink">تقدّمي</h1>
-        <button type="button" className="ui-icon-btn tb-board" aria-label="الإعدادات" data-testid="open-settings" onClick={onOpenSettings}>
+        <button type="button" className="ui-icon-btn tb-board" aria-label="الإعدادات" data-testid="open-settings" data-sound="open" onClick={onOpenSettings}>
           <PixelIcon name="i-tune" />
         </button>
       </header>

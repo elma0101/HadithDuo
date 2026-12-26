@@ -8,7 +8,6 @@ import { DAILY_GOAL_OPTIONS, dailyGoalShort } from '../logic/dailyGoal';
 import type { DailyNewCardsLimit } from '../logic/lessonEngine';
 import { reminderDawn } from '../logic/reminderChoice';
 import type { ReminderSettings } from '../logic/reminders';
-import { playSoundEffect } from '../utils/sound';
 import { PixelGoldButton } from './puzzles/PixelGoldButton';
 import { PuzzleCast } from './puzzles/PuzzleCast';
 import { SessionSky } from './puzzles/SessionSky';
@@ -24,7 +23,6 @@ const ACTION_UP_PX = 58;
 
 interface DailyGoalOnboardingProps {
   initialGoal: DailyNewCardsLimit;
-  soundEnabled: boolean;
   charactersEnabled?: boolean;
   /** The second screen: the native app only, there are no reminders on the web. */
   reminder?: { value: ReminderSettings; onChange: (value: ReminderSettings) => void };
@@ -33,7 +31,6 @@ interface DailyGoalOnboardingProps {
 
 export const DailyGoalOnboarding: React.FC<DailyGoalOnboardingProps> = ({
   initialGoal,
-  soundEnabled,
   charactersEnabled = true,
   reminder,
   onComplete,
@@ -44,7 +41,6 @@ export const DailyGoalOnboarding: React.FC<DailyGoalOnboardingProps> = ({
   const content = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const reminderStep = Boolean(reminder) && onReminder;
-  const tap = () => playSoundEffect('tap', soundEnabled);
 
   // The Android back button returns to the goal, like the arrow.
   useEffect(() => (reminderStep ? pushSheet(() => setOnReminder(false)) : undefined), [reminderStep]);
@@ -64,7 +60,7 @@ export const DailyGoalOnboarding: React.FC<DailyGoalOnboardingProps> = ({
       <SessionSky calm dawn={reminderStep ? reminderDawn(reminder!.value) : 0} />
       <header className="pz-top">
         {reminderStep ? (
-          <button type="button" className="fl-back" aria-label="رجوع إلى الهدف" data-testid="onboarding-back" onClick={() => setOnReminder(false)}>
+          <button type="button" className="fl-back" aria-label="رجوع إلى الهدف" data-testid="onboarding-back" data-sound="back" onClick={() => setOnReminder(false)}>
             <PixelIcon name="i-back" />
           </button>
         ) : (
@@ -81,7 +77,7 @@ export const DailyGoalOnboarding: React.FC<DailyGoalOnboardingProps> = ({
           <p>{reminderStep ? 'تذكير واحد في اليوم، بمراجعاتك ومقاطعك الجديدة.' : 'كم مقطعًا جديدًا كل يوم؟ يمكنك تغييره متى شئت.'}</p>
         </div>
         {reminderStep ? (
-          <ReminderTimeStep value={reminder!.value} onChange={reminder!.onChange} onTap={tap} />
+          <ReminderTimeStep value={reminder!.value} onChange={reminder!.onChange} />
         ) : (
           <div role="radiogroup" aria-label="الهدف اليومي" className="fl-options" data-picked={picks > 0 || undefined} data-solid="">
             {DAILY_GOAL_OPTIONS.map((option, i) => (
@@ -95,7 +91,6 @@ export const DailyGoalOnboarding: React.FC<DailyGoalOnboardingProps> = ({
                 onClick={() => {
                   setGoal(option.cards);
                   setPicks((n) => n + 1);
-                  tap();
                 }}
               >
                 <i className="fl-lamp" aria-hidden="true" style={{ backgroundImage: `url(/session/lamp-${i + 1}.png)` }} />

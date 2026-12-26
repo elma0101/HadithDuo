@@ -36,6 +36,7 @@ import {
   splitArabicWords,
   WordTiming,
 } from '../logic/wordTimestamps';
+import { playButtonSound, pressSound } from '../utils/buttonSounds';
 import { playSoundEffect } from '../utils/sound';
 import {
   playArabicVoice,
@@ -46,7 +47,7 @@ import {
 import { CLIENT_CONTENT_OPTIONS } from '../content/clientContent';
 import { getHadith, JIBRIL_HADITH_ID } from '../content/registry';
 import type { HadithRequirement } from '../logic/hadithProgress';
-import type { RecitationFlowStatus } from '../hooks/useRecitationFlow';
+import { isMicrophoneOn, type RecitationFlowStatus } from '../hooks/useRecitationFlow';
 import {
   getWeakWordIndices,
   isFlashcardRatingAllowed,
@@ -440,7 +441,6 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   // Navigation between Easy -> Hard steps inside a new card
   const handleStartPracticeFromListen = useCallback(() => {
     stopCardAudio();
-    playSoundEffect('tap', progress.soundEnabled);
     resetExercise();
     setCardStep('ex1_meaning');
     resetSilentStepTimer();
@@ -463,7 +463,9 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       setFlares((n) => n + 1);
       hapticSuccess();
     }
-    playSoundEffect(right ? 'correct' : check.result === 'hint' ? 'tap' : 'wrong', progress.soundEnabled);
+    // Some phrases in place: neither right nor wrong.
+    if (check.result === 'hint') playButtonSound('tap');
+    else playSoundEffect(right ? 'correct' : 'wrong', progress.soundEnabled);
     setReaction((r) => ({ kind: check.result, count: r.count + 1 }));
     return check;
   };
@@ -485,7 +487,6 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
 
   const handleAdvanceWarmupStep = useCallback(() => {
     if (!currentItem || !board) return;
-    playSoundEffect('tap', progress.soundEnabled);
     const xp = puzzleXp(attemptRef.current);
     if (xp > 0) setEarnedXp((prev) => prev + xp);
     resetExercise();
@@ -500,14 +501,12 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
     recallElapsedMsRef.current = Math.max(recallElapsedMsRef.current, frontElapsed);
     stopCardAudio();
     setRevealed(true);
-    playSoundEffect('tap', progress.soundEnabled);
   }, [stopCardAudio, progress.soundEnabled]);
 
   const handleOralRevealAndResume = useCallback(async () => {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const frontElapsed = Math.max(0, Math.round(now - stepStartMsRef.current));
     recallElapsedMsRef.current = Math.max(recallElapsedMsRef.current, frontElapsed);
-    playSoundEffect('tap', progress.soundEnabled);
     setOralTextRevealed(true);
     setOralPauseTriggered(false);
 
@@ -524,7 +523,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
   const handleRecitationStatus = useCallback(
     (status: RecitationFlowStatus) => {
       setRecitationStatus(status);
-      onRecitationRecordingChange?.(status === 'recording');
+      onRecitationRecordingChange?.(isMicrophoneOn(status));
       if (status === 'recording') {
         stopCardAudio();
         // Silent confidence: hesitation = time until the learner starts reciting aloud.
@@ -615,7 +614,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         return;
       }
 
-      playSoundEffect(rating === 'hard' ? 'tap' : 'correct', progress.soundEnabled);
+      if (rating !== 'hard') playSoundEffect('correct', progress.soundEnabled);
       setCompletedUniqueIds((prev) =>
         prev.includes(currentItem.card.id) ? prev : [...prev, currentItem.card.id]
       );
@@ -660,12 +659,15 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       if (e.key === 'Enter') {
         if (cardStep === 'listen') {
           e.preventDefault();
+          pressSound('main');
           handleStartPracticeFromListen();
         } else if (board) {
           e.preventDefault();
+          pressSound('main');
           handleAdvanceWarmupStep();
         } else if (isFlashcardStep && !revealed) {
           e.preventDefault();
+          pressSound(null);
           handleRevealCard();
         }
         return;
@@ -674,11 +676,13 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
       if (e.code === 'Space' || e.key === ' ') {
         if (cardStep === 'listen') {
           e.preventDefault();
+          pressSound('main');
           handleStartPracticeFromListen();
           return;
         }
         if (isFlashcardStep && !revealed) {
           e.preventDefault();
+          pressSound(null);
           handleRevealCard();
           return;
         }
@@ -850,7 +854,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
         }}
         action={
           cardStep === 'listen' ? (
-            <PixelGoldButton data-testid="tier1-start-practice-btn" data-hover-sound="start" onClick={handleStartPracticeFromListen}>
+            <PixelGoldButton data-testid="tier1-start-practice-btn" onClick={handleStartPracticeFromListen}>
               ابدأ التدرّب
             </PixelGoldButton>
           ) : undefined
@@ -1006,6 +1010,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
             testId: `rate-${id}`,
             allowed: isFlashcardRatingAllowed(id, ratingCap),
             suggested: ratingCap === id,
+            answers: id !== 'hard',
           })
         )}
         plainPrompt="كيف كان حفظك لهذا المقطع؟"
@@ -1088,7 +1093,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
                   <button
                     type="button"
                     className="rc-hear"
-                    data-testid="tier2-oral-play-btn"
+                    data-testid="tier2-oral-play-btn" data-sound="none"
                     disabled={isVoiceLoading || recitationStatus !== 'idle'}
                     onClick={() => {
                       if (isVoicePlaying) {
@@ -1109,7 +1114,7 @@ export const FlashcardSessionPlayer: React.FC<FlashcardSessionPlayerProps> = ({
           {isVoicePaused && (
             <div className="pz-note" data-testid="oral-pause-prompt" data-solid="">
               <span>دورك الآن: أكمل المقطع بصوتك من الذاكرة</span>
-              <button type="button" data-testid="oral-reveal-resume-btn" className="pz-chip" onClick={() => void handleOralRevealAndResume()}>
+              <button type="button" data-testid="oral-reveal-resume-btn" data-sound="none" className="pz-chip" onClick={() => void handleOralRevealAndResume()}>
                 أظهر وأكمل التلاوة
               </button>
             </div>

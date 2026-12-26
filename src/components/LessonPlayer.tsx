@@ -49,6 +49,7 @@ import {
 import {
   computeProgressGaugeMetrics,
 } from '../logic/progressGauge';
+import { pressSound } from '../utils/buttonSounds';
 import { playSoundEffect } from '../utils/sound';
 import {
   playArabicVoice,
@@ -421,8 +422,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const handlePairSelection = (side: 'right' | 'left', id: string) => {
     if (!currentExercise || currentExercise.type !== 'match_pairs' || feedback) return;
     if (matchedPairIds.includes(id)) return;
-
-    playSoundEffect('tap', soundEnabled);
     setMismatchPair(null);
 
     const nextRight = side === 'right' ? id : selectedRightId;
@@ -453,21 +452,18 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     if (feedback || placedIdsSet.has(tok.uid)) return;
     const targetIdx = orderedSlots.findIndex((s) => s === null);
     if (targetIdx === -1) return;
-    playSoundEffect('tap', soundEnabled);
     setOrderedSlots((prev) => prev.map((item, idx) => (idx === targetIdx ? tok : item)));
     setMisplacedSlotMask((prev) => prev.map((flag, idx) => (idx === targetIdx ? false : flag)));
   };
 
   const handleRemoveSlotToken = (slotIdx: number) => {
     if (feedback || lockedSlotMask[slotIdx] || !orderedSlots[slotIdx]) return;
-    playSoundEffect('tap', soundEnabled);
     setOrderedSlots((prev) => prev.map((item, idx) => (idx === slotIdx ? null : item)));
     setMisplacedSlotMask((prev) => prev.map((flag, idx) => (idx === slotIdx ? false : flag)));
   };
 
   const handleClearMisplacedSlots = () => {
     if (feedback) return;
-    playSoundEffect('tap', soundEnabled);
     setOrderedSlots((prev) =>
       prev.map((item, idx) => (lockedSlotMask[idx] ? item : null))
     );
@@ -543,7 +539,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         setMisplacedSlotMask(nextMisplaced);
         setPartialNudgeActive(true);
         setPartialNudgeUsed(true);
-        playSoundEffect('tap', soundEnabled);
         return;
       }
 
@@ -663,7 +658,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         const chosen = shuffledChoices[choiceIdx];
         if (chosen) {
           e.preventDefault();
-          playSoundEffect('tap', soundEnabled);
+          pressSound(null);
           setSelectedOption(chosen);
         }
         return;
@@ -679,12 +674,15 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         }
         if (session.phase === 'preview') {
           e.preventDefault();
+          pressSound('main');
           setSession((prev) => ({ ...prev, phase: 'playing' }));
         } else if (feedback) {
           e.preventDefault();
+          pressSound('main');
           handleContinue();
         } else if (canCheck) {
           e.preventDefault();
+          pressSound('main');
           handleCheck();
         }
       }
@@ -742,7 +740,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const renderCardAudioPill = () => (
     <button
       type="button"
-      data-testid="card-audio-pill"
+      data-testid="card-audio-pill" data-sound="none"
       data-no-enter-hijack="true"
       onClick={handleToggleVoiceButton}
       aria-label={
@@ -873,7 +871,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <button
                 type="button"
                 data-testid="advance-next-tier-cta"
-                data-hover-sound="start"
+                data-sound="main"
                 onClick={() => onLaunchTier?.(nextTierMeta.tier)}
                 className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
               >
@@ -885,7 +883,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <button
                 type="button"
                 data-testid="retry-tier4-clean-cta"
-                data-hover-sound="start"
+                data-sound="main"
                 onClick={() => onLaunchTier?.(4)}
                 className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
               >
@@ -896,7 +894,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <button
                 type="button"
                 data-testid="next-stage-cta"
-                data-hover-sound="start"
+                data-sound="main"
                 onClick={onNextStage}
                 className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
               >
@@ -906,7 +904,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <button
                 type="button"
                 data-testid="grand-complete-reader-cta"
-                data-hover-sound="start"
+                data-sound="main"
                 onClick={onOpenReader}
                 className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
               >
@@ -1068,7 +1066,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <button
                 type="button"
                 data-testid="reinforcement-summary-cta"
-                data-hover-sound="start"
+                data-sound="main"
                 onClick={onStartReinforcement ?? onOpenStages}
                 className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
               >
@@ -1079,7 +1077,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <button
                 type="button"
                 data-testid="next-stage-cta"
-                data-hover-sound="start"
+                data-sound="main"
                 onClick={onNextStage}
                 className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
               >
@@ -1089,7 +1087,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <button
                 type="button"
                 data-testid="grand-complete-reader-cta"
-                data-hover-sound="start"
+                data-sound="main"
                 onClick={onOpenReader}
                 className="tactile-gold w-full font-bold text-base py-3.5 px-6 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
               >
@@ -1153,6 +1151,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             type="button"
             onClick={onExit}
             aria-label="إغلاق الدرس"
+            data-sound="back"
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl hover:bg-[#22253f] text-[#989ec2] hover:text-[#faeccb] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
@@ -1256,6 +1255,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             {session.phase === 'preview' && (
               <button
                 type="button"
+                data-sound="none"
                 onClick={onToggleAutoRead}
                 aria-label={autoReadVoice ? 'إيقاف القراءة التلقائية' : 'تفعيل القراءة التلقائية'}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
@@ -1286,7 +1286,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
             <button
               type="button"
-              data-testid="lesson-gear-btn"
+              data-testid="lesson-gear-btn" data-sound="open"
               aria-label="الإعدادات والقائمة"
               aria-expanded={gearMenuOpen}
               onClick={() => setGearMenuOpen(true)}
@@ -1304,9 +1304,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           aria-modal="true"
           aria-label="قائمة التعلّم والإعدادات"
           className="fixed inset-0 z-50 bg-[#0d0f1d]/75 backdrop-blur-xs flex items-center justify-center p-4"
+          data-sound="back"
           onClick={() => setGearMenuOpen(false)}
         >
           <div
+            data-sound="none"
             className="w-full max-w-sm bg-[#181b30] border border-[#f2b857]/30 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
@@ -1317,6 +1319,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <button
                 type="button"
                 aria-label="إغلاق القائمة"
+                data-sound="back"
                 onClick={() => setGearMenuOpen(false)}
                 className="w-8 h-8 rounded-lg hover:bg-[#22253f] text-[#989ec2] hover:text-[#faeccb] flex items-center justify-center cursor-pointer"
               >
@@ -1576,10 +1579,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                         key={option}
                         type="button"
                         disabled={Boolean(feedback)}
-                        onClick={() => {
-                          playSoundEffect('tap', soundEnabled);
-                          setSelectedOption(option);
-                        }}
+                        onClick={() => setSelectedOption(option)}
                         className={`tactile-twilight text-right p-4 rounded-2xl border-2 transition-colors cursor-pointer flex items-center justify-between gap-3 ${
                           isSelected
                             ? 'bg-[#f2b857]/15 border-[#f2b857] text-[#faeccb]'
@@ -1622,10 +1622,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                         key={option}
                         type="button"
                         disabled={Boolean(feedback)}
-                        onClick={() => {
-                          playSoundEffect('tap', soundEnabled);
-                          setSelectedOption(option);
-                        }}
+                        onClick={() => setSelectedOption(option)}
                         className={`tactile-twilight w-full text-right p-4 sm:p-5 rounded-2xl border-2 transition-colors cursor-pointer flex items-center justify-between gap-4 ${
                           isSelected
                             ? 'bg-[#f2b857]/15 border-[#f2b857] text-[#faeccb]'
@@ -1664,10 +1661,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                         key={option}
                         type="button"
                         disabled={Boolean(feedback)}
-                        onClick={() => {
-                          playSoundEffect('tap', soundEnabled);
-                          setSelectedOption(option);
-                        }}
+                        onClick={() => setSelectedOption(option)}
                         className={`tactile-twilight w-full text-right p-4 sm:p-5 rounded-2xl border-2 transition-colors cursor-pointer flex items-center justify-between gap-4 ${
                           isSelected
                             ? 'bg-[#f2b857]/15 border-[#f2b857] text-[#faeccb]'
@@ -1726,10 +1720,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                         key={option}
                         type="button"
                         disabled={Boolean(feedback)}
-                        onClick={() => {
-                          playSoundEffect('tap', soundEnabled);
-                          setSelectedOption(option);
-                        }}
+                        onClick={() => setSelectedOption(option)}
                         className={`tactile-twilight text-right p-4 rounded-2xl border-2 transition-colors cursor-pointer flex items-center justify-between gap-3 ${
                           isSelected
                             ? 'bg-[#f2b857]/15 border-[#f2b857] text-[#faeccb]'
@@ -1771,10 +1762,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                         key={option}
                         type="button"
                         disabled={Boolean(feedback)}
-                        onClick={() => {
-                          playSoundEffect('tap', soundEnabled);
-                          setSelectedOption(option);
-                        }}
+                        onClick={() => setSelectedOption(option)}
                         className={`tactile-twilight w-full text-right p-4 sm:p-5 rounded-2xl border-2 transition-colors cursor-pointer flex items-center justify-between gap-4 ${
                           isSelected
                             ? 'bg-[#f2b857]/15 border-[#f2b857] text-[#faeccb]'
@@ -2023,7 +2011,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               </p>
               <button
                 type="button"
-                data-hover-sound="start"
+                data-sound="main"
                 onClick={() => setSession((prev) => ({ ...prev, phase: 'playing' }))}
                 className="tactile-gold font-bold px-8 py-3 rounded-xl cursor-pointer whitespace-nowrap"
               >
@@ -2073,6 +2061,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
               <button
                 key="continue-btn"
+                data-sound="main"
                 type="button"
                 onClick={handleContinue}
                 className={`font-bold px-8 py-3 rounded-xl cursor-pointer whitespace-nowrap shrink-0 ${
@@ -2100,6 +2089,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
               <button
                 key="check-btn"
+                data-sound="main"
                 type="button"
                 disabled={!canCheck}
                 onClick={handleCheck}

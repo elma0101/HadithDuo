@@ -201,6 +201,7 @@ export const ThreadPuzzle: React.FC<ChoicePuzzleProps & { warmup: FlashcardSpotB
         <div className="pz-ends" data-testid="ex4-spot-bridge-options">
           {options.map((option, i) => (
             <PuzzleTile
+              answers
               key={option}
               id={`end-${i}`}
               text={format(option)}

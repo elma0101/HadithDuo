@@ -37,7 +37,7 @@ export const ListRow: React.FC<ListRowProps> = ({ icon, label, value, onClick, t
     </>
   );
   return onClick ? (
-    <button type="button" className={`ui-row ${className}`} data-testid={testId} onClick={onClick}>
+    <button type="button" className={`ui-row ${className}`} data-testid={testId} data-sound="open" onClick={onClick}>
       {content}
     </button>
   ) : (

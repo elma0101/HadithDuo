@@ -13,10 +13,12 @@ interface PuzzleTileProps extends Omit<TileDragOptions, 'disabled'> {
   locked?: boolean;
   className?: string;
   testId?: string;
+  /** The tap is the answer: only its right or wrong sound is heard. */
+  answers?: boolean;
 }
 
 /** A phrase or a word that can be tapped or dragged. The picture sits behind the text (::before). */
-export const PuzzleTile: React.FC<PuzzleTileProps> = ({ id, text, state = 'plain', label, locked = false, className = '', testId, ...drag }) => {
+export const PuzzleTile: React.FC<PuzzleTileProps> = ({ id, text, state = 'plain', label, locked = false, className = '', testId, answers = false, ...drag }) => {
   const inactive = locked || state === 'gone';
   const handlers = useTileDrag({ ...drag, disabled: inactive });
   return (
@@ -25,6 +27,7 @@ export const PuzzleTile: React.FC<PuzzleTileProps> = ({ id, text, state = 'plain
       data-flip={state === 'gone' ? undefined : id}
       data-solid={state === 'gone' ? undefined : ''}
       data-testid={testId}
+      data-sound={answers ? 'none' : 'key'}
       data-state={state}
       aria-label={label}
       aria-disabled={inactive || undefined}

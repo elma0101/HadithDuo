@@ -53,10 +53,10 @@ export const RecitationBoard: React.FC<{ flow: RecitationFlow; revealTestId: str
           <li>يُرسَل التسجيل للتحليل ثم يُحذف فوراً، ولا نحفظه على أي خادم.</li>
           <li>{RECITATION_SCOPE_NOTE_AR}.</li>
         </ul>
-        <PixelGoldButton data-testid="recitation-intro-continue" onClick={flow.acceptIntro}>
+        <PixelGoldButton data-testid="recitation-intro-continue" data-sound="none" onClick={flow.acceptIntro}>
           متابعة
         </PixelGoldButton>
-        <button type="button" className="rc-link" onClick={flow.dismissIntro}>
+        <button type="button" className="rc-link" data-sound="back" onClick={flow.dismissIntro}>
           ليس الآن
         </button>
       </div>
@@ -73,7 +73,7 @@ export const RecitationBoard: React.FC<{ flow: RecitationFlow; revealTestId: str
           <i />
         </div>
         <SlowNote afterMs={10_000} />
-        <button type="button" className="rc-link" onClick={flow.cancel}>
+        <button type="button" className="rc-link" data-sound="back" onClick={flow.cancel}>
           إلغاء
         </button>
       </div>
@@ -86,14 +86,14 @@ export const RecitationBoard: React.FC<{ flow: RecitationFlow; revealTestId: str
       <div data-testid="recitation-recording" className="rc-stack">
         <Meter level={waiting ? 0 : flow.level} />
         <div className="rc-row">
-          <PixelGoldButton data-testid="recitation-stop-btn" disabled={waiting} onClick={flow.stop}>
+          <PixelGoldButton data-testid="recitation-stop-btn" data-sound="none" disabled={waiting} onClick={flow.stop}>
             <i className="rc-ic is-stop" />
             انتهيت
           </PixelGoldButton>
-          <button type="button" className="rc-square" data-testid="recitation-rerecord-btn" aria-label="أعد التسجيل من البداية" disabled={waiting} onClick={flow.restart}>
+          <button type="button" className="rc-square" data-testid="recitation-rerecord-btn" data-sound="none" aria-label="أعد التسجيل من البداية" disabled={waiting} onClick={flow.restart}>
             <i className="rc-ic is-again" />
           </button>
-          <button type="button" className="rc-square" data-testid="recitation-cancel-btn" aria-label="إلغاء التسجيل" onClick={flow.cancel}>
+          <button type="button" className="rc-square" data-testid="recitation-cancel-btn" data-sound="none" aria-label="إلغاء التسجيل" onClick={flow.cancel}>
             <i className="rc-ic is-close" />
           </button>
         </div>
@@ -110,7 +110,7 @@ export const RecitationBoard: React.FC<{ flow: RecitationFlow; revealTestId: str
         </div>
       )}
       {phase === 'checking' && <SlowNote afterMs={2_500} />}
-      <PixelGoldButton data-testid="recitation-start-btn" disabled={phase === 'checking'} onClick={flow.start}>
+      <PixelGoldButton data-testid="recitation-start-btn" data-sound="none" disabled={phase === 'checking'} onClick={flow.start}>
         <i className="rc-ic is-mic" />
         {problem ? 'حاول مرة أخرى' : 'سمّع بصوتك'}
       </PixelGoldButton>

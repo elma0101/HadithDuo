@@ -24,7 +24,7 @@ export const Toast: React.FC<ToastProps> = ({ message, onClose, durationMs = 600
     >
       <Snowflake className="w-4 h-4 shrink-0 text-[#9fd3f2]" aria-hidden="true" />
       <span className="flex-1">{message}</span>
-      <button type="button" aria-label="إغلاق" onClick={onClose} className="p-1 rounded-lg text-[#989ec2] hover:text-[#faeccb] cursor-pointer">
+      <button type="button" data-sound="back" aria-label="إغلاق" onClick={onClose} className="p-1 rounded-lg text-[#989ec2] hover:text-[#faeccb] cursor-pointer">
         <X className="w-4 h-4" />
       </button>
     </div>

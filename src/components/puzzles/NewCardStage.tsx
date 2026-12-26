@@ -60,7 +60,7 @@ export const NewCardStage: React.FC<NewCardStageProps> = (p) => {
       <SessionSky dawn={done / p.labels.length} />
       <header className="pz-top">
         <SkyVeil dawn={done / p.labels.length} />
-        <button type="button" data-testid="flashcard-exit-btn" aria-label="إغلاق الجلسة والعودة إلى المسار" onClick={p.onExit} className="pz-exit">
+        <button type="button" data-testid="flashcard-exit-btn" data-sound="back" aria-label="إغلاق الجلسة والعودة إلى المسار" onClick={p.onExit} className="pz-exit">
           <X className="w-5 h-5" />
         </button>
         <StepPips labels={p.labels} done={done} current={p.current} />

@@ -74,6 +74,7 @@ export const HadithsTab: React.FC<HadithsTabProps> = ({ nodes, onOpenHadith }) =
                     type="button"
                     className="tb-row"
                     data-testid={`hadith-row-${node.hadith.order}`}
+                    data-sound="open"
                     data-status={status}
                     data-off={status === 'locked' || status === 'coming_soon' || undefined}
                     onClick={() => onOpenHadith(node.hadith.id)}

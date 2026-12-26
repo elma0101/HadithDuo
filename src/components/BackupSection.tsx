@@ -47,7 +47,7 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
           <span className="ui-row-label">استيراد نسخة</span>
         </button>
         {canUndo && (
-          <button type="button" className="ui-row" data-testid="backup-undo" disabled={busy} onClick={onUndo}>
+          <button type="button" className="ui-row" data-testid="backup-undo" data-sound="open" disabled={busy} onClick={onUndo}>
             <Undo2 aria-hidden="true" />
             <span className="ui-row-label">تراجع عن الاستيراد</span>
           </button>
@@ -119,10 +119,10 @@ export const ReplaceProgressSheet: React.FC<ReplaceSheetProps> = ({ open, pendin
         ))}
       </dl>
       <p className="text-[16px] text-[var(--ui-cream)] my-4">سيحلّ هذا محلّ تقدّمك الحالي</p>
-      <button type="button" className="ui-gold" data-testid="replace-confirm" disabled={busy} onClick={onConfirm}>
+      <button type="button" className="ui-gold" data-testid="replace-confirm" data-sound="main" disabled={busy} onClick={onConfirm}>
         {isUndo ? 'استعد تقدّمي السابق' : 'استورد هذه النسخة'}
       </button>
-      <button type="button" className="ui-secondary w-full mt-4" data-testid="replace-cancel" onClick={onClose}>
+      <button type="button" className="ui-secondary w-full mt-4" data-testid="replace-cancel" data-sound="back" onClick={onClose}>
         إلغاء
       </button>
     </BottomSheet>

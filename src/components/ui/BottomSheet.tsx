@@ -192,7 +192,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({ open, onClose, labelle
 
   return createPortal(
     <>
-      <div className="ui-dim" data-open={shown} onClick={close} aria-hidden="true" data-testid="sheet-backdrop" />
+      <div className="ui-dim" data-open={shown} onClick={close} aria-hidden="true" data-testid="sheet-backdrop" data-sound={open ? 'back' : 'none'} />
       <div
         ref={sheetRef}
         role="dialog"
