@@ -8,7 +8,7 @@ your machine, or in CI secrets.
 
 ## 0. Before the first release
 - [ ] **Deploy the recitation API** (README › Deploying the API) and note its HTTPS address.
-- [ ] Put your contact email in `server/privacy.ts` (`PRIVACY_CONTACT_PLACEHOLDER`) and redeploy. The privacy policy URL is `https://<your-api>/privacy`.
+- [x] The contact email is in `server/privacy.ts` (`PRIVACY_CONTACT`). The privacy policy URL is `https://<your-api>/privacy`.
 - [ ] `cp .env.mobile.example .env.mobile` and set `VITE_API_BASE_URL=https://<your-api>`.
 - [ ] Icons and launch pictures are final and committed. Only if their drawing changes, make them again (needs Pillow):
   ```bash

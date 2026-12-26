@@ -6,7 +6,7 @@ import type { Express } from 'express';
 import { createApp, type AppOptions } from './app.ts';
 import { CAPACITOR_ORIGINS, parseAllowedOrigins } from './cors.ts';
 import { DEFAULT_RECITATION_DAILY_LIMIT, parseDailyLimit, type TranscriptionProvider } from './recitation.ts';
-import { PRIVACY_CONTACT_PLACEHOLDER } from './privacy.ts';
+import { PRIVACY_CONTACT } from './privacy.ts';
 import { getOrCreateDeviceId, randomUuid, DEVICE_ID_KEY } from '../src/utils/deviceId.ts';
 import { HADITH_JIBRIL_FLASHCARDS } from '../src/data/hadithFlashcards.ts';
 
@@ -80,7 +80,7 @@ test('production mode: health, recitation and /privacy only; no TTS or dev route
   });
 });
 
-test('/privacy renders the policy in Arabic first, then English, with the contact placeholder', async () => {
+test('/privacy renders the policy in Arabic first, then English, with the contact address', async () => {
   await withApp({}, async (base) => {
     const res = await fetch(`${base}/privacy`);
     assert.equal(res.status, 200);
@@ -91,7 +91,7 @@ test('/privacy renders the policy in Arabic first, then English, with the contac
       assert.ok(html.includes(phrase), phrase);
     }
     assert.ok(html.includes('never stored') && html.includes('no tracking'));
-    assert.ok(html.includes(PRIVACY_CONTACT_PLACEHOLDER));
+    assert.equal(html.split(`mailto:${PRIVACY_CONTACT}`).length - 1, 2, 'in both languages');
   });
 });
 
