@@ -8,7 +8,14 @@ your machine, or in CI secrets.
 
 ## 0. Before the first release
 - [ ] **Deploy the recitation API** (README › Deploying the API) and note its HTTPS address.
-- [x] The contact email is in `server/privacy.ts` (`PRIVACY_CONTACT`). The privacy policy URL is `https://<your-api>/privacy`.
+- [x] The contact email is in `server/privacy.ts` (`PRIVACY_CONTACT`). The privacy policy URL is `https://<your-api>/privacy`, and the page about deleting data `https://<your-api>/delete`.
+- [ ] **The circle's database** (free, no card), in the Vercel project:
+  1. **Storage › Create Database › Neon**, region Frankfurt, plan Free, connected to the project for **Production** only. Vercel adds `DATABASE_URL` by itself.
+  2. **Settings › Environment Variables**: add `POINTS_SECRET` for Production, type Secret, with the value of `openssl rand -hex 32`. If it changes later, nothing breaks: voice results made just before the change count as self-rating.
+  3. Deploy again (or merge anything into `main`). The tables are created at the first request.
+  4. Check `https://<your-api>/api/health`: `"circleAvailable":true` and `"circleVoice":true`.
+- [ ] Vercel erases old data once a day by itself (`crons` in `scripts/build-vercel.ts`; see **Settings › Cron Jobs**).
+- **A learner writes to be erased** (lost phone): `npm run circle:find -- "نجم ساطع" star` prints two queries for Neon's **SQL Editor**. Run the first, compare points and last day with the message, then run the second with the right id. If two learners match, ask for more details; never erase on a guess.
 - [ ] `cp .env.mobile.example .env.mobile` and set `VITE_API_BASE_URL=https://<your-api>`.
 - [ ] Icons and launch pictures are final and committed. Only if their drawing changes, make them again (needs Pillow):
   ```bash
@@ -66,32 +73,33 @@ npm run build:mobile         # production web build with .env.mobile, then cap s
 > • **حفظ مقطعًا مقطعًا:** يُقسَّم كل حديث إلى مقاطع قصيرة، تستمع إليها بصوت عربي واضح مع إضاءة الكلمات، ثم تتدرّج في تمارين خفيفة: المعنى، وإكمال الكلمة الناقصة، وترتيب الكلمات، وربط المقطع بما بعده.
 > • **تكرار متباعد:** يذكّرك التطبيق بمراجعة كل مقطع في الوقت المناسب حتى يثبت في الذاكرة، في جلسة يومية واحدة تجمع مراجعاتك كلها.
 > • **التسميع الصوتي:** سمّع المقطع بصوتك واحصل على تقييم يبيّن الكلمات التي تحتاج إلى مراجعة.
+> • **الحلقة:** انضم إن شئت إلى حلقة أسبوعية من 30 متعلمًا على الأكثر، باسم مستعار، يُرتَّبون بما حفظوه وراجعوه.
 > • **تحدّي السلسلة:** اربط مقاطع الحديث كلها وسمّعه متصلًا من أوله إلى آخره.
-> • **يعمل دون إنترنت:** النصوص والصوت داخل التطبيق، ولا يحتاج الاتصال إلا للتسميع الصوتي.
-> • **خصوصيتك محفوظة:** لا حساب، ولا إعلانات، ولا تتبّع. يبقى تقدّمك على جهازك، ويمكنك حفظ نسخة منه في ملف تحتفظ به.
+> • **يعمل دون إنترنت:** النصوص والصوت داخل التطبيق، ولا يحتاج الاتصال إلا للتسميع الصوتي والحلقة.
+> • **خصوصيتك محفوظة:** لا حساب ولا كلمة مرور، ولا إعلانات، ولا تتبّع. يبقى تقدّمك على جهازك ما لم تنضم إلى الحلقة، وتخرج منها متى شئت فيُحذف كل ما حُفظ عنك فيها.
 >
 > النصوص منقولة من طبعات معتمدة ومراجَعة قبل نشرها.
 
-*(Have the Arabic proofread, and keep it truthful as features change.)*
+*(Have the Arabic proofread, and keep it truthful as features change. Publish the lines about the circle only with a version whose app shows it.)*
 
 **Graphics:** app icon `store/play-icon-512.png` (512 px) and feature graphic `store/play-feature-1024x500.png`, both uploaded by hand.
 
-**Category:** Education · **Content rating:** answer the questionnaire (no violence, no user-generated content, no ads) · **Screenshots:** phone screenshots of the path, a card, the reader and the recitation feedback.
+**Category:** Education · **Content rating:** answer the questionnaire (no violence, no user-generated content: names in the circle come from fixed lists, and there is no chat, no ads) · **Screenshots:** phone screenshots of the path, a card, the reader and the recitation feedback.
 
 ## 6. Data safety (Play) and App Privacy (Apple)
 Answer consistently with `/privacy`:
 | Question | Answer |
 |---|---|
-| Data collected | **Audio (voice recordings)**: only when the learner uses voice recitation |
-| Purpose | App functionality (grading the recitation) |
-| Processing | Sent to our server and Google Gemini for transcription, **processed in memory, not stored**; transcripts not kept |
+| Data collected | **Audio (voice recordings)**: only when the learner uses voice recitation. **App activity** (passages recalled, day, precision, points) and a **random user id**: only after joining the circle |
+| Purpose | App functionality (grading the recitation; the weekly ranking) |
+| Processing | Sent to our server and Google Gemini for transcription, **processed in memory, not stored**; transcripts not kept. The circle's data is stored on our server (Vercel, Neon) for about 8 weeks |
 | Shared with third parties | Processed by a service provider (Google Gemini) on our behalf; not sold, not used for ads |
-| Optional? | Yes: the app works fully without the microphone (self-rating) |
+| Optional? | Yes: the app works fully without the microphone (self-rating) and without the circle |
 | Encrypted in transit | Yes (HTTPS) |
-| Account / deletion | No accounts; nothing stored on the server to delete |
+| Account / deletion | No accounts (random id, pseudonym from a fixed list). The learner can erase everything: in the app (الإعدادات › الحلقة), or through `https://<your-api>/delete`, the URL to give for data deletion |
 | Device id | A random anonymous id, used only for the daily recitation limit (Apple: "Other data", not linked to the user, not used for tracking) |
 | Tracking, ads, analytics | **None** (Apple: "Data Not Used to Track You") |
-| Progress | Stays on the device; not collected |
+| Progress | Stays on the device; not collected unless the learner joins the circle (then only what is listed above) |
 
 - **Privacy policy URL:** `https://<your-api>/privacy`.
 - **Microphone permission text** is in `ios/App/App/Info.plist` (`NSMicrophoneUsageDescription`, Arabic then English) and Android asks at runtime (`RECORD_AUDIO`).

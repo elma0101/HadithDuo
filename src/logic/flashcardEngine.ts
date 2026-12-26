@@ -53,6 +53,8 @@ export interface FlashcardRecitationSummary {
   score: number;
   grade: RecitationGrade;
   weakWordIndices: number[];
+  /** Signed by the server, for the circle. Never saved with the progress. */
+  receipt?: string;
 }
 
 const RECITATION_GRADES: readonly RecitationGrade[] = ['excellent', 'very_good', 'good', 'mediocre', 'bad'];

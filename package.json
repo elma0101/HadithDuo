@@ -19,6 +19,7 @@
     "content:index": "tsx scripts/content-index.ts",
     "content:draft": "tsx scripts/content-draft.ts",
     "content:status": "tsx scripts/content-status.ts",
+    "circle:find": "tsx scripts/circle-find.ts",
     "audio:render": "tsx scripts/render-audio.ts",
     "build:mobile": "vite build --mode mobile && cap sync",
     "cap:sync": "cap sync"
@@ -45,6 +46,7 @@
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "msedge-tts": "^2.1.1",
+    "postgres": "^3.4.12",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "tsx": "^4.21.0",

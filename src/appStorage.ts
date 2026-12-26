@@ -10,6 +10,7 @@ import { createProgressionContext } from './logic/manuscriptMap';
 import { copyWebProgressToNative, createProgressSaver, loadProgressFrom, type ProgressSaver } from './logic/progressPersistence';
 import type { LoadOptions } from './logic/progressStorage';
 import { createLocalStorageAdapter, createMemoryAdapter, createPreferencesAdapter, type StorageAdapter } from './logic/storageAdapter';
+import { initCircle } from './utils/circle';
 import { initDeviceId } from './utils/deviceId';
 import { isNativeApp } from './platform';
 
@@ -52,6 +53,7 @@ export async function loadStartupState(): Promise<StartupState> {
   }
   const { progress } = await loadProgressFrom(storage, loadOptions());
   await initDeviceId(storage);
+  await initCircle(storage);
   const introShownToday = isNativeApp() && (await storage.get(INTRO_SHOWN_KEY).catch(() => null)) === getLocalDateIso();
   return { progress, storage, saver: createProgressSaver(storage), introShownToday };
 }

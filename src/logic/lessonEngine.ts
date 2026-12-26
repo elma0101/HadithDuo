@@ -673,7 +673,7 @@ export function recordRepeatRating(progress: UserProgress, todayIso: string): Us
  * The day a passage last gave points, or null if it never did. A passage saved before
  * `lastPointsDay` existed gave points each time it was rated.
  */
-function lastPointsDayOf(card: FlashcardProgress | undefined): number | null {
+export function lastPointsDayOf(card: FlashcardProgress | undefined): number | null {
   if (!card) return null;
   if (card.lastPointsDay !== undefined) return card.lastPointsDay;
   return card.reps > 0 ? card.lastRatedDay : null;
@@ -747,7 +747,7 @@ export function isChainBossPass(fluencyPct: number): boolean {
 }
 
 /** How each passage of a whole recitation was recalled. */
-export type PassageRecalls = readonly (Recall & { cardId: string })[];
+export type PassageRecalls = readonly (Recall & { cardId: string; receipt?: string })[];
 
 /**
  * A whole hadith recited in one go. Its passages give points like reviews, each with its own
