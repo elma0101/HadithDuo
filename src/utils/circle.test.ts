@@ -12,7 +12,7 @@ import { recordDailySessionFinished, recordFlashcardRating, recordRepeatRating, 
 import { createProgressionContext } from '../logic/manuscriptMap';
 import { createFreshProgress } from '../logic/progressStorage';
 import { createMemoryAdapter } from '../logic/storageAdapter';
-import { changeCircleProfile, CIRCLE_KEY, circleProfile, fetchEveryone, fetchMyCircle, flushCircle, initCircle, joinCircle, leaveCircle, sendToCircle } from './circle';
+import { changeCircleProfile, CIRCLE_KEY, CIRCLE_VIEW_KEY, circleProfile, fetchEveryone, fetchMyCircle, flushCircle, initCircle, joinCircle, leaveCircle, sendToCircle } from './circle';
 
 const TODAY = getLocalDateIso();
 const [A, B] = getHadithCards('nawawi-1').map((c) => c.id);
@@ -101,6 +101,7 @@ test('from joining to leaving, with the network gone in between', async (t) => {
   assert.deepEqual(await changeCircleProfile({ ...ME, emblem: 6 }), { ok: false, problem: 'too_soon' });
   assert.equal(circleProfile()?.emblem, 5);
 
+  assert.ok(storage.data.get(CIRCLE_VIEW_KEY), 'the last ranking is kept for when there is no network');
   mode = 'offline';
   assert.deepEqual(await leaveCircle(), { ok: false, problem: 'offline' });
   assert.ok(circleProfile(), 'not done, and not said to be done');

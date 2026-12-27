@@ -179,12 +179,13 @@ In the dev server, a change to a hadith JSON file sends a custom Vite event inst
 
 ## 4. Screens & user flows
 
-Routing is a state machine in `App.tsx` (routes in `viewRouting.ts`). The phone layout (mobile UI prompt, `docs/prompts/mobile-ui-prompt.md`, design in `docs/design/mobile-ui/`) has **three tabs** and two pages:
+Routing is a state machine in `App.tsx` (routes in `viewRouting.ts`). The phone layout (mobile UI prompt, `docs/prompts/mobile-ui-prompt.md`, design in `docs/design/mobile-ui/`) has **four tabs** and two pages:
 
 | Route | Screen |
 | --- | --- |
 | `#/stages` (also `#/`, unknown hashes, old `#/hero` / `#/review` links) | **المسار** tab, the home screen |
 | `#/hadiths` | **الأحاديث** tab |
+| `#/circle` | **الحلقة** tab (§5.5) |
 | `#/progress` | **تقدّمي** tab |
 | `#/settings` | **الإعدادات** page (from the icon at the top of تقدّمي) |
 | `#/reader/<id>` (`#/reader` alone opens Jibril) | the **reader** page (from a hadith sheet) |
@@ -333,7 +334,7 @@ Points reward memorization, not tapping. `progress.xp` is the running total; poi
 - The end of a session shows what `progress.xp` gained since it began.
 - `docs/design/circle/source/simulate-points.ts` plays months of simulated learners with this module: `npx tsx docs/design/circle/source/simulate-points.ts`. Week 12: about 980 points a week for a goal of 3, 1100 for 5, 460 for one day in two; a careful beginner's first week about 630.
 
-### 5.5 The circle's server (circle PR B; the screens come in PR C)
+### 5.5 The circle (الحلقة: server in circle PR B, screens in PR C; design in `docs/design/circle/`)
 A weekly ranking the learner may join. Until then **nothing about the progress leaves the phone**.
 - **Files:** `server/circle.ts` (routes), `circleRules.ts` (rules, on any store), `circleStore.ts` (the interface and the in-memory version for tests), `circlePostgres.ts` (Postgres, driver `postgres`), `receipts.ts`; shared: `src/logic/circleNames.ts`, `circleWeek.ts`, `points.ts`; on the phone: `src/logic/circleOutbox.ts` (pure) and `src/utils/circle.ts` (storage `hadithduo_circle_v1`, requests).
 - **Stored, and nothing else:** a random id, the hash of a secret token, noun / adjective / emblem indices, the week of the last rename, the last active day; events (passage, day, kind, precision, points, receipt number, time received); the circle of each week. No IP, no name, no free text.
@@ -343,6 +344,11 @@ A weekly ranking the learner may join. Until then **nothing about the progress l
 - **One event per learner, day and passage** (primary key): sending twice changes nothing. Requests of one learner, and entries into the circles of one week, wait for each other (advisory locks).
 - **Circles:** entered with the first points of the week, at most 30 people, by level of the previous week (none, < 300, 300–700, > 700) once 90 learners are active this week or last. A name already in the circle gets another adjective, saved as the learner's name. Equal points: better average precision, then who reached them first.
 - **On the phone:** `App.tsx` compares the progress before and after each rating (`eventsBetween`) and queues what gave points; the queue is sent at once, at start, on `online` and on returning to the app. The token and the queue are apart from the progress, so a backup never holds them.
+- **Screens** (`src/components/circle/`): `CircleTab` (invitation → name and emblem → rankings «حلقتي» / «الجميع»), `Ranking` (steps, board, climb, the copy of the learner's row), `CircleSheets` (my points, how they are counted from the constants of `points.ts`, end of the week), `CircleSettings` (row and leaving, only once joined). Words and rules: `src/logic/circleView.ts` (pure, tested).
+  - The server is asked only while the tab is open and only after joining: on opening, on returning to the app, on `online`, and when the week ends.
+  - `hadithduo_circle_view_v1` keeps the last rankings (shown with their time when there is no network), the points last seen (the climb plays once) and the last result shown. It is erased on leaving and is never in a backup.
+  - Time left = server's end − server's now − time passed on the phone, so a wrong phone clock does not matter.
+  - Never: a red zone, an arrow down, «X overtook you», a notification about places, or an invitation elsewhere in the app.
 - `CIRCLE_IN_MEMORY=1 npm run dev` tries it without a database.
 
 ### 5.6 Gamification

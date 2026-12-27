@@ -33,6 +33,7 @@ import { getLocalDateIso } from '../logic/dates';
 import { BACKUP_ERROR_TEXT, MAX_BACKUP_BYTES, parseBackup, shouldSuggestBackup, summarizeProgress } from '../logic/backup';
 import type { ExportResult } from '../utils/backupFile';
 import { BackupSection, ReplaceProgressSheet, type PendingReplacement } from './BackupSection';
+import { CircleSettings } from './circle/CircleSettings';
 import { ListGroup, ListRow } from './ui/ListGroup';
 import { LanternSwitch } from './ui/LanternSwitch';
 import { BottomSheet } from './ui/BottomSheet';
@@ -290,6 +291,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onChange={onToggleCharacters}
         />
       </ListGroup>
+
+      <CircleSettings />
 
       <ListGroup className="pt-5">
         <button
