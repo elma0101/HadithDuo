@@ -9,6 +9,8 @@ import { parseAllowedOrigins } from './cors.ts';
 import { enqueueGeminiTask, geminiClient } from './gemini.ts';
 import { createGeminiTranscriptionProvider, parseDailyLimit } from './recitation.ts';
 
+const database = process.env.DATABASE_URL?.trim() ? createPostgresStore(process.env.DATABASE_URL) : null;
+
 const app = createApp({
   production: true,
   apiOnly: true,
@@ -21,7 +23,8 @@ const app = createApp({
     : null,
   allowedOrigins: parseAllowedOrigins(process.env.ALLOWED_ORIGINS),
   recitationDailyLimit: parseDailyLimit(process.env.RECITATION_DAILY_LIMIT),
-  circleStore: process.env.DATABASE_URL?.trim() ? createPostgresStore(process.env.DATABASE_URL) : null,
+  circleStore: database,
+  roomStore: database?.rooms ?? null,
   pointsSecret: process.env.POINTS_SECRET,
   // Vercel overwrites X-Forwarded-For with the client's address.
   trustProxy: '1',

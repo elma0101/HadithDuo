@@ -351,6 +351,18 @@ A weekly ranking the learner may join. Until then **nothing about the progress l
   - Never: a red zone, an arrow down, «X overtook you», a notification about places, or an invitation elsewhere in the app.
 - `CIRCLE_IN_MEMORY=1 npm run dev` tries it without a database.
 
+### 5.6 Private rooms (الغرف: engine and server in rooms PR A, screens in PR B; design in `docs/design/rooms/`)
+
+- **What:** 2–10 friends with a 5-digit code answer the same questions at the same time. Room points never touch circle points, XP, review dates, the streak or unlocking.
+- **Files:** `src/logic/roomEngine.ts` (every rule: state + event + time → state; `viewRoom` is what one phone may see), `roomQuestions.ts` (the questions of a round), `roomClient.ts` (the phone's side: when to ask, the clock difference, sending an answer again), `roomTypes.ts` (`ROOM_PROTOCOL`); `server/rooms.ts` (routes), `roomService.ts` (codes, one room per learner), `roomStore.ts` (interface and in-memory version), `roomPostgres.ts`.
+- **No connection, no background job.** The server gives `showAt`, `openAt`, `closeAt`, and any request brings the room to the present (`advance`), one at a time per room (row lock). The next question travels with the result of the previous one.
+- **Phones ask** every 2 s in the waiting room, every 1 s once they answered or the time is over; never while a question is open and unanswered, never in the background. So a silent phone with an open question is not «absent»: `got` (last question received) tells them apart. **Every reply that carries a question must set it.**
+- **Never sent before the result:** the right answer, the passage. Never sent at all: other players' learned hadiths, marks or missed passages. Options are shuffled per seat and answered by id.
+- **Questions:** the existing exercises (`spotBridge`, `fillBlank`, `wordOrder`), only from hadiths that all the players learned, always with the title. A question where another option also fits is left out (one gap question today); equal pieces may change places. About 14 words are shown around a gap.
+- **Routes** `/api/rooms`: `POST create, join, settings, start, answer, again, leave, remove`, `GET state`. The token is the circle's, or a random one made by the phone for someone not in the circle; the server keeps its hash only. Raise `ROOM_PROTOCOL` when older apps could not show the questions (they get 426 `update`).
+- **Erased:** a room closes 30 min after its last activity; it is erased by the next request about it, the next room made, or the daily `/api/circle/clean-up`. Its code stays 24 h. `DELETE /api/circle/me` also takes the learner out of the room.
+- **Requests:** about 190 for 10 questions with 4 players; 434 with one player who always answers at the last second; 578 if one never answers with the screen on. `server/rooms.test.ts` prints the first number.
+
 ### 5.6 Gamification
 XP (§5.4), daily **streak** (consecutive local calendar days, `computeNextStreak`), hearts (cosmetic), mastery %, path node states, the mastered badge, Chain Boss. **Not present:** leagues, achievements, daily goals, streak freeze, reminders, social features.
 
@@ -364,7 +376,7 @@ XP (§5.4), daily **streak** (consecutive local calendar days, `computeNextStrea
 - Playback order: bundled span → (dev builds only) `/api/tts` → «الصوت غير متاح لهذا المقطع.». The Gemini voice source and the voice picker are dev-only (one bundled voice).
 
 ### Server modes (`server/app.ts`)
-- Production: only `GET /api/health`, `POST /api/recitation/assess`, `/api/circle` (§5.5), `GET /privacy`, `GET /delete` (+ the web app unless `API_ONLY=1`). TTS and dev content routes exist in development only.
+- Production: only `GET /api/health`, `POST /api/recitation/assess`, `/api/circle` (§5.5), `/api/rooms` (§5.6), `GET /privacy`, `GET /delete` (+ the web app unless `API_ONLY=1`). TTS and dev content routes exist in development only.
 - CORS on `/api/*`: Capacitor origins + `ALLOWED_ORIGINS`, other cross-origin requests 403.
 - Recitation limits: 20/min per IP and `RECITATION_DAILY_LIMIT` (60) per day per anonymous device id (`X-Device-Id`, a UUID made on first launch; in memory, resets on restart; refused requests don't count). Over the limit: 429 with an Arabic message, the app falls back to self-rating.
 - `server/vercel.ts`, `scripts/build-vercel.ts`, `vercel.json`: the API as one Vercel Function (free plan, Paris). Free hosts let an idle server sleep, so `probeRecitationServer` waits up to 90 s for it to wake (3 failed connections in a row mean offline); the app calls it on opening, and `wakeRecitationServer` before a recording and before sending when there was no answer for 10 minutes. The board says so in one line when the wait is long.

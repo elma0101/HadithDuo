@@ -90,16 +90,16 @@ npm run build:mobile         # production web build with .env.mobile, then cap s
 Answer consistently with `/privacy`:
 | Question | Answer |
 |---|---|
-| Data collected | **Audio (voice recordings)**: only when the learner uses voice recitation. **App activity** (passages recalled, day, precision, points) and a **random user id**: only after joining the circle |
+| Data collected | **Audio (voice recordings)**: only when the learner uses voice recitation. **App activity** (passages recalled, day, precision, points) and a **random user id**: only after joining the circle. In a private room: the list of learned hadiths, answers and points, only while the room exists |
 | Purpose | App functionality (grading the recitation; the weekly ranking) |
-| Processing | Sent to our server and Google Gemini for transcription, **processed in memory, not stored**; transcripts not kept. The circle's data is stored on our server (Vercel, Neon) for about 8 weeks |
+| Processing | Sent to our server and Google Gemini for transcription, **processed in memory, not stored**; transcripts not kept. The circle's data is stored on our server (Vercel, Neon) for about 8 weeks; a room is erased within a day |
 | Shared with third parties | Processed by a service provider (Google Gemini) on our behalf; not sold, not used for ads |
-| Optional? | Yes: the app works fully without the microphone (self-rating) and without the circle |
+| Optional? | Yes: the app works fully without the microphone (self-rating), without the circle and without the rooms |
 | Encrypted in transit | Yes (HTTPS) |
 | Account / deletion | No accounts (random id, pseudonym from a fixed list). The learner can erase everything: in the app (الإعدادات › الحلقة), or through `https://<your-api>/delete`, the URL to give for data deletion |
 | Device id | A random anonymous id, used only for the daily recitation limit (Apple: "Other data", not linked to the user, not used for tracking) |
 | Tracking, ads, analytics | **None** (Apple: "Data Not Used to Track You") |
-| Progress | Stays on the device; not collected unless the learner joins the circle (then only what is listed above) |
+| Progress | Stays on the device; not collected unless the learner joins the circle or enters a room (then only what is listed above) |
 
 - **Privacy policy URL:** `https://<your-api>/privacy`.
 - **Microphone permission text** is in `ios/App/App/Info.plist` (`NSMicrophoneUsageDescription`, Arabic then English) and Android asks at runtime (`RECORD_AUDIO`).

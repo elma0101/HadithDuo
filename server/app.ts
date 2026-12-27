@@ -2,7 +2,7 @@
  * The Express app, without `listen` (server.ts starts it; tests use it directly).
  *
  * Production (`NODE_ENV=production`): only `GET /api/health`, `POST /api/recitation/assess`,
- * `/api/circle`, `GET /privacy` and `GET /delete`, plus the built web app unless `API_ONLY=1`. The live TTS routes and
+ * `/api/circle`, `/api/rooms`, `GET /privacy` and `GET /delete`, plus the built web app unless `API_ONLY=1`. The live TTS routes and
  * the dev content API exist in development only.
  */
 import express, { type Express, type Request, type Response } from 'express';
@@ -12,6 +12,9 @@ import { getContentVersion } from '../src/content/contentVersion.ts';
 import { createCorsMiddleware } from './cors.ts';
 import { registerCircleRoutes, type CIRCLE_LIMITS } from './circle.ts';
 import type { CircleStore } from './circleStore.ts';
+import { registerRoomRoutes, type ROOM_LIMITS } from './rooms.ts';
+import { createRoomService } from './roomService.ts';
+import type { RoomStore } from './roomStore.ts';
 import { DELETE_PAGE_HTML, PRIVACY_POLICY_HTML } from './privacy.ts';
 import { createReceiptSigner } from './receipts.ts';
 import {
@@ -35,6 +38,9 @@ export interface AppOptions {
   recitationIpLimit?: { windowMs: number; max: number };
   /** The circle's data; null: the circle is not available, everything else works. */
   circleStore?: CircleStore | null;
+  /** The private rooms; null: not available. */
+  roomStore?: RoomStore | null;
+  roomLimits?: typeof ROOM_LIMITS;
   /** `POINTS_SECRET`: signs voice results for the circle. */
   pointsSecret?: string;
   circleLimits?: typeof CIRCLE_LIMITS;
@@ -73,7 +79,9 @@ export async function createApp(options: AppOptions): Promise<Express> {
   if (!options.production) await options.dev?.beforeJson?.(app);
 
   app.use(express.json({ limit: '64kb' }));
-  registerCircleRoutes(app, { store: options.circleStore ?? null, receipts, now: clock, limits: options.circleLimits });
+  const rooms = options.roomStore ? createRoomService({ store: options.roomStore, now: clock }) : null;
+  registerCircleRoutes(app, { store: options.circleStore ?? null, receipts, now: clock, limits: options.circleLimits, rooms });
+  registerRoomRoutes(app, rooms, options.roomLimits);
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({

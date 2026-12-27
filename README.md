@@ -73,7 +73,7 @@ npx cap open ios                     # Xcode, macOS only
 
 ## Deploying the API
 
-The mobile app talks to one server only: this API, for voice recitation grading and for the circle (الحلقة), the weekly ranking a learner may join. Everything else works offline. You choose the host and hold the keys; nothing in the repository deploys anything.
+The mobile app talks to one server only: this API, for voice recitation grading and for the circle (الحلقة), the weekly ranking a learner may join, and its private rooms. Everything else works offline. You choose the host and hold the keys; nothing in the repository deploys anything.
 
 1. **Build the image** (from a clone with the Git LFS files pulled):
    ```bash
@@ -103,7 +103,7 @@ The mobile app talks to one server only: this API, for voice recitation grading 
    | `GEMINI_API_KEY` | required for recitation grading (secret) |
    | `GEMINI_TRANSCRIBE_MODEL` | optional, default `gemini-transcribe-1` |
    | `RECITATION_DAILY_LIMIT` | optional, default `60` |
-   | `DATABASE_URL` | optional: Postgres for the circle (secret). Without it the circle is not available |
+   | `DATABASE_URL` | optional: Postgres for the circle and the rooms (secret). Without it they are not available |
    | `POINTS_SECRET` | optional: signs voice results for the circle (secret, `openssl rand -hex 32`) |
    | `ALLOWED_ORIGINS` | optional: a hosted web app's origin, if any |
    | `API_ONLY` | `1` for an API-only service |
@@ -116,7 +116,7 @@ The mobile app talks to one server only: this API, for voice recitation grading 
 ```bash
 npm run lint         # TypeScript type-check (tsc --noEmit)
 npm test             # unit tests: every *.test.ts under src/ and server/, Node test runner via tsx
-TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres npx tsx --test server/circle.test.ts   # the circle on a real, local, empty Postgres too
+TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres npx tsx --test --test-concurrency=1 server/circle.test.ts server/rooms.test.ts   # the circle and the rooms on a real, local, empty Postgres too
 npm run eval:recitation -- --dry-run   # recitation scoring evaluation (add a running server + key for the live run)
 ```
 
